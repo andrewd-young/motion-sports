@@ -125,5 +125,5 @@ let previous = performance.now();
 renderer.setAnimationLoop((time) => {
   play.update(Math.max(0, time - previous) / 1000, focus);
   previous = time;
-  draw(time, focus);
+  draw(time, focus, club.hands);
 });

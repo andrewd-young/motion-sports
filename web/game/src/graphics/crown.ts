@@ -29,7 +29,8 @@ export function crownMap(sun: T.DirectionalLight) {
   };
 }
 
-function drawCoverage(
+// Draw only the camera's layers, leaving alpha at 0 where nothing is drawn.
+export function drawCoverage(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.Camera,
@@ -42,6 +43,12 @@ function drawCoverage(
   renderer.render(scene, camera);
   renderer.setRenderTarget(previous);
   renderer.setClearAlpha(alpha);
+}
+
+const toMap = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+// From world space to a camera's 0-1 texture coordinates.
+export function mapMatrix(camera: T.Camera, out: T.Matrix4) {
+  out.multiplyMatrices(toMap, camera.projectionMatrix).multiply(camera.matrixWorldInverse);
 }
 
 export type Grove = ReturnType<typeof groveMap>;
@@ -69,11 +76,7 @@ export function groveMap() {
       camera.position.copy(center).addScaledVector(dir, 2 * radius);
       camera.lookAt(center);
       camera.updateMatrixWorld();
-      matrix
-        .makeTranslation(0.5, 0.5, 0.5)
-        .scale(new T.Vector3(0.5, 0.5, 0.5))
-        .multiply(camera.projectionMatrix)
-        .multiply(camera.matrixWorldInverse);
+      mapMatrix(camera, matrix);
       // Count leaves at every height, however hilly the ground is.
       const base = crownBase.value;
       crownBase.value = -1e4;

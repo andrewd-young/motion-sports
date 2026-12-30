@@ -1,11 +1,9 @@
 import * as T from 'three';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { golf, pin } from './golf';
-import { ballAt, fly, launch, radius, step, type Shot } from './golfFlight';
+import { ballAt, fly, launch, radius, type Shot } from './golfFlight';
 import type { golfProps } from './golfProps';
 import type { Strike } from './golfSwing';
+import { golfTrail } from './golfTrail';
 
 // Half the width of the smallest ball drawn, as a share of its distance. About
 // 3 pixels, so a ball 150 m away can still be seen.
@@ -31,14 +29,16 @@ export function golfPlay(
     facing = new T.Matrix4(),
     turn = new T.Quaternion();
   // A white ball is lost against a bright sky, so its flight leaves a line.
-  const trail = new Line2(new LineGeometry(), new LineMaterial({ color: 0xff4a12, linewidth: 3 }));
-  trail.visible = false;
-  scene.add(trail);
+  const trail = golfTrail(scene);
+  // Draw the ball after the line, so the line never covers it.
+  ball.material.transparent = true;
+  ball.renderOrder = 1;
   let shot: Shot | undefined,
     seconds = 0,
     glide = 0,
     rise = 0,
-    following = false;
+    following = false,
+    traced = false;
 
   function show() {
     const scale = Math.max(1, (smallest * camera.position.distanceTo(at)) / radius);
@@ -59,13 +59,9 @@ export function golfPlay(
       seconds = 0;
       peg.visible = false;
       ballAt(shot, Infinity, rest);
-      const { landed, path } = shot;
-      trail.geometry.dispose();
-      trail.geometry = new LineGeometry();
-      trail.geometry.setPositions(path.subarray(0, 3 * Math.max(2, Math.round(landed / step))));
-      trail.geometry.instanceCount = 0;
-      // Putts stay on the ground and need no line.
-      trail.visible = off.loft > 0;
+      trail.start(shot);
+      // Putts need no line, even one that hops off the edge of the tee.
+      traced = off.loft > 0;
 
       // Finish behind the ball on the line of play, further back after a longer
       // shot. The glide outlasts the flight so the camera never passes the ball.
@@ -77,7 +73,7 @@ export function golfPlay(
       to.y = Math.max(golf.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
       from.copy(camera.position);
       focusFrom.copy(focus);
-      glide = Math.max(3, 1.5 * landed);
+      glide = Math.max(3, 1.5 * shot.landed);
       rise = 0.03 * distance;
       following = true;
     },
@@ -85,7 +81,7 @@ export function golfPlay(
       shot = undefined;
       following = false;
       peg.visible = true;
-      trail.visible = false;
+      trail.hide();
       at.copy(teed);
     },
     // Leave the camera where it is for the rest of this shot.
@@ -98,7 +94,7 @@ export function golfPlay(
         const moving = seconds < shot.stopped;
         seconds += delta;
         ballAt(shot, seconds, at);
-        trail.geometry.instanceCount = Math.floor(Math.min(seconds, shot.landed) / step);
+        if (traced) trail.update(seconds);
         if (following) {
           const t = T.MathUtils.smootherstep(seconds, 0, glide);
           camera.position.lerpVectors(from, to, t);

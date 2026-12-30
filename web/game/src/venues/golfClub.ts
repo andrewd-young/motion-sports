@@ -1,5 +1,6 @@
 import type { Motion } from 'shared/motion';
 import * as T from 'three';
+import { closeLayer } from '../graphics/closeShadow';
 import { golf, tee } from './golf';
 import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 
@@ -7,7 +8,7 @@ import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 // hands along +y, the face looks along +z and the toe points toward +x.
 export function golfClub(scene: T.Scene) {
   const club = new T.Group();
-  const steel = new T.MeshStandardMaterial({ color: 0xc9ced2, roughness: 0.35, metalness: 0.35 });
+  const steel = new T.MeshStandardMaterial({ color: 0xc9ced2, roughness: 0.24, metalness: 1 });
   const rubber = new T.MeshStandardMaterial({ color: 0x17191b, roughness: 0.9 });
   const grip = new T.Mesh(new T.CylinderGeometry(0.011, 0.015, 0.27, 16), rubber);
   grip.position.y = 0.1;
@@ -32,7 +33,7 @@ export function golfClub(scene: T.Scene) {
   iron.quaternion.copy(address).invert();
   club.add(grip, shaft, iron);
   club.traverse((part) => {
-    part.castShadow = true;
+    part.layers.enable(closeLayer);
   });
   scene.add(club);
 
@@ -47,6 +48,7 @@ export function golfClub(scene: T.Scene) {
   const head = new T.Vector3();
   let last = 0;
   return {
+    hands: club.position,
     // Hold still over the ball and this happens by itself.
     calibrate(phone: T.Quaternion) {
       swing.ready(phone);

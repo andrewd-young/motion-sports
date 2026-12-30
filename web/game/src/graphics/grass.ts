@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { closeShade } from './closeShadow';
 import { sunVisibility } from './crown';
 import type { Daylight } from './daylight';
 import { noise, random } from './random';
@@ -51,6 +52,7 @@ function bladeMaterial(light: Daylight) {
   const material = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
   material.onBeforeCompile = (shader) => {
     sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
+    closeShade(shader, light.close);
     Object.assign(shader.uniforms, breeze.uniforms, {
       grassEye: { value: viewer },
       grassRange: { value: range },

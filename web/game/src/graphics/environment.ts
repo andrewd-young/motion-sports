@@ -4,6 +4,7 @@ import { meadow } from './grass';
 import { ground } from './ground';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
+import { reflections } from './reflections';
 import { plantTrees } from './trees';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
@@ -42,15 +43,18 @@ export async function environment(
   const middle = new T.Vector3((left + right) / 2, 0, (far + near) / 2);
   middle.y = venue.height(middle.x, middle.z);
   const radius = Math.hypot(right - left, near - far) / 2;
-  // The cached sky and still shade are lost with the WebGL context.
+  const reflect = reflections(renderer, scene),
+    above = new T.Vector3();
+  // The cached sky, still shade and reflections are lost with the WebGL context.
   let restored = false,
     shaded = false;
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     restored = true;
   });
   let previous: number | undefined;
-  // Draw one frame. Shadows are sharpest within 40 m of the focus on the ground.
-  return (now: number, focus: T.Vector3) => {
+  // Draw one frame. Shadows are sharp within 40 m of the focus on the ground, and
+  // sharpest for things on the close layer within 1.1 m of the player's hands.
+  return (now: number, focus: T.Vector3, hands: T.Vector3) => {
     breeze.advance(Math.min(0.1, (now - (previous ?? now)) / 1000));
     previous = now;
     camera.updateMatrixWorld();
@@ -60,7 +64,12 @@ export async function environment(
     light.follow(focus);
     light.clouds.render(renderer, camera, light.dir, false, restored);
     light.crowns.render(renderer, scene);
-    if (!shaded || restored) light.grove.render(renderer, scene, light.dir, middle, radius);
+    light.close.render(renderer, scene, light.dir, hands);
+    if (!shaded || restored) {
+      light.grove.render(renderer, scene, light.dir, middle, radius);
+      // From head height at the focus, clear of the player.
+      reflect(above.copy(focus).setY(focus.y + 1.5));
+    }
     shaded = true;
     present(now);
     restored = false;

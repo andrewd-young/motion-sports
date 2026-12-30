@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { closeShade } from './closeShadow';
 import { groveShade, sunVisibility } from './crown';
 import type { Daylight } from './daylight';
 import type { Venue } from './venue';
@@ -162,6 +163,7 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
         );
     sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
     groveShade(shader, light.grove);
+    closeShade(shader, light.close);
   };
   const mesh = new T.Mesh(terrain(venue), material);
   mesh.receiveShadow = true;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { closeShadow } from './closeShadow';
 import { cloudLayer } from './clouds';
 import { crownBase, crownMap, groveMap } from './crown';
 import { lighting } from './lighting';
@@ -41,7 +42,8 @@ export function daylight(scene: T.Scene, minutes: number) {
   sky.renderOrder = 10;
   const followSun = sunFollower(sun);
   const crowns = crownMap(sun),
-    grove = groveMap();
+    grove = groveMap(),
+    close = closeShadow();
   scene.add(sky, sun, sun.target, ambient);
 
   function setTime(minutes: number) {
@@ -66,6 +68,7 @@ export function daylight(scene: T.Scene, minutes: number) {
     uniforms,
     crowns,
     grove,
+    close,
     clouds,
     shadow: sun.shadow,
     setTime,
