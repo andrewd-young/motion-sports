@@ -41,6 +41,9 @@ export const clubs: readonly Club[] = [
 export const putter: Club = { name: 'Putter', loft: 0, speed: 0, spin: 0 };
 // Metres per second off the putter for each degree per second it turns.
 export const puttPace = 0.015;
+// Share of the swing's own direction the ball starts on. Recorded swings vary by
+// about 4° either way. A tenth of that decides a long putt, so putts take less.
+export const steer = { swing: 0.6, putt: 0.2 };
 
 // Every number that turns a swing into a shot. Tuned on one player's swings, so
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
@@ -49,9 +52,9 @@ export const puttPace = 0.015;
 export function launch({ backswing, speed, curve }: Strike, club: Club, power = 1): Launch {
   const fastest = Math.min(speed, 900);
   // Length of backswing sets most of the distance, because full and half swings
-  // can be equally fast. The cube root keeps a rushed swing from flying the green.
+  // can be equally fast. A rushed full swing still goes long and a lazy one short.
   const size = Math.min(1, backswing / 200) ** 0.7;
-  const struck = power * size * Math.cbrt(fastest / 700);
+  const struck = power * size * (fastest / 700) ** 0.6;
   return {
     speed: club.loft ? club.speed * struck : power * puttPace * fastest,
     spin: club.spin * struck * (Math.PI / 30),

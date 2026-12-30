@@ -12,7 +12,7 @@ const ground = (height: Ground['height'] = () => 0): Ground => ({
 const hole = [0, 0] as const;
 const from = (x: number, z: number, land = ground()) =>
   golfRound(land, [x, land.height(x, z) + radius, z], hole);
-const full = { backswing: 240, speed: 700, curve: 0 };
+const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 
 void test('the club suits the distance and a full swing reaches the green', () => {
   let last = 0;
@@ -62,7 +62,12 @@ void test('a good putt drops on a slope, and ends the hole', () => {
       [-1, -8],
     ]) {
       const round = from(x, z, land);
-      const { result } = round.play({ backswing: 60, speed: round.stance().full, curve: 0 });
+      const { result } = round.play({
+        backswing: 60,
+        speed: round.stance().full,
+        aim: 0,
+        curve: 0,
+      });
       assert.equal(result, 'holed', `from ${x}, ${z}`);
       assert.ok(round.holed());
       assert.equal(round.strokes(), 1);
@@ -79,6 +84,21 @@ void test('a firmer putt takes a straighter line', () => {
     firm = readPutt(land, at, hole, { speed, heading: gentle.heading });
   assert.ok(gentle.heading > firm.heading && firm.heading > 0, 'both aim up the slope');
   assert.ok(fly(land, at, { speed, loft: 0, spin: 0, tilt: 0 }, firm.heading, hole).holed);
+});
+
+void test('the ball starts the way the club was swung', () => {
+  const end = (aim: number) =>
+    from(-1, 135)
+      .play({ ...full, aim })
+      .shot.path.at(-3)!;
+  assert.ok(end(5) > end(0) + 4 && end(-5) < end(0) - 4);
+  // A little off line only costs a putt that has far to go.
+  const putt = (distance: number, aim: number) => {
+    const round = from(-0.01, distance);
+    return round.play({ ...full, speed: round.stance().full, aim }).result;
+  };
+  assert.equal(putt(1, 4), 'holed');
+  assert.equal(putt(8, 4), 'lies');
 });
 
 void test('scores have their names', () => {

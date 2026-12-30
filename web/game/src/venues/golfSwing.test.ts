@@ -26,16 +26,16 @@ function player({ heading, grip, slope }: (typeof players)[number]) {
   const swing = golfSwing();
   let at = 0;
   // The phone's pose when the club has turned this far, with the wrists rolled.
-  const read = (degrees: number, wrists = 0, speed = 300) =>
-    swing.read(
-      turn(0, 1, 0, heading)
-        .multiply(turn(0, 0, 1, slope))
-        .multiply(through(degrees))
-        .multiply(address)
-        .multiply(roll(wrists + grip)),
-      speed,
-      1 / 60,
-    );
+  const read = (degrees: number, wrists = 0, speed = 300) => {
+    const phone = turn(0, 1, 0, heading)
+      .multiply(turn(0, 0, 1, slope))
+      .multiply(through(degrees))
+      .multiply(address)
+      .multiply(roll(wrists + grip));
+    const strike = swing.read(phone, speed, 1 / 60);
+    swing.draw(phone, 1 / 60);
+    return strike;
+  };
   for (let i = 0; i < 60; i++) read(0, 0, 0);
   return {
     swing,
@@ -106,7 +106,7 @@ void test('wrist roll curves the shot', () => {
     return move(100, wrists);
   };
   assert.equal(hit(0)?.curve, 0);
-  assert.equal(hit(5)?.curve, 0, 'small rolls are forgiven');
+  assert.equal(hit(3)?.curve, 0, 'small rolls are forgiven');
   assert.ok(hit(25)!.curve > 5, 'open slices');
   assert.ok(hit(-25)!.curve < -5, 'closed hooks');
   assert.ok(Math.abs(hit(0)!.backswing - 110) < 1);
@@ -129,12 +129,33 @@ void test('a gentle tap counts only with a putter', () => {
   assert.equal(move(12, 0, 30), undefined, 'settling over a putt');
 });
 
-void test('a big swing is forgiven more, the same both ways', () => {
-  assert.equal(curve(-13, 230), 0);
-  assert.equal(curve(13, 230), 0);
-  assert.equal(curve(13, 80), 5);
-  assert.equal(curve(-13, 80), -5);
-  assert.equal(curve(90, 230), 30, 'the worst miss stays playable');
+void test('only a tiny roll flies straight, the same both ways', () => {
+  assert.equal(curve(3), 0);
+  assert.equal(curve(-3), 0);
+  assert.equal(curve(13), 9);
+  assert.equal(curve(-13), -9);
+  assert.equal(curve(90), 30, 'the worst miss stays playable');
+});
+
+void test('the ball is aimed by the path of the club', () => {
+  const swung = (degrees: number, wrists = 0) => {
+    const swing = golfSwing();
+    let strike: Strike | undefined;
+    const read = (at: number, speed: number) => {
+      const phone = turn(0, 1, 0, degrees).multiply(through(at)).multiply(address);
+      strike = swing.read(phone.multiply(roll(wrists)), speed, 1 / 60) ?? strike;
+    };
+    // Settle square to the target, then swing around a turned plane.
+    for (let i = 0; i < 60; i++) swing.read(address, 0, 1 / 60);
+    for (let at = 0; at > -200; at -= 6) read(at, 300);
+    for (let at = -200; at < 60; at += 9) read(at, 700);
+    return strike!.aim;
+  };
+  const straight = swung(0);
+  assert.ok(Math.abs(swung(-8) - straight - 8) < 2.5, 'swung to the right');
+  assert.ok(Math.abs(swung(8) - straight + 8) < 2.5, 'swung to the left');
+  assert.ok(Math.abs(swung(0, 20) - straight) < 0.5, 'whatever the wrists do');
+  assert.equal(swung(-60), 20, 'the worst miss stays playable');
 });
 
 void test('a pause at the top keeps the shot', () => {
@@ -171,4 +192,24 @@ void test('a new shot waits until the player holds still', () => {
   hold(0.5);
   move(-110);
   assert.ok(move(100));
+});
+
+void test('a wrongly drawn club does not change the shot', () => {
+  const hit = (wrong: boolean) => {
+    const { swing, move } = player(players[0]);
+    move(-200);
+    if (wrong) swing.draw(through(90).multiply(address), 1 / 60);
+    return move(100, 25);
+  };
+  assert.deepEqual(hit(true), hit(false));
+});
+
+void test('a swing straight after settling is not drawn late', () => {
+  const { swing, move, hold } = player(players[0]);
+  move(-12);
+  // Long enough to take a new stance, and no longer.
+  hold(0.42);
+  const drawn = swing.club.clone();
+  move(-60);
+  assert.ok(swing.club.angleTo(drawn) > (36 * Math.PI) / 180, 'the club moves with the phone');
 });

@@ -6,6 +6,7 @@ import {
   putter,
   puttPace,
   radius,
+  steer,
   surfaceAt,
   type Club,
   type Ground,
@@ -21,7 +22,7 @@ type Spot = readonly [x: number, y: number, z: number];
 type Hole = readonly [x: number, z: number];
 
 // A usual full swing, for judging how far each club goes.
-const full = { backswing: 240, speed: 700, curve: 0 };
+const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 // The fourth edge a golf venue gives is the open ground between the trees. A
 // ball further into the woods than this is lost.
 const findable = 4;
@@ -134,10 +135,12 @@ export function golfRound(ground: Ground, tee: Spot, pin: Hole) {
       const { at, heading: aimed, club, lie } = stance(),
         off = launch(strike, club, lie.power);
       // A faster putt breaks less, so each takes the line for its own pace.
-      const heading =
-        club === putter
+      const putt = club === putter,
+        line = putt
           ? readPutt(ground, at, pin, { speed: off.speed, heading: aimed }).heading
           : aimed;
+      // The game aims, and the player has to swing along that line.
+      const heading = line + ((putt ? steer.putt : steer.swing) * strike.aim * Math.PI) / 180;
       const shot = fly(ground, at, off, heading, pin);
       const [x, y, z] = shot.path.subarray(-3);
       strokes++;

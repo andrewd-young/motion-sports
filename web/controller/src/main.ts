@@ -1,6 +1,6 @@
 import { encodeMotion, type Quaternion, type Vector } from 'shared/motion';
 import { connect } from 'shared/socket';
-import { toQuaternion } from './orientation';
+import { advance, toQuaternion } from './orientation';
 
 const element = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
 const status = element('status'),
@@ -33,7 +33,8 @@ function start() {
     games = 0,
     sequence = 0,
     frames = 0,
-    orientation: Quaternion | undefined;
+    orientation: Quaternion | undefined,
+    oriented = 0;
   const link = connect({
     message(message) {
       if (message.type !== 'peers') return;
@@ -45,9 +46,10 @@ function start() {
     },
   });
 
-  window.addEventListener('deviceorientation', ({ alpha, beta, gamma }) => {
-    if (alpha !== null && beta !== null && gamma !== null)
-      orientation = toQuaternion(alpha, beta, gamma);
+  window.addEventListener('deviceorientation', ({ alpha, beta, gamma, timeStamp }) => {
+    if (alpha === null || beta === null || gamma === null) return;
+    orientation = toQuaternion(alpha, beta, gamma);
+    oriented = timeStamp;
   });
   window.addEventListener('devicemotion', ({ rotationRate, acceleration, timeStamp }) => {
     if (!orientation || rotationRate?.alpha == null) return;
@@ -55,13 +57,16 @@ function start() {
     // is not the order deviceorientation uses.
     const turn: Vector = [rotationRate.alpha, rotationRate.beta ?? 0, rotationRate.gamma ?? 0];
     const push: Vector = [acceleration?.x ?? 0, acceleration?.y ?? 0, acceleration?.z ?? 0];
+    // The pose comes separately, often just after the motion it belongs with, so
+    // the one at hand is a reading old. Bring it up to date.
+    const age = Math.min(50, Math.max(0, timeStamp - oriented)) / 1000;
     link.sendMotion(
       encodeMotion({
         sequence: sequence++,
         time: timeStamp,
         rotationRate: turn,
         acceleration: push,
-        orientation,
+        orientation: advance(orientation, turn, age),
       }),
     );
     frames++;

@@ -46,22 +46,27 @@ export interface Strike {
   // How far back the club went, and how fast it was turning at the ball.
   backswing: number;
   speed: number;
+  // Which way the club was moving through the ball: positive right, negative left.
+  aim: number;
   // Sideways curve: positive slices, negative hooks, 0 flies straight.
   curve: number;
 }
 
-// Wrist roll shapes the shot, but a good swing should not need perfect wrists.
-// Small errors fly straight, with more room in a big swing because it is harder
-// to control, and large ones stay playable. Grips differ too much between
-// players, and even between one player's sessions, to expect a roll either way.
-export function curve(face: number, backswing: number) {
-  const forgiven = 8 + 7 * T.MathUtils.smoothstep(backswing, 90, 220);
-  const bend = Math.min(30, Math.abs(face) - forgiven);
+// Wrist roll curves the shot. Only a roll too small to feel flies straight, and the
+// largest stay playable. Grips differ too much between players, and even between
+// one player's sessions, to expect a roll either way.
+export function curve(face: number) {
+  const bend = Math.min(30, Math.abs(face) - 4);
   return bend > 0 ? Math.sign(face) * bend : 0;
 }
 
+// The turn of the club alone leaves out the shoulders, so a swing straight at the
+// target reads this many degrees to the right. The average of 30 recorded swings.
+const outward = 6;
+
 const up = new T.Vector3(0, 1, 0),
-  out = new T.Vector3(0, 0, 1);
+  out = new T.Vector3(0, 0, 1),
+  none = new T.Quaternion();
 
 // Turns phone readings into a golf club. A phone knows how it is turned but not
 // where it is, so the hands follow from how far through the swing the club is.
@@ -72,22 +77,28 @@ const up = new T.Vector3(0, 1, 0),
 export function golfSwing() {
   const club = address.clone(),
     hands = new T.Vector3();
-  // The club's true turn is stance * phone * grip. Shots are judged by this,
-  // while the drawn club and hands ease over whenever the stance changes.
+  // The club's true turn is stance * phone * grip. Shots are judged by this. The
+  // drawn club and hands follow a predicted phone instead, and ease over whenever
+  // the stance changes.
   const actual = address.clone(),
     stance = new T.Quaternion(),
     grip = new T.Quaternion(),
-    reached = new T.Vector3();
+    reached = new T.Vector3(),
+    // How far the drawn club and hands still are from the new stance.
+    clubEase = new T.Quaternion(),
+    handsEase = new T.Vector3();
   // Turn from the ball, negative going back and positive toward the target. It
   // is followed from reading to reading because a full swing passes 180°.
   let turn = 0,
     furthest = 0,
     still = 0,
-    settled = 1,
+    moved = false,
     started = false,
     waiting = false,
     least = swinging;
   const pointing = new T.Vector3(),
+    // Where the club pointed at the last reading.
+    pointed = new T.Vector3(),
     level = new T.Vector3(),
     along = new T.Vector3(),
     turned = new T.Quaternion();
@@ -106,9 +117,17 @@ export function golfSwing() {
         .premultiply(turned.setFromAxisAngle(out, steeper));
     grip.copy(stance).multiply(phone).invert().multiply(address);
     turn = furthest = still = 0;
-    settled = started ? 0 : 1;
+    moved = started;
     started = true;
     waiting = false;
+  }
+
+  // How far the club has turned in this pose, near the last reading's turn.
+  function progress(club: T.Quaternion) {
+    pointing.copy(up).applyQuaternion(club);
+    // Square to the swing, the club shows no progress either way.
+    if (Math.abs(pointing.dot(axis)) >= 0.97) return turn;
+    return turn + wrap(Math.atan2(pointing.dot(target), pointing.dot(shaft)) - turn);
   }
 
   // Which way the face points: positive is open and negative is closed.
@@ -138,25 +157,13 @@ export function golfSwing() {
     read(phone: T.Quaternion, speed: number, seconds: number): Strike | undefined {
       const before = turn,
         faceBefore = face();
+      pointed.copy(up).applyQuaternion(actual);
       still = speed < 15 ? still + seconds : 0;
       // A pause away from the ball may be the top of a swing, so wait longer.
       const nearBall = Math.abs(turn) < least.backswing * degrees;
       if (!started || still > (nearBall ? 0.4 : 1.5)) ready(phone);
       actual.copy(stance).multiply(phone).multiply(grip);
-      settled = Math.min(1, settled + 0.05);
-      club.slerp(actual, settled);
-
-      pointing.copy(up).applyQuaternion(actual);
-      const across = T.MathUtils.clamp(pointing.dot(axis), -1, 1);
-      // Square to the swing, the club shows no progress either way.
-      if (Math.abs(across) < 0.97)
-        turn += wrap(Math.atan2(pointing.dot(target), pointing.dot(shaft)) - turn);
-      const arm = armTurn(turn);
-      reached.copy(arms).multiplyScalar(armReach(arm)).applyAxisAngle(axis, arm);
-      // Off the swing's plane, the arms go part of the way with the club.
-      along.copy(shaft).applyAxisAngle(axis, turn).cross(axis);
-      reached.applyAxisAngle(along, 0.5 * Math.asin(across)).sub(arms);
-      hands.lerp(reached, settled);
+      turn = progress(actual);
 
       furthest = Math.min(furthest, turn);
       if (before >= 0 || turn < 0) return undefined;
@@ -166,7 +173,40 @@ export function golfSwing() {
       if (waiting || backswing < least.backswing || speed < least.speed) return undefined;
       // A fast club turns 12° between readings, so work out the face in between.
       const facing = T.MathUtils.lerp(faceBefore, face(), before / (before - turn));
-      return { backswing, speed, curve: curve(facing, backswing) };
+      // The club came down before the ball and rises after it, and its tilted circle
+      // changes heading on the way. Turn back to where it met the ball.
+      along
+        .copy(pointing)
+        .sub(pointed)
+        .applyAxisAngle(axis, -(before + turn) / 2);
+      const path = Math.atan2(along.x, -along.z) / degrees;
+      // Settling with the phone straight down gives no heading, so keep the worst
+      // miss playable.
+      const aim = T.MathUtils.clamp(path - outward, -20, 20);
+      return { backswing, speed, aim, curve: curve(facing) };
+    },
+    // Place the club and hands for a frame, this many seconds after the last, from
+    // where the phone is likely to be. This never affects a shot.
+    draw(phone: T.Quaternion, seconds: number) {
+      turned.copy(stance).multiply(phone).multiply(grip);
+      const drawn = progress(turned),
+        across = T.MathUtils.clamp(pointing.dot(axis), -1, 1),
+        arm = armTurn(drawn);
+      reached.copy(arms).multiplyScalar(armReach(arm)).applyAxisAngle(axis, arm);
+      // Off the swing's plane, the arms go part of the way with the club.
+      along.copy(shaft).applyAxisAngle(axis, drawn).cross(axis);
+      reached.applyAxisAngle(along, 0.5 * Math.asin(across)).sub(arms);
+      if (moved) {
+        clubEase.copy(turned).invert().multiply(club);
+        handsEase.copy(hands).sub(reached);
+        moved = false;
+      }
+      // Ease the difference away, not the club, which would trail behind a swing.
+      const left = Math.exp(-seconds / 0.1);
+      clubEase.slerp(none, 1 - left);
+      handsEase.multiplyScalar(left);
+      club.copy(turned).multiply(clubEase);
+      hands.copy(reached).add(handsEase);
     },
     face,
   };

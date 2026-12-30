@@ -25,7 +25,7 @@ const field = (kind: Kind, height: Ground['height'] = () => 0): Ground => ({
 });
 // Short strokes with the putter, and the rest with the longest club.
 const strike = (backswing: number, speed: number, curve = 0) =>
-  launch({ backswing, speed, curve }, backswing < 100 ? putter : clubs[0]);
+  launch({ backswing, speed, aim: 0, curve }, backswing < 100 ? putter : clubs[0]);
 const hit = (backswing: number, speed: number, curve = 0, ground = field('fairway')) =>
   fly(ground, [0, ground.height(0, 0) + radius, 0], strike(backswing, speed, curve));
 const rest = (shot: Shot) => ballAt(shot, Infinity, new Vector3());
@@ -38,14 +38,14 @@ void test('a full swing carries to the green and a half swing falls short', () =
     [282, 829],
   ]) {
     const carry = -landing(hit(backswing, speed)).z;
-    assert.ok(carry > 125 && carry < 165, `full carry ${carry}`);
+    assert.ok(carry > 115 && carry < 165, `full carry ${carry}`);
   }
   for (const [backswing, speed] of [
     [111, 438],
     [152, 629],
   ]) {
     const carry = -landing(hit(backswing, speed)).z;
-    assert.ok(carry > 40 && carry < 115, `half carry ${carry}`);
+    assert.ok(carry > 35 && carry < 115, `half carry ${carry}`);
   }
 });
 

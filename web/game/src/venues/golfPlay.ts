@@ -139,11 +139,14 @@ export function golfPlay(
       address();
       goToBall();
     },
-    hit(strike: Strike) {
+    // Play a strike that happened this many seconds ago. The ball starts that far
+    // into its flight, so late news of a hit does not hold it back.
+    hit(strike: Strike, late: number) {
       if (!following) goToBall();
       const { club } = round.stance();
       ({ shot, result } = round.play(strike));
-      seconds = 0;
+      // Leave some of the shot to see, even a short putt.
+      seconds = Math.min(late, shot.stopped / 2);
       peg.visible = false;
       ballAt(shot, Infinity, rest);
       trail.start(shot);

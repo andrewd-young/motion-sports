@@ -70,14 +70,19 @@ export function golfClub(scene: T.Scene) {
     calibrate(phone: T.Quaternion) {
       swing.ready(phone);
     },
-    // Call for every reading, not every drawn frame, so fast swings are followed.
-    update(phone: T.Quaternion, { time, rotationRate }: Motion) {
+    // Call for every reading. Returns the strike when the club hits the ball.
+    read(phone: T.Quaternion, { time, rotationRate }: Motion) {
       const strike = swing.read(
         phone,
         Math.hypot(...rotationRate),
         T.MathUtils.clamp((time - last) / 1000, 0, 0.1),
       );
       last = time;
+      return strike;
+    },
+    // Call once per frame with the phone's likely pose.
+    draw(phone: T.Quaternion, seconds: number) {
+      swing.draw(phone, seconds);
       club.quaternion.copy(swing.club);
       club.position.copy(start).add(swing.hands);
       // Lift the hands rather than bury the head.
@@ -88,7 +93,6 @@ export function golfClub(scene: T.Scene) {
       stance.localToWorld(head);
       club.position.y += Math.max(0, golf.height(head.x, head.z) - head.y);
       stance.localToWorld(hands.copy(club.position));
-      return strike;
     },
   };
 }

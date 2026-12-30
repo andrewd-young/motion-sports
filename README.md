@@ -63,6 +63,9 @@ about a third. On the green it allows for the slope, and you judge the pace. A b
 costs a stroke and is played again from the same place. After holing out, press Space in the game or
 Calibrate on the phone to play again.
 
+The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
+swing set the distance.
+
 Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
 hook, a slice, then a half swing. On the green it putts at a good pace.
 

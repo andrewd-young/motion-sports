@@ -1,13 +1,13 @@
 import * as T from 'three';
 import { decodeMotion, type Motion } from 'shared/motion';
 import { connect } from 'shared/socket';
+import { prediction } from './prediction';
 
 // The phone reports its pose with Z up. three.js has Y up.
 const upright = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
 
-// Follow the phone and show how well it is getting through. The returned
-// pose always holds the newest pose, from the phone's axes (x right,
-// y top edge, z out of the screen) to the world's.
+// Follow the phone and show how well it is getting through. Poses turn the
+// phone's axes (x right, y top edge, z out of the screen) to the world's.
 export function phone(
   label: HTMLElement,
   on: {
@@ -15,10 +15,12 @@ export function phone(
     // The first reading from a phone, and the player pressing Calibrate.
     align: () => void;
     calibrate: () => void;
-    motion: (motion: Motion) => void;
+    // Every reading, and how many seconds ago it will have happened once seen.
+    motion: (motion: Motion, late: number) => void;
   },
 ) {
-  const orientation = new T.Quaternion();
+  const orientation = new T.Quaternion(),
+    predicted = prediction();
   let latest: Motion | undefined,
     phones = 0,
     frames = 0,
@@ -29,6 +31,7 @@ export function phone(
       if (message.type === 'peers') {
         if (message.count > phones) {
           latest = undefined;
+          predicted.reset();
           on.connect();
         }
         phones = message.count;
@@ -43,7 +46,7 @@ export function phone(
       frames++;
       // A new phone starts from however it is held now.
       if (first) on.align();
-      on.motion(latest);
+      on.motion(latest, predicted.read(performance.now(), orientation, latest));
     },
     closed() {
       phones = 0;
@@ -58,5 +61,11 @@ export function phone(
     frames = fastest = 0;
     link.send({ type: 'ping', time: performance.now() });
   }, 1000);
-  return { pose: orientation, connected: () => phones > 0 };
+  return {
+    // The newest reading's pose.
+    pose: orientation,
+    // The likely pose in a frame at this time, for drawing. Call once per frame.
+    predict: (at: number) => predicted.at(at),
+    connected: () => phones > 0,
+  };
 }

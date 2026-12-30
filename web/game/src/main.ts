@@ -59,32 +59,33 @@ function restart() {
   play.restart();
   shot.hidden = true;
 }
-function hit(strike: Strike) {
+function hit(strike: Strike, late = 0) {
   if (!play.ready()) return;
-  play.hit(strike);
-  const { curve, speed, backswing } = strike;
-  const shape = curve
-    ? `${curve > 0 ? 'Slice' : 'Hook'} ${Math.abs(curve).toFixed(0)}°`
-    : 'Straight';
+  play.hit(strike, late);
+  const { aim, curve, speed, backswing } = strike;
+  const name = (value: number, right: string, left: string) =>
+    Math.abs(value) < 0.5 ? [] : [`${value > 0 ? right : left} ${Math.abs(value).toFixed(0)}°`];
+  const shape =
+    [...name(aim, 'Right', 'Left'), ...name(curve, 'Slice', 'Hook')].join(' · ') || 'Straight';
   shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
   shot.hidden = false;
 }
 // Shots to try without a phone: straight, hook, slice and half swing, or on the
 // green a putt at a good pace.
 const samples: Strike[] = [
-  { backswing: 240, speed: 700, curve: 0 },
-  { backswing: 240, speed: 700, curve: -20 },
-  { backswing: 240, speed: 700, curve: 20 },
-  { backswing: 130, speed: 530, curve: 0 },
+  { backswing: 240, speed: 700, aim: 0, curve: 0 },
+  { backswing: 240, speed: 700, aim: 0, curve: -20 },
+  { backswing: 240, speed: 700, aim: 0, curve: 20 },
+  { backswing: 130, speed: 530, aim: 0, curve: 0 },
 ];
 let nextSample = 0;
 function sample() {
   const { club, full } = round.stance();
   if (play.finished()) restart();
-  else if (club === putter) hit({ backswing: 60, speed: full, curve: 0 });
+  else if (club === putter) hit({ backswing: 60, speed: full, aim: 0, curve: 0 });
   else hit(samples[nextSample++ % samples.length]);
 }
-const { pose, connected } = phone(document.querySelector('#phone')!, {
+const { pose, predict, connected } = phone(document.querySelector('#phone')!, {
   connect() {
     play.goToBall();
   },
@@ -100,9 +101,9 @@ const { pose, connected } = phone(document.querySelector('#phone')!, {
     if (play.finished()) restart();
     swings.calibrated();
   },
-  motion(motion) {
-    const strike = club.update(pose, motion);
-    if (strike) hit(strike);
+  motion(motion, late) {
+    const strike = club.read(pose, motion);
+    if (strike) hit(strike, late);
     swings.motion(motion);
   },
 });
@@ -119,8 +120,11 @@ window.addEventListener('resize', resize);
 resize();
 let previous = performance.now();
 renderer.setAnimationLoop((time) => {
-  play.update(Math.max(0, time - previous) / 1000);
+  const delta = Math.max(0, time - previous) / 1000;
   previous = time;
+  const likely = predict(time);
+  if (likely) club.draw(likely, delta);
+  play.update(delta);
   prompt.hidden = !connected() || !play.ready() || !club.waiting();
   draw(time, focus, club.hands);
 });
