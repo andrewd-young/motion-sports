@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { environment } from './graphics/environment';
 import { phone } from './phone';
+import { recorder } from './recorder';
 import { golf, pin, tee, type Point } from './venues/golf';
 import { golfClub } from './venues/golfClub';
 import { golfProps } from './venues/golfProps';
@@ -25,7 +26,7 @@ const views: { from: Point; eye: number; to: Point }[] = [
   { from: [21, -132.5], eye: 1.9, to: [8, -154] },
   { from: [-6, -106], eye: 17, to: [9, -154] },
   // Behind the ball, close enough to watch the club.
-  { from: [tee[0] - 0.2, tee[1] + 2.4], eye: 1.6, to: [tee[0] - 0.2, tee[1] - 1] },
+  { from: [tee[0] - 0.4, tee[1] + 3.6], eye: 1.7, to: [tee[0] - 0.4, tee[1] - 1] },
 ];
 const focus = new THREE.Vector3();
 function look(index: number) {
@@ -38,18 +39,39 @@ function look(index: number) {
   focus.y = golf.height(focus.x, focus.z);
 }
 look(0);
-window.addEventListener('keydown', ({ key }) => {
+window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
+  if (repeat || metaKey || ctrlKey) return;
   if (views[Number(key) - 1]) look(Number(key) - 1);
+  if (import.meta.env.DEV && key === 'r') swings.toggle();
 });
 
-let calibrated = false;
+// Real swings to tune swing detection and the club's path against.
+const swings = recorder([
+  ['Full swing', 5],
+  ['Half swing', 5],
+  ['Putt', 5],
+  ['Small wiggles over the ball, no swing', 3],
+]);
+const shot = document.querySelector<HTMLOutputElement>('#shot')!;
 const pose = phone(document.querySelector('#phone')!, {
   connect() {
     look(5);
   },
   calibrate() {
     club.calibrate(pose);
-    calibrated = true;
+    swings.calibrated();
+  },
+  motion(motion) {
+    const strike = club.update(pose, motion);
+    if (strike) {
+      const { curve, speed, backswing } = strike;
+      const shape = curve
+        ? `${curve > 0 ? 'Slice' : 'Hook'} ${Math.abs(curve).toFixed(0)}°`
+        : 'Straight';
+      shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
+      shot.hidden = false;
+    }
+    swings.motion(motion);
   },
 });
 
@@ -64,6 +86,5 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 renderer.setAnimationLoop((time) => {
-  if (calibrated) club.update(pose);
   draw(time, focus);
 });

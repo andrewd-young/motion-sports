@@ -1,18 +1,7 @@
+import type { Motion } from 'shared/motion';
 import * as T from 'three';
 import { golf, tee } from './golf';
-
-const length = 0.95,
-  // Angle between the shaft and the ground when the sole sits flat.
-  lie = (62 * Math.PI) / 180;
-
-// The club's turn when a right-handed player stands ready, target toward -z.
-const address = new T.Quaternion().setFromRotationMatrix(
-  new T.Matrix4().makeBasis(
-    new T.Vector3(Math.sin(lie), Math.cos(lie), 0),
-    new T.Vector3(Math.cos(lie), -Math.sin(lie), 0),
-    new T.Vector3(0, 0, -1),
-  ),
-);
+import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 
 // An iron that turns with the phone. In its own axes the shaft runs from the
 // hands along +y, the face looks along +z and the toe points toward +x.
@@ -38,10 +27,10 @@ export function golfClub(scene: T.Scene) {
     steel,
   );
   blade.rotation.x = 0.5; // loft
-  const head = new T.Group().add(blade);
-  head.position.y = length;
-  head.quaternion.copy(address).invert();
-  club.add(grip, shaft, head);
+  const iron = new T.Group().add(blade);
+  iron.position.y = length;
+  iron.quaternion.copy(address).invert();
+  club.add(grip, shaft, iron);
   club.traverse((part) => {
     part.castShadow = true;
   });
@@ -50,32 +39,35 @@ export function golfClub(scene: T.Scene) {
   // The hands hang to the left of the ball, with the head just behind it.
   const x = tee[0] - length * Math.cos(lie) - 0.03,
     z = tee[1] - 0.95;
-  const hands = golf.height(tee[0], z) + length * Math.sin(lie) + 0.01;
-  club.position.set(x, hands, z);
+  const start = new T.Vector3(x, golf.height(tee[0], z) + length * Math.sin(lie) + 0.01, z);
+  club.position.copy(start);
   club.quaternion.copy(address);
 
-  const heading = new T.Quaternion(),
-    roll = new T.Quaternion();
-  const down = new T.Vector3(),
-    face = new T.Vector3();
-  const vertical = new T.Vector3(0, 1, 0);
+  const swing = golfSwing();
+  const head = new T.Vector3();
+  let last = 0;
   return {
-    // Whatever way the player faces and holds the phone, treat this pose as
-    // standing over the ball with a square face. Tilt stays true to gravity.
+    // Hold still over the ball and this happens by itself.
     calibrate(phone: T.Quaternion) {
-      down.set(0, 1, 0).applyQuaternion(phone);
-      // Straight down has no heading, so keep the last one.
-      if (Math.hypot(down.x, down.z) > 0.1)
-        heading.setFromAxisAngle(vertical, Math.atan2(down.z, down.x));
-      face.set(0, 0, -1).applyQuaternion(heading.clone().multiply(phone).invert());
-      roll.setFromAxisAngle(vertical, Math.atan2(face.x, face.z));
+      swing.ready(phone);
     },
-    update(phone: T.Quaternion) {
-      club.quaternion.copy(heading).multiply(phone).multiply(roll);
+    // Call for every reading, not every drawn frame, so fast swings are followed.
+    update(phone: T.Quaternion, { time, rotationRate }: Motion) {
+      const strike = swing.read(
+        phone,
+        Math.hypot(...rotationRate),
+        T.MathUtils.clamp((time - last) / 1000, 0, 0.1),
+      );
+      last = time;
+      club.quaternion.copy(swing.club);
+      club.position.copy(start).add(swing.hands);
       // Lift the hands rather than bury the head.
-      down.set(0, length + 0.02, 0).applyQuaternion(club.quaternion);
-      const ground = golf.height(x + down.x, z + down.z);
-      club.position.y = Math.max(hands, ground - down.y);
+      head
+        .set(0, length + 0.02, 0)
+        .applyQuaternion(club.quaternion)
+        .add(club.position);
+      club.position.y += Math.max(0, golf.height(head.x, head.z) - head.y);
+      return strike;
     },
   };
 }

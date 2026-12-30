@@ -12,9 +12,13 @@ const https =
 export default defineConfig({
   server: {
     host: true, // reachable from a phone on the same network
+    // Anyone on that network can ask for files, so share only what the page uses.
+    fs: { allow: ['.', '../shared', '../../node_modules'] },
     port: 5181,
     strictPort: true,
     https,
-    proxy: { '/api': { target: 'http://127.0.0.1:8081', ws: true } },
+    proxy: {
+      '/api': { target: `http://${process.env.CONTROLLER_ADDR ?? '127.0.0.1:8081'}`, ws: true },
+    },
   },
 });

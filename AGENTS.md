@@ -29,6 +29,16 @@ Commands and setup are in [README.md](README.md).
 
 Use only assets whose license allows redistribution in a browser build. CC0 is easiest. Keep files local, include only what is used, and record the source, creator and license in `web/game/src/graphics/CREDITS.md`.
 
+## Review before committing
+
+Before a commit that changes code, have one fresh, read-only reviewer read every uncommitted change, new files included, with the code around them. Use a subagent if you can; otherwise reread the diff yourself from the top. Give it the diff and this file, not your own conclusions. It looks for:
+
+- **Bugs.** Wrong results, unhandled disconnects or missing sensor data, and rules above that the change breaks.
+- **Simplicity.** Logic that already exists elsewhere, code that is no longer used, and comments or docs that no longer match.
+- **Cost.** Allocation or repeated work per frame or per sensor reading.
+
+It returns at most five findings, worst first, each with a file and line, what goes wrong and the smallest fix. Fix the real ones, say which you left and why, then rerun `npm run check`. One pass is enough. Skip the review for changes to docs or assets alone.
+
 ## Working here
 
 - Prefer small, direct changes. Remove code you replace. Add no dependency or abstraction until something needs it.

@@ -8,7 +8,10 @@ const upright = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Mat
 // Follow the phone and show how well it is getting through. The returned
 // orientation always holds the newest pose, from the phone's axes (x right,
 // y top edge, z out of the screen) to the world's.
-export function phone(label: HTMLElement, on: { connect: () => void; calibrate: () => void }) {
+export function phone(
+  label: HTMLElement,
+  on: { connect: () => void; calibrate: () => void; motion: (motion: Motion) => void },
+) {
   const orientation = new T.Quaternion();
   let latest: Motion | undefined,
     phones = 0,
@@ -34,6 +37,7 @@ export function phone(label: HTMLElement, on: { connect: () => void; calibrate: 
       frames++;
       // A new phone starts from however it is held now.
       if (first) on.calibrate();
+      on.motion(latest);
     },
     closed() {
       phones = 0;

@@ -52,9 +52,12 @@ The phone must also trust the root certificate, `rootCA.pem`, found in the folde
 `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
 
-To try it, open the game on the computer, tap Connect on the phone, point its top edge at the floor in
-front of you and tap Calibrate. The club on the tee follows the phone, and the label in the corner shows
+To try it, open the game on the computer, tap Connect on the phone, grip it like a handle and
+hold still as if over the ball. The club lines itself up, then follows the phone, and the label in the corner shows
 the sensor rate and one-way delay. Press 1 to 6 in the game to change the view.
+
+Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
+phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.
 
 School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,
 put the computer on the phone's hotspot and make a new certificate for its new address.

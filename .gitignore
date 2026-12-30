@@ -15,4 +15,7 @@ target/
 !.env.example
 /certs/
 
+# Recorded swings, which include webcam video
+/recordings/
+
 *.log
