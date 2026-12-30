@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { golf, pin, tee } from './golf';
+import { flagIn, golfCup } from './golfCup';
 import { flagstick } from './golfFlag';
 import { radius } from './golfFlight';
 
@@ -34,6 +35,14 @@ export function golfProps(scene: T.Scene) {
     z - 1,
     0.02,
   );
-  scene.add(place(flagstick(), ...pin), ...markers, peg, ball);
-  return { ball, peg };
+  const flag = place(flagstick(), ...pin);
+  scene.add(flag, place(golfCup(), ...pin), ...markers, peg, ball);
+  return {
+    ball,
+    peg,
+    // Stand the flag in the hole, or take it out.
+    setFlag: (standing: boolean) => {
+      flag.visible = flagIn.value = standing;
+    },
+  };
 }

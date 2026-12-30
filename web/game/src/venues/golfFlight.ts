@@ -79,10 +79,14 @@ const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag
   rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
   sand: Surface = { name: 'Bunker', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
 
-// Radius of the hole, and the fastest roll that still drops from dead centre.
-const cup = 0.054;
+// Radius and depth of the hole.
+export const cup = 0.054,
+  cupDepth = 0.1;
+// The fastest roll that still drops from dead centre.
 const dropping = 2,
-  dropTime = 0.15;
+  dropTime = 0.15,
+  // Share of the upward kick from the far lip that the turf does not soak up.
+  kick = 0.5;
 
 export type Ground = Pick<Venue, 'height' | 'surfaces'>;
 
@@ -146,6 +150,8 @@ export function fly(
   let landed = 0,
     rolling = loft === 0,
     turning = spin * radius,
+    // Seconds spent over the hole by a ball too fast to drop.
+    over = 0,
     holed = false;
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
@@ -211,16 +217,54 @@ export function fly(
       vy = vx * slopeX + vz * slopeZ;
       x += vx * step;
       z += vz * step;
-      // Near the edge of the hole there is less of it to fall into.
-      const wide = hole ? Math.hypot(x - hole[0], z - hole[1]) / cup : 1;
-      if (hole && wide < 1 && v < dropping * Math.sqrt(1 - wide * wide)) {
-        holed = true;
-        const drops = Math.round(dropTime / step);
-        for (let k = 1; k <= drops; k++) {
-          const t = k / drops;
-          path.push(mix(x, hole[0], t), y - 0.1 * t * t, mix(z, hole[1], t));
+      if (hole) {
+        const inX = hole[0] - x,
+          inZ = hole[1] - z,
+          pace = Math.hypot(vx, vz) || 1;
+        // How far the ball is short of the middle, how far to the side it passes, and
+        // half the width of the hole along its line.
+        const short = (inX * vx + inZ * vz) / pace,
+          aside = (inX * vz - inZ * vx) / pace,
+          half = Math.sqrt(Math.max(0, cup * cup - aside * aside));
+        if (Math.hypot(inX, inZ) < cup) {
+          // Off centre there is less of the hole to fall into.
+          if (!over && v < (dropping * half) / cup) {
+            holed = true;
+            const drops = Math.round(dropTime / step);
+            for (let k = 1; k <= drops; k++) {
+              const t = k / drops;
+              path.push(mix(x, hole[0], t), y - cupDepth * t * t, mix(z, hole[1], t));
+            }
+            break;
+          }
+          // Too fast to drop, but it sinks a little on the way across.
+          over += step;
+          y = ground.height(x, z) + radius - 0.5 * gravity * over * over;
+          path.push(x, y, z);
+          continue;
         }
-        break;
+        over = 0;
+        if (half && short <= -half && short + pace * step > -half) {
+          // It meets the far lip below its middle, which takes speed off, knocks an off
+          // centre ball aside and kicks it up. The lower it sank, the harder it hits.
+          // A step is long next to the hole, so go back to where and when it met.
+          const toX = (aside * vz - half * vx) / pace,
+            toZ = (-aside * vx - half * vz) / pace,
+            fall = (-gravity * 2 * half) / pace,
+            sunk = Math.min(0.7 * radius, (fall * fall) / (2 * gravity)),
+            upward = 1 - sunk / radius,
+            inward = Math.sqrt(1 - upward * upward) / cup;
+          const hit = Math.max(0, -(inward * (vx * toX + vz * toZ) + upward * fall));
+          vx += hit * inward * toX;
+          vz += hit * inward * toZ;
+          vy = vx * slopeX + vz * slopeZ + kick * Math.max(0, fall + hit * upward);
+          x = hole[0] - toX;
+          z = hole[1] - toZ;
+          y = ground.height(x, z) + radius;
+          rolling = false;
+          path.push(x, y, z);
+          continue;
+        }
       }
       // Leave the ground where it falls away faster than the ball does.
       const free = y + vy * step - 0.5 * gravity * step * step;

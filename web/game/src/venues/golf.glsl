@@ -43,5 +43,7 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   float damp=(1.-smoothstep(-2.6,-1.1,edges.b))*smoothstep(.35,.75,noiseAt(p*.55+4.));
   color*=1.-cover[SAND]*damp*vec3(.2,.22,.25);
   rake(color,slope,edges.b,p);
+  // The opening of the hole, a hair small so no gap shows around the cup.
+  if(distance(p,HOLE.xy)<HOLE.z-.0008)discard;
   return color;
 }

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { noise, random } from '../graphics/random';
 import { breeze } from '../graphics/wind';
+import { shadeInCup } from './golfCup';
+import { cupDepth } from './golfFlight';
 
 const width = 0.8,
   height = 0.5;
@@ -140,24 +142,17 @@ function flag() {
   return mesh;
 }
 
-// A flag that swings downwind on its pole, and the hole below it.
+// A flag that swings downwind on its pole, which stands on the floor of the hole.
 export function flagstick() {
   const group = new T.Group();
   const pole = new T.Mesh(
-    new T.CylinderGeometry(0.014, 0.014, 2.5, 10),
-    new T.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.6 }),
+    new T.CylinderGeometry(0.014, 0.014, 2.5 + cupDepth, 16).translate(0, 1.25 - cupDepth / 2, 0),
+    shadeInCup(new T.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.6 })),
   );
-  pole.position.y = 1.25;
   const cloth = flag();
   cloth.position.y = 2.22;
-  // The hole itself: a dark disc just proud of the turf.
-  const cup = new T.Mesh(
-    new T.CircleGeometry(0.054, 24).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ color: 0x0a0a08 }),
-  );
-  cup.position.y = 0.012;
-  for (const part of [pole, cloth, cup]) part.castShadow = part.receiveShadow = true;
+  for (const part of [pole, cloth]) part.castShadow = part.receiveShadow = true;
   // A shadow map is too coarse for cloth this thin and would shade both sides.
   cloth.receiveShadow = false;
-  return group.add(pole, cloth, cup);
+  return group.add(pole, cloth);
 }

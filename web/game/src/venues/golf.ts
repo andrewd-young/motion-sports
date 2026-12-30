@@ -3,6 +3,7 @@ import { noise, random } from '../graphics/random';
 import type { Habit, Tree } from '../graphics/trees';
 import type { Venue } from '../graphics/venue';
 import paint from './golf.glsl?raw';
+import { cup } from './golfFlight';
 
 // A 155 m par 3. Play runs from a raised tee at the origin toward -z.
 export type Point = readonly [x: number, z: number];
@@ -233,9 +234,11 @@ export const golf: Venue = {
   area: { left: -75, right: 75, far: -210, near: 35 },
   height,
   surfaces: (x, z) => [fairway(x, z), green(x, z), sand(x, z), open(x, z)],
-  fine: (x, z) => sand(x, z) < 0.9,
+  // The cut lips of the bunkers, and the green meeting the edge of the hole.
+  fine: (x, z) => sand(x, z) < 0.9 || Math.hypot(x - pin[0], z - pin[1]) < 0.8,
   grass,
   trees: trees(),
   plants: plants(),
-  paint,
+  // The hole as x, z and radius.
+  paint: `const vec3 HOLE=vec3(${pin.join()},${cup});\n${paint}`,
 };

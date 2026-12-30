@@ -19,11 +19,12 @@ vec3 tangentAt(vec3 p,vec2 axis){
   vec3 b=p-pointAt(gl_FragCoord.xy-axis);
   return abs(a.z)<abs(b.z)?a:b;
 }
-float obstruction(vec3 p,vec3 n,vec2 offset){
+// How far a point rises above the surface, and how much it fades with distance.
+vec2 horizon(vec3 p,vec3 n,vec2 offset){
   vec3 d=pointAt(gl_FragCoord.xy+round(offset))-p;
   float d2=dot(d,d);
   float elevation=max(0.,dot(n,d)*inversesqrt(d2+.000025)-.085);
-  return elevation*max(0.,1.-d2*.65);
+  return vec2(elevation,max(0.,1.-d2*.65));
 }
 float visibility(vec3 p){
   if(p.z < -90.)return 1.;
@@ -38,9 +39,17 @@ float visibility(vec3 p){
   float blocked=0.;
   for(int i=0;i<8;i++){
     float t=fract(float(i)*.75+.125);
-    float nearTap=obstruction(p,n,dir*(1.+radius*.14*t*t));
-    float farTap=obstruction(p,n,dir*(1.+radius*(.16+.84*t*t)));
-    blocked+=max(nearTap,farTap*.82);
+    vec2 nearTap=horizon(p,n,dir*(1.+radius*.14*t*t));
+    vec2 offset=dir*(1.+radius*(.16+.84*t*t));
+    vec2 farTap=horizon(p,n,offset);
+    // Something narrower than its distance hides little sky, but each ray would
+    // print a ghost of it on the ground. Count it only if it still rises further
+    // out on both sides of the ray. A pole cannot, whichever way it runs.
+    if(farTap.x>0.){
+      vec2 aside=vec2(-offset.y,offset.x);
+      farTap.x=min(farTap.x,min(horizon(p,n,2.*offset+aside).x,horizon(p,n,2.*offset-aside).x));
+    }
+    blocked+=max(nearTap.x*nearTap.y,farTap.x*farTap.y*.82);
     dir=mat2(.707107,.707107,-.707107,.707107)*dir;
   }
   return exp(-.31*blocked*(1.-smoothstep(36.,90.,-p.z)));

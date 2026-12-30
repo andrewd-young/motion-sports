@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { golf, pin, type Point } from './golf';
 import type { golfClub } from './golfClub';
-import { ballAt, putter, radius, type Shot } from './golfFlight';
+import { ballAt, green, putter, radius, type Shot } from './golfFlight';
 import type { golfProps } from './golfProps';
 import { golfRound, type Result, type Round } from './golfRound';
 import type { Strike } from './golfSwing';
@@ -23,7 +23,7 @@ const trailing = 1.5;
 // then sets up the next shot from where it stopped.
 export function golfPlay(
   scene: T.Scene,
-  { ball, peg }: ReturnType<typeof golfProps>,
+  { ball, peg, setFlag }: ReturnType<typeof golfProps>,
   club: ReturnType<typeof golfClub>,
   camera: T.PerspectiveCamera,
   focus: T.Vector3,
@@ -60,7 +60,8 @@ export function golfPlay(
     walked = walk,
     // Whether the camera goes with the player, or stays at a view they chose.
     following = false,
-    traced = false;
+    traced = false,
+    flagOut = false;
 
   function show() {
     const scale = drawn(camera.position.distanceTo(at)) / radius;
@@ -101,6 +102,9 @@ export function golfPlay(
     at.set(...stance.at);
     ball.visible = true;
     peg.visible = stance.teed;
+    // Players take the flag out to putt once they are on the green.
+    flagOut = stance.lie === green;
+    setFlag(!flagOut);
     club.stand(at.x, at.z, stance.heading, stance.club === putter);
     if (following) {
       faceBall();
@@ -199,7 +203,8 @@ export function golfPlay(
           camera.quaternion.slerp(turnTo, 1 - Math.exp(-5 * delta));
         }
         if (moving && seconds >= shot.stopped) {
-          ball.visible = result !== 'holed';
+          // It rests in the hole, unless the flagstick is where it would lie.
+          ball.visible = result !== 'holed' || flagOut;
           changed(result, round);
         }
         if (result !== 'holed' && seconds >= shot.stopped + (following ? trailing : 0) + pause)

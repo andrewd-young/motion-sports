@@ -5,9 +5,11 @@ import {
   ballAt,
   clubs,
   fly,
+  green,
   launch,
   putter,
   radius,
+  step,
   type Ground,
   type Shot,
 } from './golfFlight.ts';
@@ -188,4 +190,35 @@ void test('the hole takes a gentle putt and not a fast or wide one', () => {
   assert.ok(!roll(1.5).holed, 'short');
   assert.ok(!roll(4).holed, 'too fast');
   assert.ok(!roll(2, 0.07).holed, 'wide');
+});
+
+void test('a putt too fast to drop catches the lip', () => {
+  const roll = (hole?: [number, number]) =>
+    fly(field('green'), [0, radius, 0], { speed: 3, loft: 0, spin: 0, tilt: 0 }, 0, hole);
+  const highest = ({ path }: Shot) => Math.max(...path.filter((_, i) => i % 3 === 1)) - radius;
+  const missed = rest(roll()),
+    centre = roll([0, -1]),
+    edge = roll([-0.03, -1]);
+  assert.ok(!centre.holed && !edge.holed);
+  assert.ok(highest(centre) > 0.01, 'hops');
+  assert.ok(-rest(centre).z < -missed.z / 2, 'loses most of its speed');
+  assert.ok(rest(edge).x < -0.1, 'is knocked off line');
+  assert.ok(rest(roll([0.07, -1])).distanceTo(missed) < 0.001, 'a wide one is untouched');
+});
+
+void test('the lip treats putts the same wherever a step falls', () => {
+  for (const speed of [3, 4, 6])
+    for (const aside of [0, 0.03, 0.045]) {
+      const ends = [0, 0.2, 0.4, 0.6, 0.8].map((part) => {
+        // Start part of a step further back, and that much faster.
+        const back = part * speed * step,
+          pace = Math.sqrt(speed * speed + 2 * green.drag * back);
+        const from = [aside, radius, 1 + back] as const;
+        return rest(
+          fly(field('green'), from, { speed: pace, loft: 0, spin: 0, tilt: 0 }, 0, [0, 0]),
+        );
+      });
+      const spread = Math.max(...ends.map((end) => end.distanceTo(ends[0])));
+      assert.ok(spread < 0.3, `${speed} m/s, ${aside} m aside: ${spread} m apart`);
+    }
 });
