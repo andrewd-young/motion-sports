@@ -65,11 +65,46 @@ const lobes: Ellipse[] = [
   { at: [5, -150], size: [12, 9], turn: 0.35 },
   { at: [14, -158], size: [9.5, 8], turn: -0.3 },
 ];
-const bunkers: Ellipse[] = [
-  { at: [-11, -144], size: [6.2, 3.6], turn: 1.1 },
-  { at: [16, -140], size: [6.6, 3.7], turn: 0.25 },
-  { at: [28.5, -155], size: [5.6, 3.2], turn: 1.35 },
-  { at: [15, -96], size: [7, 4], turn: 1 },
+// Rounded lobes run together. Sand sweeps up a face on the side toward the
+// target and lies almost level with the turf where players walk in.
+interface Bunker {
+  lobes: Ellipse[];
+  target: Point;
+  depth: number;
+}
+const bunkers: Bunker[] = [
+  {
+    lobes: [
+      { at: [-12.4, -141], size: [3.5, 3], turn: 0.4 },
+      { at: [-11.6, -146.4], size: [3.8, 3.1], turn: 1.2 },
+    ],
+    target: [5, -150],
+    depth: 0.75,
+  },
+  {
+    lobes: [
+      { at: [12.6, -138.8], size: [3.7, 3], turn: 0.2 },
+      { at: [18.6, -140.2], size: [4.1, 3.4], turn: -0.2 },
+    ],
+    target: [14, -158],
+    depth: 0.8,
+  },
+  {
+    lobes: [
+      { at: [28, -152], size: [3.3, 2.9], turn: 0.2 },
+      { at: [29, -157.4], size: [3.7, 3], turn: 1.3 },
+    ],
+    target: [14, -158],
+    depth: 0.7,
+  },
+  {
+    lobes: [
+      { at: [13.5, -93.4], size: [4, 3.3], turn: 0.9 },
+      { at: [15.8, -97.3], size: [4.4, 3.6], turn: 0.7 },
+    ],
+    target: [11, -156],
+    depth: 0.8,
+  },
 ];
 const line: Point[] = [
   [0, 8],
@@ -82,8 +117,10 @@ const green = (x: number, z: number) => join(ellipse(x, z, lobes[0]), ellipse(x,
 const teeEdge = (x: number, z: number) =>
   Math.min(...tees.map(({ at, half }) => box(x, z, at, half)));
 const wobble = (x: number, z: number, scale: number) => noise(x * scale + 31, z * scale + 17) - 0.5;
-const sand = (x: number, z: number) =>
-  Math.min(...bunkers.map((b) => ellipse(x, z, b))) + 1.6 * wobble(x, z, 0.3);
+const bunkerEdge = (x: number, z: number, { lobes }: Bunker) =>
+  lobes.map((lobe) => ellipse(x, z, lobe)).reduce((a, b) => join(a, b, 3.6)) +
+  0.5 * wobble(x, z, 0.35);
+const sand = (x: number, z: number) => Math.min(...bunkers.map((b) => bunkerEdge(x, z, b)));
 const fairway = (x: number, z: number) =>
   Math.min(teeEdge(x, z), path(x, z, approach) - 12 + 5 * wobble(x, z, 0.06));
 const open = (x: number, z: number) => 27 - path(x, z, line) + 9 * wobble(x, z, 0.05);
@@ -98,7 +135,8 @@ const hills = (x: number, z: number) =>
 const teeLevels = tees.map(({ at }, i) => hills(...at) + (i ? 2.6 : 5.6));
 const greenLevel = hills(...lobes[0].at) + 1.4;
 
-function height(x: number, z: number) {
+// The ground with its tees and green, before any sand is dug out.
+function turf(x: number, z: number) {
   let y = hills(x, z);
   tees.forEach(({ at, half }, i) => {
     y = mix(teeLevels[i], y, smooth(0.6, i ? 7 : 15, box(x, z, at, half)));
@@ -109,14 +147,37 @@ function height(x: number, z: number) {
     const surface = greenLevel - 0.022 * (z + 153) + 0.9 * wobble(x, z, 0.09);
     y = mix(surface, y, smooth(1.5, 16, g));
   }
-  // Scoop each bunker out below a raised lip.
-  const s = sand(x, z);
-  if (s < 5) y += 0.4 * Math.exp(-((s - 0.7) ** 2) / 1.3) - 1.25 * smooth(0.1, -2.6, s);
+  return y;
+}
+
+const digs = bunkers.map((bunker) => {
+  const { lobes, target, depth } = bunker;
+  const x = lobes.reduce((sum, { at }) => sum + at[0], 0) / lobes.length,
+    z = lobes.reduce((sum, { at }) => sum + at[1], 0) / lobes.length,
+    away = Math.hypot(target[0] - x, target[1] - z);
+  const toward: Point = [(target[0] - x) / away, (target[1] - z) / away];
+  return { bunker, x, z, toward, floor: turf(x, z) - depth };
+});
+
+function height(x: number, z: number) {
+  let y = turf(x, z);
+  for (const dig of digs) {
+    const s = bunkerEdge(x, z, dig.bunker);
+    if (s > 5) continue;
+    const ahead = (x - dig.x) * dig.toward[0] + (z - dig.z) * dig.toward[1];
+    const face = smooth(-1.5, 2.7, ahead);
+    // Turf swells up behind the face, then drops by a cut lip to the sand.
+    y += 0.3 * face * Math.exp(-(Math.max(0, s) ** 2) / 3);
+    y -= mix(0.05, 0.13, face) * smooth(0.14, -0.02, s);
+    // Steepest under the lip, easing out onto a level floor.
+    const down = Math.min(1, Math.max(0, -s / 2.4));
+    y = mix(y, dig.floor, 1 - (1 - down) ** 1.5);
+  }
   return y;
 }
 
 function grass(x: number, z: number) {
-  if (sand(x, z) < 0.35) return 0;
+  if (sand(x, z) < 1) return 0;
   const mown = Math.min(fairway(x, z), green(x, z) - 1.2);
   return mown < 2.4 ? 0 : mix(0.72, 1, smooth(3, 9, mown));
 }
@@ -171,6 +232,7 @@ export const golf: Venue = {
   area: { left: -75, right: 75, far: -210, near: 35 },
   height,
   surfaces: (x, z) => [fairway(x, z), green(x, z), sand(x, z), open(x, z)],
+  fine: (x, z) => sand(x, z) < 0.9,
   grass,
   trees: trees(),
   plants: plants(),

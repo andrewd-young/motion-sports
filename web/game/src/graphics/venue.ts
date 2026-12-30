@@ -11,6 +11,8 @@ export interface Venue {
   // Up to four signed distances to the edges of surfaces, negative inside.
   // The ground shader reads these, so painted edges match the game's own rules.
   surfaces: (x: number, z: number) => readonly [number, number, number, number];
+  // Where the ground has steps too small for the usual grid, such as a cut edge.
+  fine?: (x: number, z: number) => boolean;
   // How thickly 3D tufts grow, from 0 (mown or bare) to 1 (rough).
   grass: (x: number, z: number) => number;
   trees: Tree[];
