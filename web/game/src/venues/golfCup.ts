@@ -15,7 +15,8 @@ const rise = (x: number, z: number) => golf.height(pinX + x, pinZ + z) - level;
 export const flagIn = { value: true };
 
 // The shadow map is far too coarse for a hole this small, so work out where sun
-// and sky reach. Positions are metres from the hole's centre at ground level.
+// and sky reach. This works for anything that may be in the hole, and changes nothing
+// outside it.
 export function shadeInCup(material: T.Material) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.flagIn = flagIn;
@@ -24,7 +25,9 @@ export function shadeInCup(material: T.Material) {
       vary +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\ncupAt=position;',
+        `#include <begin_vertex>
+        // Metres from the hole's centre at ground level.
+        cupAt=(modelMatrix*vec4(position,1.)).xyz-vec3(${[pinX, level, pinZ].map((n) => n.toFixed(4)).join()});`,
       );
     shader.fragmentShader =
       vary +
@@ -33,7 +36,7 @@ export function shadeInCup(material: T.Material) {
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         float deep=max(0.,-cupAt.y);
-        if(deep>0.){
+        if(deep>0.&&length(cupAt.xz)<${radius + 0.002}){
           vec3 toSun=directionalLights[0].direction*mat3(viewMatrix);
           // Where the ray to the sun leaves the ground, and how near it passes the pole.
           vec2 exit=cupAt.xz+toSun.xz*deep/max(.05,toSun.y);
@@ -46,6 +49,7 @@ export function shadeInCup(material: T.Material) {
           float sky=1./(1.+pow(deep/${radius},2.)*.9);
           reflectedLight.indirectDiffuse*=sky;
           reflectedLight.indirectSpecular*=sky;
+          totalEmissiveRadiance*=sky;
         }`,
       );
   };

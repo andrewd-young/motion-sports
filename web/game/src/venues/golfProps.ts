@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { golf, pin, tee } from './golf';
-import { flagIn, golfCup } from './golfCup';
+import { flagIn, golfCup, shadeInCup } from './golfCup';
 import { flagstick } from './golfFlag';
 import { radius } from './golfFlight';
 
@@ -23,6 +23,7 @@ export function golfProps(scene: T.Scene) {
   // side we see from looking gray.
   const white = matte(0xffffff);
   white.emissive.setScalar(0.45);
+  shadeInCup(white);
   const ball = place(
     new T.Mesh(new T.SphereGeometry(radius, 24, 16), white),
     x,
