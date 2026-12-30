@@ -4,13 +4,15 @@ import { phone } from './phone';
 import { recorder } from './recorder';
 import { golf, pin, tee, type Point } from './venues/golf';
 import { golfClub } from './venues/golfClub';
+import { golfPlay } from './venues/golfPlay';
 import { golfProps } from './venues/golfProps';
+import type { Strike } from './venues/golfSwing';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.12, 1300);
-golfProps(scene);
+const props = golfProps(scene);
 const club = golfClub(scene);
 const draw = await environment(renderer, scene, camera, golf, {
   time: 8 * 60 + 30,
@@ -28,6 +30,7 @@ const views: { from: Point; eye: number; to: Point }[] = [
   // Behind the ball, close enough to watch the club.
   { from: [tee[0] - 0.4, tee[1] + 3.6], eye: 1.7, to: [tee[0] - 0.4, tee[1] - 1] },
 ];
+const behindBall = 5;
 const focus = new THREE.Vector3();
 function look(index: number) {
   const { from, eye, to } = views[index];
@@ -41,8 +44,13 @@ function look(index: number) {
 look(0);
 window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
   if (repeat || metaKey || ctrlKey) return;
-  if (views[Number(key) - 1]) look(Number(key) - 1);
+  if (views[Number(key) - 1]) {
+    play.unfollow();
+    look(Number(key) - 1);
+  }
+  if (key === ' ' && play.finished()) teeUp();
   if (import.meta.env.DEV && key === 'r') swings.toggle();
+  if (import.meta.env.DEV && key === 't') sample();
 });
 
 // Real swings to tune swing detection and the club's path against.
@@ -53,24 +61,52 @@ const swings = recorder([
   ['Small wiggles over the ball, no swing', 3],
 ]);
 const shot = document.querySelector<HTMLOutputElement>('#shot')!;
+const play = golfPlay(scene, props, camera, (toPin) => {
+  shot.textContent += ` · ${toPin.toFixed(1)} m to the pin · Space to play again`;
+});
+function teeUp() {
+  play.reset();
+  look(behindBall);
+  shot.hidden = true;
+}
+function hit(strike: Strike) {
+  if (!play.ready()) return;
+  look(behindBall);
+  play.hit(strike, focus);
+  const { curve, speed, backswing } = strike;
+  const shape = curve
+    ? `${curve > 0 ? 'Slice' : 'Hook'} ${Math.abs(curve).toFixed(0)}°`
+    : 'Straight';
+  shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
+  shot.hidden = false;
+}
+// Shots to try without a phone: straight, hook, slice, half swing and putt.
+const samples: Strike[] = [
+  { backswing: 240, speed: 700, curve: 0 },
+  { backswing: 240, speed: 700, curve: -20 },
+  { backswing: 240, speed: 700, curve: 20 },
+  { backswing: 130, speed: 530, curve: 0 },
+  { backswing: 60, speed: 250, curve: 0 },
+];
+let nextSample = 0;
+function sample() {
+  teeUp();
+  hit(samples[nextSample++ % samples.length]);
+}
 const pose = phone(document.querySelector('#phone')!, {
   connect() {
-    look(5);
+    // A phone that drops out and rejoins should not take back a shot.
+    if (play.ready()) teeUp();
   },
   calibrate() {
     club.calibrate(pose);
+    // The phone's own way to play again, away from the keyboard.
+    if (play.finished()) teeUp();
     swings.calibrated();
   },
   motion(motion) {
     const strike = club.update(pose, motion);
-    if (strike) {
-      const { curve, speed, backswing } = strike;
-      const shape = curve
-        ? `${curve > 0 ? 'Slice' : 'Hook'} ${Math.abs(curve).toFixed(0)}°`
-        : 'Straight';
-      shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
-      shot.hidden = false;
-    }
+    if (strike) hit(strike);
     swings.motion(motion);
   },
 });
@@ -85,6 +121,9 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+let previous = performance.now();
 renderer.setAnimationLoop((time) => {
+  play.update(Math.max(0, time - previous) / 1000, focus);
+  previous = time;
   draw(time, focus);
 });

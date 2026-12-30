@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Vector3 } from 'three';
+import { ballAt, fly, launch, radius, type Ground, type Shot } from './golfFlight.ts';
+
+// Level ground of a single surface, in the order golf.surfaces gives them.
+type Kind = 'fairway' | 'green' | 'sand' | 'rough';
+const field = (kind: Kind, height: Ground['height'] = () => 0): Ground => ({
+  height,
+  surfaces: () => [
+    kind === 'fairway' ? -9 : 9,
+    kind === 'green' ? -9 : 9,
+    kind === 'sand' ? -9 : 9,
+    9,
+  ],
+});
+const hit = (backswing: number, speed: number, curve = 0, ground = field('fairway')) =>
+  fly(ground, [0, ground.height(0, 0) + radius, 0], launch({ backswing, speed, curve }));
+const rest = (shot: Shot) => ballAt(shot, Infinity, new Vector3());
+const landing = (shot: Shot) => ballAt(shot, shot.landed, new Vector3());
+
+void test('a full swing carries to the green and a half swing falls short', () => {
+  for (const [backswing, speed] of [
+    [207, 587],
+    [240, 700],
+    [282, 829],
+  ]) {
+    const carry = -landing(hit(backswing, speed)).z;
+    assert.ok(carry > 125 && carry < 165, `full carry ${carry}`);
+  }
+  for (const [backswing, speed] of [
+    [111, 438],
+    [152, 629],
+  ]) {
+    const carry = -landing(hit(backswing, speed)).z;
+    assert.ok(carry > 40 && carry < 115, `half carry ${carry}`);
+  }
+});
+
+void test('small slow strokes roll like putts', () => {
+  let last = 0;
+  for (const [backswing, speed] of [
+    [36, 134],
+    [60, 250],
+    [92, 378],
+  ]) {
+    const shot = hit(backswing, speed, 0, field('green'));
+    for (let i = 1; i < shot.path.length; i += 3)
+      assert.ok(Math.abs(shot.path[i] - radius) < 0.001, 'stays on the ground');
+    const distance = -rest(shot).z;
+    assert.ok(distance > last + 1 && distance < 35, `rolled ${distance}`);
+    last = distance;
+  }
+});
+
+void test('a putt off the peg rolls as far as one from the ground', () => {
+  const off = launch({ backswing: 60, speed: 250, curve: 0 });
+  const peg = rest(fly(field('fairway'), [0, 0.04 + radius, 0], off));
+  assert.ok(peg.distanceTo(rest(hit(60, 250))) < 1e-6);
+});
+
+void test('a slice bends right and a hook bends left', () => {
+  const straight = rest(hit(240, 700)),
+    slice = landing(hit(240, 700, 30)),
+    hook = landing(hit(240, 700, -30)),
+    slight = landing(hit(240, 700, 10));
+  assert.equal(Math.abs(straight.x), 0);
+  assert.ok(slice.x > 10 && slice.x < 30, `slice ${slice.x}`);
+  assert.ok(Math.abs(slice.x + hook.x) < 0.001, 'mirrored');
+  assert.ok(slight.x > 2 && slight.x < slice.x / 2, `slight slice ${slight.x}`);
+});
+
+void test('the ball runs furthest on the green, then fairway, rough and sand', () => {
+  for (const [backswing, speed] of [
+    [240, 700],
+    [70, 300],
+  ]) {
+    const runs = (['green', 'fairway', 'rough', 'sand'] as const).map((kind) => {
+      const shot = hit(backswing, speed, 0, field(kind));
+      return landing(shot).z - rest(shot).z;
+    });
+    for (let i = 1; i < runs.length; i++)
+      assert.ok(runs[i] < runs[i - 1] * 0.8, `runs ${runs.join(', ')}`);
+    assert.ok(runs[3] < 1.5, `sand ${runs[3]}`);
+  }
+});
+
+void test('slopes steer the ball', () => {
+  const putt = (height: Ground['height']) => rest(hit(70, 300, 0, field('green', height)));
+  const level = putt(() => 0),
+    uphill = putt((_, z) => -0.03 * z),
+    downhill = putt((_, z) => 0.03 * z),
+    across = putt((x) => 0.03 * x);
+  assert.ok(uphill.z > level.z + 1 && downhill.z < level.z - 1);
+  assert.ok(across.x < -0.5, 'rolls down to the left');
+  // Too steep to stop on, so it turns and rolls back past where it started.
+  const shot = fly(
+    field('green', (_, z) => Math.max(0, -0.3 * z)),
+    [0, radius, 0],
+    {
+      speed: 3,
+      loft: 0,
+      tilt: 0,
+    },
+  );
+  assert.ok(rest(shot).z > 0, `came back to ${rest(shot).z}`);
+});
+
+void test('a rolling ball drops off a ledge', () => {
+  const ledge = field('green', (_, z) => (z > -2 ? 1 : 0));
+  const shot = fly(ledge, [0, 1 + radius, 0], { speed: 4, loft: 0, tilt: 0 });
+  const falling = ballAt(shot, 0.7, new Vector3());
+  assert.ok(falling.y > 0.3 && falling.y < 1, `height ${falling.y}`);
+  assert.ok(Math.abs(rest(shot).y - radius) < 0.001);
+});
+
+void test('every frame rate shows the same shot', () => {
+  const play = (rate: number) => {
+    const shot = hit(240, 700, 12),
+      ball = new Vector3(),
+      seen: Vector3[] = [];
+    for (let frame = 0; frame / rate < shot.stopped + 1; frame++) {
+      ballAt(shot, frame / rate, ball);
+      if (frame % rate === 0) seen.push(ball.clone());
+    }
+    return [...seen, ball.clone()];
+  };
+  const slow = play(30);
+  for (const rate of [60, 144, 240])
+    play(rate).forEach((ball, second) => {
+      assert.ok(ball.distanceTo(slow[second]) < 1e-5, `${rate} frames/s after ${second} s`);
+    });
+});

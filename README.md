@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a demo par 3, and a club on the tee that follows the phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a demo par 3 to play from the tee, with a club that follows the phone.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -55,6 +55,12 @@ to HTTP, which loads but cannot read sensors.
 To try it, open the game on the computer, tap Connect on the phone, grip it like a handle and
 hold still as if over the ball. The club lines itself up, then follows the phone, and the label in the corner shows
 the sensor rate and one-way delay. Press 1 to 6 in the game to change the view.
+
+Swing to hit the ball. When it stops, the label shows the distance to the pin. Press Space in the
+game or Calibrate on the phone to play again from the tee.
+
+Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
+hook, a slice, a half swing, then a putt.
 
 Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
 phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.

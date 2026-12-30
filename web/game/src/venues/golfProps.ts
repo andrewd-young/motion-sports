@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { breeze } from '../graphics/wind';
 import { golf, pin, tee } from './golf';
+import { radius } from './golfFlight';
 
 const matte = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.6 });
 
-function place(object: T.Object3D, x: number, z: number, lift = 0) {
+function place<O extends T.Object3D>(object: O, x: number, z: number, lift = 0) {
   object.position.set(x, golf.height(x, z) + lift, z);
   object.traverse((part) => {
     part.castShadow = part.receiveShadow = true;
@@ -46,17 +47,28 @@ function flagstick() {
   return group;
 }
 
+// Returns the parts that change during play.
 export function golfProps(scene: T.Scene) {
   const [x, z] = tee;
   const markers = [-2.6, 2.6].map((side) =>
     place(new T.Mesh(new T.SphereGeometry(0.09, 20, 12), matte(0x2458c5)), x + side, z - 1, 0.07),
   );
-  const ball = new T.Mesh(new T.SphereGeometry(0.0214, 24, 16), matte(0xffffff));
-  const peg = new T.Mesh(new T.CylinderGeometry(0.006, 0.003, 0.04, 8), matte(0xd8b27a));
-  scene.add(
-    place(flagstick(), ...pin),
-    ...markers,
-    place(peg, x, z - 1, 0.02),
-    place(ball, x, z - 1, 0.061),
+  // Play runs toward the morning sun, so the ball glows a little to keep the
+  // side we see from looking gray.
+  const white = matte(0xffffff);
+  white.emissive.setScalar(0.45);
+  const ball = place(
+    new T.Mesh(new T.SphereGeometry(radius, 24, 16), white),
+    x,
+    z - 1,
+    0.04 + radius,
   );
+  const peg = place(
+    new T.Mesh(new T.CylinderGeometry(0.006, 0.003, 0.04, 8), matte(0xd8b27a)),
+    x,
+    z - 1,
+    0.02,
+  );
+  scene.add(place(flagstick(), ...pin), ...markers, peg, ball);
+  return { ball, peg };
 }
