@@ -15,6 +15,8 @@ export interface Venue {
   fine?: (x: number, z: number) => boolean;
   // How thickly 3D tufts grow, from 0 (mown or bare) to 1 (rough).
   grass: (x: number, z: number) => number;
+  // Still water at this level, wherever the ground is lower. Its bed is part of height.
+  water?: { level: number; look: 'sea' };
   trees: Tree[];
   plants: Plant[];
   // GLSL that chooses a turf for each surface. See ground.glsl.

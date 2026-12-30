@@ -1,43 +1,37 @@
 import * as T from 'three';
-import { golf, pin, tee } from './golf';
-import { flagIn, golfCup, shadeInCup } from './golfCup';
+import { flagIn, golfCup } from './golfCup';
 import { flagstick } from './golfFlag';
 import { radius } from './golfFlight';
+import type { Hole } from './holes';
 
 const matte = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.6 });
 
-// Stand an object on the ground.
-function place<O extends T.Object3D>(object: O, x: number, z: number, lift = 0) {
-  object.position.set(x, golf.height(x, z) + lift, z);
-  object.castShadow = object.receiveShadow = true;
-  return object;
-}
-
 // Returns the parts that change during play.
-export function golfProps(scene: T.Scene) {
-  const [x, z] = tee;
+export function golfProps(scene: T.Scene, { tee: [x, z], pin, venue: { height } }: Hole) {
+  // Stand an object on the ground.
+  function place<O extends T.Object3D>(object: O, x: number, z: number, lift = 0) {
+    object.position.set(x, height(x, z) + lift, z);
+    object.castShadow = object.receiveShadow = true;
+    return object;
+  }
   const markers = [-2.6, 2.6].map((side) =>
-    place(new T.Mesh(new T.SphereGeometry(0.09, 20, 12), matte(0x2458c5)), x + side, z - 1, 0.07),
+    place(new T.Mesh(new T.SphereGeometry(0.09, 20, 12), matte(0x2458c5)), x + side, z, 0.07),
   );
   // Play runs toward the morning sun, so the ball glows a little to keep the
   // side we see from looking gray.
   const white = matte(0xffffff);
   white.emissive.setScalar(0.45);
-  shadeInCup(white);
-  const ball = place(
-    new T.Mesh(new T.SphereGeometry(radius, 24, 16), white),
-    x,
-    z - 1,
-    0.04 + radius,
-  );
+  const cup = golfCup(height, pin);
+  cup.shade(white);
+  const ball = place(new T.Mesh(new T.SphereGeometry(radius, 24, 16), white), x, z, 0.04 + radius);
   const peg = place(
     new T.Mesh(new T.CylinderGeometry(0.006, 0.003, 0.04, 8), matte(0xd8b27a)),
     x,
-    z - 1,
+    z,
     0.02,
   );
-  const flag = place(flagstick(), ...pin);
-  scene.add(flag, place(golfCup(), ...pin), ...markers, peg, ball);
+  const flag = place(flagstick(cup.shade), ...pin);
+  scene.add(flag, place(cup.object, ...pin), ...markers, peg, ball);
   return {
     ball,
     peg,

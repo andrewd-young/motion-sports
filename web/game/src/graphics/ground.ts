@@ -168,4 +168,5 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
   const mesh = new T.Mesh(terrain(venue), material);
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return material;
 }

@@ -13,7 +13,9 @@ import {
   type Shot,
   type Surface,
 } from './golfFlight.ts';
+import type { Route } from './golfHole.ts';
 import type { Strike } from './golfSwing.ts';
+import { path } from './shapes.ts';
 
 // The rules of a hole and the choices made for the player: where the ball is
 // played from, which way they face and which club they hold. No rendering.
@@ -26,6 +28,9 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 // The fourth edge a golf venue gives is the open ground between the trees. A
 // ball further into the woods than this is lost.
 const findable = 4;
+// This close to a point on the way to the pin, aim for the next.
+const reached = 25;
+const direct: readonly Route[] = [{ name: 'At the pin', via: [] }];
 
 const level: Ground = { height: () => 0, surfaces: () => [-9, 9, 9, 9] };
 const away = ({ path }: Shot, i = path.length - 3) =>
@@ -79,17 +84,22 @@ export interface Stance {
   heading: number;
   club: Club;
   lie: Surface;
+  // Metres to the pin, and to the point being aimed for, which may be short of it.
   toPin: number;
+  toTarget: number;
+  // The way being played, while there is more than one from here.
+  route?: string;
   // How far a full swing should go, or for a putt, how fast to turn the club.
   full: number;
   // The share of the club's usual distance this lie leaves.
   share: number;
 }
 
-export type Result = 'lies' | 'lost' | 'holed';
+export type Result = 'lies' | 'lost' | 'water' | 'holed';
 
-export function golfRound(ground: Ground, tee: Spot, pin: Hole) {
+export function golfRound(ground: Ground, tee: Spot, pin: Hole, routes: readonly Route[] = direct) {
   let strokes = 0,
+    route = 0,
     holed = false,
     ball = tee,
     // Worked out when first asked for. The full read of a putt can drop frames, so it
@@ -97,30 +107,56 @@ export function golfRound(ground: Ground, tee: Spot, pin: Hole) {
     known: Stance | undefined;
   const stance = () => (known ??= address(ball));
 
+  // The end of whichever leg of the route is nearest, or of the one after it.
+  function target(x: number, z: number, { via }: Route): Hole {
+    const stops = [[tee[0], tee[2]] as const, ...via, pin];
+    const legs = stops.slice(1).map((stop, i) => path(x, z, [stops[i], stop]));
+    // Past a corner both legs are equally near, so take the later one.
+    const nearest = Math.min(...legs) + 0.01,
+      next = legs.findLastIndex((leg) => leg <= nearest) + 1,
+      [tx, tz] = stops[next];
+    return Math.hypot(tx - x, tz - z) < reached ? (stops[next + 1] ?? pin) : stops[next];
+  }
+
   function address(at: Spot): Stance {
     const [x, , z] = at,
       lie = surfaceAt(ground, x, z),
       teed = at === tee,
       toPin = Math.hypot(pin[0] - x, pin[1] - z);
+    const goal = target(x, z, routes[route]),
+      toTarget = Math.hypot(goal[0] - x, goal[1] - z);
     // Putt from the collar of the green too.
     if (ground.surfaces(x, z)[1] < 1.2 && lie.power === 1) {
       const { heading, speed } = readPutt(ground, at, pin);
-      return { at, teed, heading, club: putter, lie, toPin, full: speed / puttPace, share: 1 };
+      return {
+        at,
+        teed,
+        heading,
+        club: putter,
+        lie,
+        toPin,
+        toTarget: toPin,
+        full: speed / puttPace,
+        share: 1,
+      };
     }
-    // The club whose full swing finishes nearest the pin. Closer than the last
+    // The club whose full swing finishes nearest the target. Closer than the last
     // one goes, the player takes a shorter swing.
     const [club, far] = clubs
       .map((club) => [club, reach(club, lie.power)] as const)
       .reduce((best, next) =>
-        Math.abs(next[1] - toPin) < Math.abs(best[1] - toPin) ? next : best,
+        Math.abs(next[1] - toTarget) < Math.abs(best[1] - toTarget) ? next : best,
       );
+    const choice = routes.some((other) => target(x, z, other) !== goal);
     return {
       at,
       teed,
-      heading: toward(pin[0] - x, pin[1] - z),
+      heading: toward(goal[0] - x, goal[1] - z),
       club,
       lie,
       toPin,
+      toTarget,
+      ...(choice && { route: routes[route].name }),
       full: far,
       share: far / reach(club, 1),
     };
@@ -130,6 +166,11 @@ export function golfRound(ground: Ground, tee: Spot, pin: Hole) {
     strokes: () => strokes,
     holed: () => holed,
     stance,
+    // Aim along the next way to the pin, or the one before.
+    turn(by: 1 | -1) {
+      route = (route + by + routes.length) % routes.length;
+      known = undefined;
+    },
     // Play a stroke, count it and work out where the next is played from.
     play(strike: Strike): { shot: Shot; result: Result } {
       const { at, heading: aimed, club, lie } = stance(),
@@ -148,10 +189,11 @@ export function golfRound(ground: Ground, tee: Spot, pin: Hole) {
         holed = true;
         return { shot, result: 'holed' };
       }
-      // A lost ball costs a stroke and is played again from the same place.
-      if (ground.surfaces(x, z)[3] < -findable) {
+      // A ball lost or in water costs a stroke and is played again from the same place.
+      const lost = shot.wet ? 'water' : ground.surfaces(x, z)[3] < -findable && 'lost';
+      if (lost) {
         strokes++;
-        return { shot, result: 'lost' };
+        return { shot, result: lost };
       }
       ball = [x, y, z];
       known = undefined;

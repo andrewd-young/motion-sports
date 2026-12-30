@@ -50,10 +50,13 @@ export function golfTrail(scene: T.Scene) {
   );
   line.visible = false;
   scene.add(line);
-  let landed = 0;
+  let landed = 0,
+    // Seconds after landing until the line has gone. It would hide a splash.
+    fade = 0;
   return {
     start(shot: Shot) {
       landed = shot.landed;
+      fade = shot.wet ? 0.35 : 1.6;
       const { path } = shot;
       const count = Math.max(2, Math.round(landed / step));
       const positions = new Float32Array(count * 6),
@@ -83,7 +86,8 @@ export function golfTrail(scene: T.Scene) {
     // Draw the line as it stands this many seconds after the strike.
     update(seconds: number) {
       uniforms.now.value = seconds;
-      uniforms.opacity.value = 1 - T.MathUtils.smoothstep(seconds, landed + 0.2, landed + 1.6);
+      uniforms.opacity.value =
+        1 - T.MathUtils.smoothstep(seconds, landed + 0.12 * fade, landed + fade);
       line.geometry.setDrawRange(0, 6 * Math.floor(Math.min(seconds, landed) / step));
       line.visible = uniforms.opacity.value > 0;
     },

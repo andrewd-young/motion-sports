@@ -11,3 +11,5 @@
 | `garden.webp`                               | One leaf from [Poly Haven Shrub 01](https://polyhaven.com/a/shrub_01) by Rico Cilliers, rearranged | CC0 1.0 |
 
 Scans are resized to 1024 px for color and 512 px for normals. `-normal` maps are OpenGL normals.
+
+Water is drawn by [cozywater](https://github.com/LeanEntropy/cozywater) by LeanEntropy, MIT, installed from npm.

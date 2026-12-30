@@ -1,12 +1,12 @@
 import type { Motion } from 'shared/motion';
 import * as T from 'three';
 import { closeLayer } from '../graphics/closeShadow';
-import { golf } from './golf';
+import type { Ground } from './golfFlight';
 import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 
 // An iron that turns with the phone. In its own axes the shaft runs from the
 // hands along +y, the face looks along +z and the toe points toward +x.
-export function golfClub(scene: T.Scene) {
+export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
   const club = new T.Group();
   const steel = new T.MeshStandardMaterial({ color: 0xc9ced2, roughness: 0.24, metalness: 1 });
   const rubber = new T.MeshStandardMaterial({ color: 0x17191b, roughness: 0.9 });
@@ -53,7 +53,7 @@ export function golfClub(scene: T.Scene) {
     // Move to a ball at this point, facing this many radians from -z toward +x, to
     // swing or to putt.
     stand(x: number, z: number, heading: number, putting: boolean) {
-      stance.position.set(x, golf.height(x, z), z);
+      stance.position.set(x, height(x, z), z);
       stance.rotation.y = -heading;
       stance.updateMatrixWorld();
       stance.localToWorld(hands.copy(club.position));
@@ -91,7 +91,7 @@ export function golfClub(scene: T.Scene) {
         .applyQuaternion(club.quaternion)
         .add(club.position);
       stance.localToWorld(head);
-      club.position.y += Math.max(0, golf.height(head.x, head.z) - head.y);
+      club.position.y += Math.max(0, height(head.x, head.z) - head.y);
       stance.localToWorld(hands.copy(club.position));
     },
   };

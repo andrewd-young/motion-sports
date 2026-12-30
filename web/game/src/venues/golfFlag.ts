@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { noise, random } from '../graphics/random';
 import { breeze } from '../graphics/wind';
-import { shadeInCup } from './golfCup';
+import type { Cup } from './golfCup';
 import { cupDepth } from './golfFlight';
 
 const width = 0.8,
@@ -143,11 +143,11 @@ function flag() {
 }
 
 // A flag that swings downwind on its pole, which stands on the floor of the hole.
-export function flagstick() {
+export function flagstick(shade: Cup['shade']) {
   const group = new T.Group();
   const pole = new T.Mesh(
     new T.CylinderGeometry(0.014, 0.014, 2.5 + cupDepth, 16).translate(0, 1.25 - cupDepth / 2, 0),
-    shadeInCup(new T.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.6 })),
+    shade(new T.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.6 })),
   );
   const cloth = flag();
   cloth.position.y = 2.22;

@@ -77,7 +77,7 @@ export interface Surface {
 export const green: Surface = { name: 'Green', power: 1, bounce: 1, keep: 0.55, drag: 0.6 };
 const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag: 1.2 },
   rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
-  sand: Surface = { name: 'Bunker', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
+  sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
 
 // Radius and depth of the hole.
 export const cup = 0.054,
@@ -88,7 +88,7 @@ const dropping = 2,
   // Share of the upward kick from the far lip that the turf does not soak up.
   kick = 0.5;
 
-export type Ground = Pick<Venue, 'height' | 'surfaces'>;
+export type Ground = Pick<Venue, 'height' | 'surfaces' | 'water'>;
 
 // Edges match the paint in golf.glsl, where a collar of fairway rings the green.
 export function surfaceAt(ground: Ground, x: number, z: number) {
@@ -130,6 +130,8 @@ export interface Shot {
   landed: number;
   stopped: number;
   holed: boolean;
+  // Whether it ended in water.
+  wet: boolean;
 }
 
 // Work out a whole shot at once. Playing it back afterward gives the same result
@@ -152,7 +154,9 @@ export function fly(
     turning = spin * radius,
     // Seconds spent over the hole by a ball too fast to drop.
     over = 0,
-    holed = false;
+    holed = false,
+    wet = false;
+  const waterline = ground.water?.level ?? -Infinity;
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
 
@@ -276,8 +280,20 @@ export function fly(
       }
     }
     path.push(x, y, z);
+    // Water takes the ball as soon as its middle is under.
+    if (y < waterline) {
+      wet = true;
+      landed ||= i * step;
+      break;
+    }
   }
-  return { path: new Float32Array(path), landed, stopped: (path.length / 3 - 1) * step, holed };
+  return {
+    path: new Float32Array(path),
+    landed,
+    stopped: (path.length / 3 - 1) * step,
+    holed,
+    wet,
+  };
 }
 
 // Rise per metre toward +x or +z.

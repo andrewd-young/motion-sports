@@ -2,43 +2,51 @@ import * as THREE from 'three';
 import { environment } from './graphics/environment';
 import { phone } from './phone';
 import { recorder } from './recorder';
-import { golf, pin, tee, type Point } from './venues/golf';
 import { golfCard } from './venues/golfCard';
 import { golfClub } from './venues/golfClub';
 import { putter } from './venues/golfFlight';
 import { golfPlay } from './venues/golfPlay';
 import { golfProps } from './venues/golfProps';
 import type { Strike } from './venues/golfSwing';
+import { loadHole } from './venues/holes';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.12, 1300);
-const props = golfProps(scene);
-const club = golfClub(scene);
-const draw = await environment(renderer, scene, camera, golf, {
+
+// Before the scenery is built, because the water sizes its reflection to the view.
+function resize() {
+  const { innerWidth: width, innerHeight: height, devicePixelRatio: ratio } = window;
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  // Bound the cost of the HDR buffers on high-density displays.
+  renderer.setPixelRatio(Math.min(ratio, Math.sqrt(2_100_000 / (width * height))));
+  renderer.setSize(width, height);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const hole = await loadHole(new URLSearchParams(location.search).get('hole'));
+const props = golfProps(scene, hole);
+const club = golfClub(scene, hole.venue);
+const { draw, splash } = await environment(renderer, scene, camera, hole.venue, {
   time: 8 * 60 + 30,
   haze: 0.0012,
   clouds: 0.2,
 });
 
-// Demo views on keys 1 to 5: a point to stand at, eye height and a point to face.
-// Key 6 returns to the ball.
-const views: [from: Point, eye: number, to: Point][] = [
-  [[tee[0] + 0.6, tee[1] + 5.5], 2.1, pin],
-  [[-7, -78], 1.8, pin],
-  [[-1, -141], 1.7, pin],
-  [[21, -132.5], 1.9, [8, -154]],
-  [[-6, -106], 17, [9, -154]],
-];
 const shot = document.querySelector<HTMLElement>('#shot')!,
   prompt = document.querySelector<HTMLElement>('#prompt')!;
 const focus = new THREE.Vector3();
 window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
   if (repeat || metaKey || ctrlKey) return;
-  const view = views[Number(key) - 1];
+  // Demo views on keys 1 to 5. Key 6 returns to the ball.
+  const view = hole.views[Number(key) - 1];
   if (view) play.look(...view);
   if (key === '6') play.goToBall();
+  if (key === 'ArrowLeft') play.turn(-1);
+  if (key === 'ArrowRight') play.turn(1);
   if (key === ' ' && play.finished()) restart();
   if (import.meta.env.DEV && key === 'r') swings.toggle();
   if (import.meta.env.DEV && key === 't') sample();
@@ -51,10 +59,10 @@ const swings = recorder([
   ['Putt', 5],
   ['Small wiggles over the ball, no swing', 3],
 ]);
-const play = golfPlay(scene, props, club, camera, focus, golfCard());
+const play = golfPlay(scene, hole, props, club, camera, focus, golfCard(hole), splash);
 const { round } = play;
 play.restart();
-play.look(...views[0]);
+play.look(...hole.views[0]);
 function restart() {
   play.restart();
   shot.hidden = true;
@@ -108,16 +116,6 @@ const { pose, predict, connected } = phone(document.querySelector('#phone')!, {
   },
 });
 
-function resize() {
-  const { innerWidth: width, innerHeight: height, devicePixelRatio: ratio } = window;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  // Bound the cost of the HDR buffers on high-density displays.
-  renderer.setPixelRatio(Math.min(ratio, Math.sqrt(2_100_000 / (width * height))));
-  renderer.setSize(width, height);
-}
-window.addEventListener('resize', resize);
-resize();
 let previous = performance.now();
 renderer.setAnimationLoop((time) => {
   const delta = Math.max(0, time - previous) / 1000;

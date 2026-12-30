@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a demo par 3 to play from tee to hole, with a club that follows the phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there are two holes to play from tee to cup, a par 3 and a par 4 around a bay, with a club that follows the phone.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -57,11 +57,15 @@ hold still as if over the ball. The club lines itself up, then follows the phone
 the sensor rate and one-way delay. Press 1 to 6 in the game to change the view.
 
 Swing to hit the ball, then play on from where it stops. Hold still over the ball before each shot. The
-game aims at the pin and picks the club whose full swing goes nearest that far, so take a shorter
-swing when the card shows less distance than a full one. Rough takes about a sixth off a shot and sand
-about a third. On the green it allows for the slope, and you judge the pace. A ball lost in the woods
-costs a stroke and is played again from the same place. After holing out, press Space in the game or
-Calibrate on the phone to play again.
+game aims at the pin, or the next point on the way there, and picks the club whose full swing goes
+nearest that far, so take a shorter swing when the card shows less distance than a full one. Rough
+takes about a sixth off a shot and sand about a third. On the green it allows for the slope, and you
+judge the pace. A ball lost in the woods or the water costs a stroke and is played again from the same
+place. After holing out, press Space in the game or Calibrate on the phone to play again.
+
+The par 3 opens by default. Add `?hole=horseshoe-bay` to the game's address for the par 4, where the
+left and right arrow keys choose between going around the bay and over the water. Each hole is one
+file in `web/game/src/venues/holes`, listed in its `index.ts`.
 
 The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
 swing set the distance.

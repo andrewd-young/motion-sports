@@ -14,7 +14,7 @@ import {
   type Shot,
 } from './golfFlight.ts';
 
-// Level ground of a single surface, in the order golf.surfaces gives them.
+// Level ground of a single surface, in the order golfHole gives them.
 type Kind = 'fairway' | 'green' | 'sand' | 'rough';
 const field = (kind: Kind, height: Ground['height'] = () => 0): Ground => ({
   height,

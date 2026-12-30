@@ -5,6 +5,7 @@ import type { Daylight } from './daylight';
 import { noise, random } from './random';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
+import { detailLayer } from './water';
 import { breeze } from './wind';
 import wind from './shaders/wind.glsl?raw';
 import bend from './shaders/blades.glsl?raw';
@@ -126,6 +127,7 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
     mesh.intersectsFrustum = (frustum) =>
       box.distanceToPoint(viewer) < range.y && frustum.intersectsBox(box);
     mesh.receiveShadow = true;
+    mesh.layers.set(detailLayer);
     scene.add(mesh);
     return { mesh, box, count };
   }

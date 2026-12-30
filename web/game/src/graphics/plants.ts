@@ -4,6 +4,7 @@ import type { Daylight } from './daylight';
 import { random } from './random';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
+import { detailLayer } from './water';
 import { breeze } from './wind';
 import wind from './shaders/wind.glsl?raw';
 import garden from './shaders/garden.glsl?raw';
@@ -317,8 +318,13 @@ function foliageMaterial(light: Daylight) {
   return material;
 }
 
+// Metres at which plants are too small to see well. Shrubs are the biggest.
+const visible = { small: 110, shrub: 190 };
+
+// Plant a venue's plants. Returns an update to run once per frame.
 export function plantGarden(scene: T.Scene, venue: Venue, light: Daylight) {
   const material = foliageMaterial(light);
+  const beds: { mesh: T.InstancedMesh; range: number }[] = [];
   // Group by kind and 16 m cell so off-screen beds are skipped.
   for (const group of Map.groupBy(
     venue.plants,
@@ -339,8 +345,17 @@ export function plantGarden(scene: T.Scene, venue: Venue, light: Daylight) {
     mesh.computeBoundingSphere();
     mesh.boundingSphere!.radius += 1;
     mesh.castShadow = mesh.receiveShadow = true;
+    mesh.layers.set(detailLayer);
     scene.add(mesh);
+    beds.push({
+      mesh,
+      range: kind === 'shrub' || kind === 'hedge' ? visible.shrub : visible.small,
+    });
   }
+  return () => {
+    for (const { mesh, range } of beds)
+      mesh.visible = mesh.boundingSphere!.distanceToPoint(viewer) < range;
+  };
 }
 
 const library = new Map<Kind, T.BufferGeometry>();

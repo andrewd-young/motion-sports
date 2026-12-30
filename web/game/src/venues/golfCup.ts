@@ -1,15 +1,13 @@
 import * as T from 'three';
 import { random } from '../graphics/random';
-import { golf, pin } from './golf';
-import { cup as radius, cupDepth } from './golfFlight';
+import { cup as radius, cupDepth, type Ground } from './golfFlight';
+import type { Point } from './shapes';
 
 // Metres of turf and soil showing above the liner.
 const turf = 0.025;
 const sides = 64;
-const [pinX, pinZ] = pin;
-const level = golf.height(pinX, pinZ);
 // Height of the green around the hole, from its centre.
-const rise = (x: number, z: number) => golf.height(pinX + x, pinZ + z) - level;
+type Rise = (x: number, z: number) => number;
 
 // Whether the flagstick is in the hole, and shades it.
 export const flagIn = { value: true };
@@ -17,7 +15,7 @@ export const flagIn = { value: true };
 // The shadow map is far too coarse for a hole this small, so work out where sun
 // and sky reach. This works for anything that may be in the hole, and changes nothing
 // outside it.
-export function shadeInCup(material: T.Material) {
+function shadeInCup<M extends T.Material>(material: M, centre: T.Vector3) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.flagIn = flagIn;
     const vary = 'varying vec3 cupAt;\n';
@@ -27,7 +25,10 @@ export function shadeInCup(material: T.Material) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         // Metres from the hole's centre at ground level.
-        cupAt=(modelMatrix*vec4(position,1.)).xyz-vec3(${[pinX, level, pinZ].map((n) => n.toFixed(4)).join()});`,
+        cupAt=(modelMatrix*vec4(position,1.)).xyz-vec3(${centre
+          .toArray()
+          .map((n) => n.toFixed(4))
+          .join()});`,
       );
     shader.fragmentShader =
       vary +
@@ -104,7 +105,7 @@ function cutTexture() {
 }
 
 // An open tube seen from inside, following the slope of the green.
-function tube(r: number, top: number, bottom: number) {
+function tube(rise: Rise, r: number, top: number, bottom: number) {
   const geometry = new T.CylinderGeometry(r, r, top - bottom, sides, 1, true).translate(
     0,
     (top + bottom) / 2,
@@ -128,7 +129,7 @@ function tube(r: number, top: number, bottom: number) {
 
 // Mown blades standing around the edge. A few lean over it, so the turf reads as
 // thick and the cut is never a perfect circle.
-function fringe() {
+function fringe(rise: Rise) {
   const rand = random('cup fringe');
   const positions: number[] = [],
     colors: number[] = [];
@@ -180,15 +181,19 @@ function fringe() {
   return mesh;
 }
 
+export type Cup = ReturnType<typeof golfCup>;
 // The hole: a cut through the turf with a white liner set below it. The green's
-// paint in golf.glsl leaves the opening clear.
-export function golfCup() {
-  const plastic = shadeInCup(new T.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.45 }));
-  const soil = shadeInCup(new T.MeshLambertMaterial({ map: cutTexture() }));
+// paint in golf.glsl leaves the opening clear. Shade anything that goes into it.
+export function golfCup(height: Ground['height'], [x, z]: Point) {
+  const centre = new T.Vector3(x, height(x, z), z);
+  const rise: Rise = (dx, dz) => height(x + dx, z + dz) - centre.y;
+  const shade = <M extends T.Material>(material: M) => shadeInCup(material, centre);
+  const plastic = shade(new T.MeshStandardMaterial({ color: 0xe9e8e2, roughness: 0.45 }));
+  const soil = shade(new T.MeshLambertMaterial({ map: cutTexture() }));
   const inner = radius - 0.002;
-  return new T.Group().add(
-    new T.Mesh(tube(radius, 0, -turf - 0.004), soil),
-    new T.Mesh(tube(inner, -turf, -cupDepth), plastic),
+  const object = new T.Group().add(
+    new T.Mesh(tube(rise, radius, 0, -turf - 0.004), soil),
+    new T.Mesh(tube(rise, inner, -turf, -cupDepth), plastic),
     // The liner's top edge, and its floor.
     new T.Mesh(
       new T.RingGeometry(inner, radius, sides).rotateX(-Math.PI / 2).translate(0, -turf, 0),
@@ -198,6 +203,7 @@ export function golfCup() {
       new T.CircleGeometry(radius, sides).rotateX(-Math.PI / 2).translate(0, -cupDepth, 0),
       plastic,
     ),
-    fringe(),
+    fringe(rise),
   );
+  return { object, shade };
 }

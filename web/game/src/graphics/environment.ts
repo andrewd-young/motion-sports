@@ -8,6 +8,7 @@ import { reflections } from './reflections';
 import { plantTrees } from './trees';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
+import { detailLayer, fillWater } from './water';
 import { breeze } from './wind';
 
 export interface Weather {
@@ -19,7 +20,8 @@ export interface Weather {
   clouds: number;
 }
 
-// Build a venue's scenery. Anything else added to the scene shares its light.
+// Build a venue's scenery. Anything else added to the scene shares its light. Returns
+// how to draw it and, where there is water, how to splash it.
 export async function environment(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
@@ -33,8 +35,10 @@ export async function environment(
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
   const light = daylight(scene, time);
-  await ground(scene, venue, light);
-  plantGarden(scene, venue, light);
+  camera.layers.enable(detailLayer);
+  const turf = await ground(scene, venue, light);
+  const water = await fillWater(renderer, scene, camera, venue, light, turf);
+  const plants = plantGarden(scene, venue, light);
   const trees = plantTrees(scene, venue, light);
   const grass = meadow(scene, venue, light);
   const present = presentation(renderer, scene, camera, light);
@@ -54,12 +58,14 @@ export async function environment(
   let previous: number | undefined;
   // Draw one frame. Shadows are sharp within 40 m of the focus on the ground, and
   // sharpest for things on the close layer within 1.1 m of the player's hands.
-  return (now: number, focus: T.Vector3, hands: T.Vector3) => {
-    breeze.advance(Math.min(0.1, (now - (previous ?? now)) / 1000));
+  function draw(now: number, focus: T.Vector3, hands: T.Vector3) {
+    const seconds = Math.min(0.1, (now - (previous ?? now)) / 1000);
+    breeze.advance(seconds);
     previous = now;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
     trees();
+    plants();
     grass();
     light.follow(focus);
     light.clouds.render(renderer, camera, light.dir, false, restored);
@@ -71,7 +77,9 @@ export async function environment(
       reflect(above.copy(focus).setY(focus.y + 1.5));
     }
     shaded = true;
+    water?.update(seconds);
     present(now);
     restored = false;
-  };
+  }
+  return { draw, splash: water?.splash };
 }

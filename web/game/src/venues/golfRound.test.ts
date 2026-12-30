@@ -38,7 +38,7 @@ void test('rough and sand take distance off', () => {
   const [fairway, rough, sand] = [from(-6, 60), from(6, 60), from(0, 60)].map((r) => r.stance());
   assert.deepEqual(
     [fairway, rough, sand].map(({ lie }) => lie.name),
-    ['Fairway', 'Rough', 'Bunker'],
+    ['Fairway', 'Rough', 'Sand'],
   );
   assert.equal(fairway.share, 1);
   assert.ok(rough.share < 0.85 && sand.share < rough.share - 0.1);
@@ -106,4 +106,40 @@ void test('scores have their names', () => {
     [1, 2, 3, 4, 5, 8].map((strokes) => scoreName(strokes, 3)),
     ['Hole in one', 'Birdie', 'Par', 'Bogey', 'Double bogey', '5 over par'],
   );
+});
+
+void test('water costs a stroke and is played again from the same place', () => {
+  // A pond 2 m deep across the way to the hole.
+  const pond: Ground = {
+    ...ground((_, z) => (z > 40 && z < 110 ? -2 : 0)),
+    water: { level: -0.5, look: 'sea' },
+  };
+  const round = from(-1, 130, pond),
+    before = round.stance();
+  const { shot, result } = round.play({ ...full, backswing: 60 });
+  assert.ok(shot.wet);
+  assert.equal(result, 'water');
+  assert.equal(round.strokes(), 2);
+  assert.deepEqual(round.stance(), before);
+  assert.equal(round.play(full).result, 'lies');
+});
+
+void test('a route is followed from point to point, and can be changed', () => {
+  const land = ground(),
+    corner = [-100, 0] as const;
+  const round = golfRound(land, [-100, radius, 130], hole, [
+    { name: 'Around', via: [corner] },
+    { name: 'Across', via: [] },
+  ]);
+  assert.ok(Math.abs(round.stance().heading) < 0.01);
+  assert.equal(round.stance().route, 'Around');
+  assert.ok(Math.abs(round.stance().toTarget - 130) < 0.1);
+  round.turn(1);
+  assert.ok(round.stance().heading > 0.5);
+  assert.equal(round.stance().toTarget, round.stance().toPin);
+  round.turn(1);
+  // Near the corner only the pin is left to aim for.
+  round.play(full);
+  assert.equal(round.stance().toTarget, round.stance().toPin);
+  assert.equal(round.stance().route, undefined);
 });

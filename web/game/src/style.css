@@ -100,7 +100,8 @@ body {
   font-size: 20px;
 }
 
-#lie {
+#lie,
+#route {
   font-size: 15px;
   opacity: 0.7;
 }

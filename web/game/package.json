@@ -8,6 +8,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "cozywater": "0.4.4",
     "shared": "*",
     "three": "^0.188.0"
   },

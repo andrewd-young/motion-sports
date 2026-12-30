@@ -14,7 +14,7 @@ Commands and setup are in [README.md](README.md).
 ## Sports and venues
 
 - Keep sport rules out of shared code. The server, protocol, swing detection and `web/game/src/graphics` must not know which sport is being played.
-- A place is one `Venue` (`web/game/src/graphics/venue.ts`): ground height, distances to surface edges, grass cover, trees, plants and a small ground-paint shader. Add a course or court in `web/game/src/venues` without editing the graphics folder.
+- A place is one `Venue` (`web/game/src/graphics/venue.ts`): ground height, distances to surface edges, grass cover, trees, plants, optional water and a small ground-paint shader. Add a course or court in `web/game/src/venues` without editing the graphics folder.
 - Use metres, seconds and three.js axes (Y up). Seed anything random so a venue looks the same on every load.
 
 ## Graphics
