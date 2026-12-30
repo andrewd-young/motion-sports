@@ -1,15 +1,21 @@
 //! Serves the game and the phone controller on separate ports from one process,
 //! so both sides can share in-memory room state.
 
-use std::{env, io, path::Path};
+mod relay;
 
-use axum::{Router, routing::get};
+use std::{env, io, path::Path, sync::Arc};
+
+use axum::{Router, extract::ws::WebSocketUpgrade, routing::get, serve::ListenerExt};
+use relay::Side;
 use tokio::net::TcpListener;
 use tower_http::services::ServeDir;
 
-/// One site: its static files plus the API, on a single origin.
-fn site(static_dir: impl AsRef<Path>) -> Router {
+/// One site: its static files plus the API, on a single origin. Which site a
+/// page came from decides which side of the relay it joins.
+fn site(static_dir: impl AsRef<Path>, mine: Arc<Side>, other: Arc<Side>) -> Router {
+    let socket = move |socket: WebSocketUpgrade| async move { relay::upgrade(socket, mine, other) };
     Router::new()
+        .route("/api/socket", get(socket))
         .route("/api/health", get(|| async { "ok" }))
         .fallback_service(ServeDir::new(static_dir))
 }
@@ -26,13 +32,26 @@ async fn main() -> io::Result<()> {
     println!("game:       http://{}", game.local_addr()?);
     println!("controller: http://{}", controller.local_addr()?);
 
+    // Send each motion frame at once instead of batching small packets.
+    let [game, controller] = [game, controller].map(|listener| {
+        listener.tap_io(|stream| {
+            let _ = stream.set_nodelay(true);
+        })
+    });
+    let (games, phones) = (Side::new(), Side::new());
+    let game_site = site(
+        setting("GAME_DIR", "web/game/dist"),
+        games.clone(),
+        phones.clone(),
+    );
+    let controller_site = site(
+        setting("CONTROLLER_DIR", "web/controller/dist"),
+        phones,
+        games,
+    );
     tokio::try_join!(
-        axum::serve(game, site(setting("GAME_DIR", "web/game/dist"))).into_future(),
-        axum::serve(
-            controller,
-            site(setting("CONTROLLER_DIR", "web/controller/dist"))
-        )
-        .into_future(),
+        axum::serve(game, game_site).into_future(),
+        axum::serve(controller, controller_site).into_future(),
     )?;
     Ok(())
 }

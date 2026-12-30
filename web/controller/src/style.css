@@ -1,8 +1,51 @@
+:root {
+  color-scheme: dark;
+}
+
 body {
   margin: 0;
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
+  background: #12261a;
+  color: #f3f6ee;
+  font:
+    18px/1.4 system-ui,
+    sans-serif;
+  /* A gripping hand should never select, zoom or scroll. */
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+main {
+  box-sizing: border-box;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
+  padding: 24px;
   text-align: center;
-  font-family: system-ui, sans-serif;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  min-height: 40dvh;
+  border: 0;
+  border-radius: 24px;
+  background: #cfe86b;
+  color: #12261a;
+  font: inherit;
+  font-size: 32px;
+  font-weight: 600;
+}
+
+button:active {
+  background: #eaf7ad;
+}
+
+[hidden] {
+  display: none;
 }

@@ -1,14 +1,15 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. The first scene is a placeholder golf hole.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a demo par 3, and a club on the tee that follows the phone.
 
-| Path                | What it is                                          |
-| ------------------- | --------------------------------------------------- |
-| `web/game`          | Desktop game page (three.js, TypeScript, Vite)      |
-| `web/controller`    | Mobile controller page (TypeScript, Vite)           |
-| `crates/server`     | Serves both sites; will hold rooms and the WS relay |
-| `crates/protocol`   | Shared message definitions                          |
-| `crates/swing-core` | Swing detection, later compiled to WebAssembly      |
+| Path                | What it is                                           |
+| ------------------- | ---------------------------------------------------- |
+| `web/game`          | Desktop game page (three.js, TypeScript, Vite)       |
+| `web/controller`    | Mobile controller page (TypeScript, Vite)            |
+| `web/shared`        | Browser side of the messages, used by both pages     |
+| `crates/server`     | Serves both sites and relays phone and game messages |
+| `crates/protocol`   | Shared message definitions                           |
+| `crates/swing-core` | Swing detection, later compiled to WebAssembly       |
 
 ## Commands
 
@@ -50,3 +51,10 @@ The phone must also trust the root certificate, `rootCA.pem`, found in the folde
 `mkcert -CAROOT`. Never share `rootCA-key.pem` from that folder. Restart `npm run dev`, then open
 `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
+
+To try it, open the game on the computer, tap Connect on the phone, point its top edge at the floor in
+front of you and tap Calibrate. The club on the tee follows the phone, and the label in the corner shows
+the sensor rate and one-way delay. Press 1 to 6 in the game to change the view.
+
+School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,
+put the computer on the phone's hotspot and make a new certificate for its new address.

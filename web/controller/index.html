@@ -2,14 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Motion Sports Controller</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <main>
-      <h1>Controller</h1>
-      <p id="status">Connecting…</p>
+      <p id="status" role="status">Hold on tight, and give yourself room to swing.</p>
+      <button id="connect">Connect</button>
+      <button id="calibrate" hidden>Calibrate</button>
+      <p id="hint" hidden>
+        Grip the phone like a handle. Point its top edge at the floor in front of you, then tap
+        Calibrate.
+      </p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
