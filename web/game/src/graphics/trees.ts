@@ -287,6 +287,7 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
       const distance = box.distanceToPoint(viewer);
       shoots.visible = distance < shootRange;
       blade.update(shoots, distance);
+      fill.update(fans, distance);
       shoots.renderOrder = fans.renderOrder = distance / 1000 - 1;
     }
   };

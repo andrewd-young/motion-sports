@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { cloudLayer } from './clouds';
-import { crownBase, crownMap } from './crown';
+import { crownBase, crownMap, groveMap } from './crown';
 import { lighting } from './lighting';
 import { sunFollower } from './sun';
 import vertexShader from './shaders/sky.vert.glsl?raw';
@@ -40,7 +40,8 @@ export function daylight(scene: T.Scene, minutes: number) {
   // At far depth the sky can skip pixels already covered by opaque geometry.
   sky.renderOrder = 10;
   const followSun = sunFollower(sun);
-  const crowns = crownMap(sun);
+  const crowns = crownMap(sun),
+    grove = groveMap();
   scene.add(sky, sun, sun.target, ambient);
 
   function setTime(minutes: number) {
@@ -64,6 +65,7 @@ export function daylight(scene: T.Scene, minutes: number) {
     dir,
     uniforms,
     crowns,
+    grove,
     clouds,
     shadow: sun.shadow,
     setTime,

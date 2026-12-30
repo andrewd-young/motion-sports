@@ -19,7 +19,7 @@ export interface Weather {
 }
 
 // Build a venue's scenery. Anything else added to the scene shares its light.
-export function environment(
+export async function environment(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
@@ -32,14 +32,19 @@ export function environment(
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
   const light = daylight(scene, time);
-  ground(scene, venue, light);
+  await ground(scene, venue, light);
   plantGarden(scene, venue, light);
   const trees = plantTrees(scene, venue, light);
   const grass = meadow(scene, venue, light);
   const present = presentation(renderer, scene, camera, light);
 
-  // The cached sky and cloud shadows are lost with the WebGL context.
-  let restored = false;
+  const { left, right, far, near } = venue.area;
+  const middle = new T.Vector3((left + right) / 2, 0, (far + near) / 2);
+  middle.y = venue.height(middle.x, middle.z);
+  const radius = Math.hypot(right - left, near - far) / 2;
+  // The cached sky and still shade are lost with the WebGL context.
+  let restored = false,
+    shaded = false;
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     restored = true;
   });
@@ -55,6 +60,8 @@ export function environment(
     light.follow(focus);
     light.clouds.render(renderer, camera, light.dir, false, restored);
     light.crowns.render(renderer, scene);
+    if (!shaded || restored) light.grove.render(renderer, scene, light.dir, middle, radius);
+    shaded = true;
     present(now);
     restored = false;
   };

@@ -24,18 +24,82 @@ export function crownMap(sun: T.DirectionalLight) {
     render(renderer: T.WebGLRenderer, scene: T.Scene) {
       camera.position.copy(sun.position);
       camera.lookAt(sun.target.position);
-      const previous = renderer.getRenderTarget(),
-        alpha = renderer.getClearAlpha();
-      renderer.setClearAlpha(0);
-      try {
-        renderer.setRenderTarget(target);
-        renderer.render(scene, camera);
-      } finally {
-        renderer.setRenderTarget(previous);
-        renderer.setClearAlpha(alpha);
-      }
+      drawCoverage(renderer, scene, camera, target);
     },
   };
+}
+
+function drawCoverage(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  camera: T.Camera,
+  target: T.WebGLRenderTarget,
+) {
+  const previous = renderer.getRenderTarget(),
+    alpha = renderer.getClearAlpha();
+  renderer.setClearAlpha(0);
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(previous);
+  renderer.setClearAlpha(alpha);
+}
+
+export type Grove = ReturnType<typeof groveMap>;
+// One still picture of every tree's shade over the whole venue. It takes over
+// on the ground where the sharp, moving shade around the player ends.
+export function groveMap() {
+  const target = new T.WebGLRenderTarget(2048, 2048, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  });
+  const matrix = new T.Matrix4();
+  return {
+    texture: target.texture,
+    matrix,
+    render(
+      renderer: T.WebGLRenderer,
+      scene: T.Scene,
+      dir: T.Vector3,
+      center: T.Vector3,
+      radius: number,
+    ) {
+      const camera = new T.OrthographicCamera(-radius, radius, radius, -radius, 1, 4 * radius);
+      camera.layers.set(crownLayer);
+      camera.position.copy(center).addScaledVector(dir, 2 * radius);
+      camera.lookAt(center);
+      camera.updateMatrixWorld();
+      matrix
+        .makeTranslation(0.5, 0.5, 0.5)
+        .scale(new T.Vector3(0.5, 0.5, 0.5))
+        .multiply(camera.projectionMatrix)
+        .multiply(camera.matrixWorldInverse);
+      // Count leaves at every height, however hilly the ground is.
+      const base = crownBase.value;
+      crownBase.value = -1e4;
+      drawCoverage(renderer, scene, camera, target);
+      crownBase.value = base;
+    },
+  };
+}
+// Add the still shade to a ground material, after sunVisibility.
+export function groveShade(shader: T.WebGLProgramParametersWithUniforms, grove: Grove) {
+  Object.assign(shader.uniforms, {
+    groveDepth: { value: grove.texture },
+    groveMatrix: { value: grove.matrix },
+  });
+  const near = 'directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,receiver.y);';
+  shader.fragmentShader =
+    'uniform sampler2D groveDepth; uniform mat4 groveMatrix;\n' +
+    shader.fragmentShader.replace(
+      near,
+      `${near}
+      vec2 nearby=abs(vDirectionalShadowCoord[ i ].xy-.5);
+      float beyond=smoothstep(.39,.49,max(nearby.x,nearby.y));
+      vec2 groveUv=(groveMatrix*vec4(receiver,1.)).xy;
+      if(beyond>0.&&all(lessThan(abs(groveUv-.5),vec2(.5))))
+        directLight.color*=exp2(-vec3(6.6,5.6,8.)*beyond*texture2D(groveDepth,groveUv).r);`,
+    );
 }
 
 // Only modulate the sun after Three has applied solid blockers.

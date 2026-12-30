@@ -1,22 +1,54 @@
-uniform sampler2D roughMap,roughNormal,mownMap,mownNormal;
+precision highp sampler2DArray;
+uniform sampler2DArray turfMap,turfNormal;
+uniform sampler2D surfaceMap;
+// Left, far, width and depth of the detailed area.
+uniform vec4 surfaceArea;
 
-// The venue's paint shader defines both of these, with p in metres:
-//   float mownAt(vec2 p)             0 for rough grass, 1 for a tended lawn
-//   vec3 paint(vec3 turf, vec2 p)    stripes, lines, sand and anything else
+// Shortest to longest, in the order of the layers in ground.ts.
+const int FINE=0,LAWN=1,CUT=2,ROUGH=3,MOSS=4,SAND=5,LAYERS=6;
+// Metres per repeat, normal strength, and a tint toward natural color.
+const float repeats[LAYERS]=float[](1.1,1.6,1.5,2.,3.1,3.6);
+const float relief[LAYERS]=float[](.25,.45,.8,.7,.9,.8);
+const vec3 tones[LAYERS]=vec3[](
+  vec3(.70,.87,1.35),vec3(.46,.66,1.05),vec3(.44,.56,1.),
+  vec3(.95,.95,1.),vec3(.29,.43,.45),vec3(.93,1.,1.14));
+
+float cover[LAYERS];
+// Lay turf over what is already there.
+void lay(int turf,float amount){
+  for(int i=0;i<LAYERS;i++)cover[i]*=1.-amount;
+  cover[turf]+=amount;
+}
+// The venue's paint shader defines both of these. Edges holds the four signed
+// distances from Venue.surfaces, and p is in metres.
+//   void layTurf(vec4 edges,vec2 p)              calls lay() for each surface
+//   vec3 finish(vec3 color,vec4 edges,vec2 p)    adds stripes, lines and wear
 #include <venue_paint>
 
-// Reconstruct a tangent slope from a packed OpenGL normal.
+// Undo the packing. Image rows run toward +z, so green points the other way.
 vec2 normalSlope(vec2 encoded){
   vec2 xy=encoded*2.-1.;
-  return xy*inversesqrt(max(.25,1.-dot(xy,xy)));
+  return vec2(xy.x,-xy.y)*inversesqrt(max(.25,1.-dot(xy,xy)));
 }
-vec3 groundColour(vec2 p,out vec2 slope){
-  float mown=mownAt(p);
-  float broad=.6*noiseAt(p*.22)+.4*noiseAt(p*.9)-.5;
-  vec3 longGrass=texture2D(roughMap,p/2.).rgb*mix(vec3(1.5,1.12,.78),vec3(.92,1.,.82),smoothstep(-.35,.15,broad));
-  vec3 fiber=texture2D(mownMap,p/1.72).rgb;
-  vec3 shortGrass=vec3(.052,.135,.032)*(.65+fiber.g*2.3);
-  slope=mix(normalSlope(texture2D(roughNormal,p/2.).rg)*.68,normalSlope(texture2D(mownNormal,p/1.72).rg)*.32,mown);
-  vec3 turf=mix(longGrass,shortGrass,mown)*(1.+mix(.57,.2,mown)*broad);
-  return paint(turf,p);
+vec3 groundColor(vec2 p,out vec2 slope){
+  vec4 edges=texture(surfaceMap,(p-surfaceArea.xy)/surfaceArea.zw);
+  for(int i=0;i<LAYERS;i++)cover[i]=0.;
+  layTurf(edges,p);
+  // Mix in a larger, turned copy by patches so repeats never line up.
+  mat2 turn=mat2(.8,.6,-.6,.8)*.43;
+  float patches=smoothstep(.3,.7,noiseAt(p*.31));
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  vec3 color=vec3(0.);
+  slope=vec2(0.);
+  for(int i=0;i<LAYERS;i++){
+    if(cover[i]<.004)continue;
+    float size=1./repeats[i],layer=float(i);
+    vec3 near=textureGrad(turfMap,vec3(p*size,layer),dx*size,dy*size).rgb;
+    vec3 wide=textureGrad(turfMap,vec3(turn*p*size,layer),turn*dx*size,turn*dy*size).rgb;
+    color+=cover[i]*tones[i]*mix(near,wide,.25+.4*patches);
+    slope+=cover[i]*relief[i]*normalSlope(textureGrad(turfNormal,vec3(p*size,layer),dx*size,dy*size).rg);
+  }
+  float broad=.6*noiseAt(p*.09)+.4*noiseAt(p*.5)-.5;
+  color*=1.+broad*mix(.55,.22,cover[FINE]+cover[LAWN]+cover[SAND]);
+  return finish(color,edges,p);
 }

@@ -5,13 +5,16 @@ import type { Plant } from './plants';
 // three.js coordinates (Y up). A golf hole, a court or a park is one of
 // these; nothing else in this folder knows which.
 export interface Venue {
-  // Half the side of the square of ground to build, and the spacing of its grid.
-  ground: { half: number; step: number };
-  height(x: number, z: number): number;
+  // The part people see up close. Coarse ground carries on to the horizon.
+  area: { left: number; right: number; far: number; near: number };
+  height: (x: number, z: number) => number;
+  // Up to four signed distances to the edges of surfaces, negative inside.
+  // The ground shader reads these, so painted edges match the game's own rules.
+  surfaces: (x: number, z: number) => readonly [number, number, number, number];
   // How thickly 3D tufts grow, from 0 (mown or bare) to 1 (rough).
-  grass(x: number, z: number): number;
+  grass: (x: number, z: number) => number;
   trees: Tree[];
   plants: Plant[];
-  // GLSL that paints the ground. See ground.glsl for the two functions to define.
+  // GLSL that chooses a turf for each surface. See ground.glsl.
   paint: string;
 }

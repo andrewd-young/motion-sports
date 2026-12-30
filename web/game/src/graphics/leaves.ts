@@ -241,5 +241,9 @@ export function crownFill(count: number, crowns: T.Texture) {
       mesh.add(coverage);
       return { mesh, coverage };
     },
+    // The fan's finer curves are invisible across a fairway.
+    update(mesh: T.InstancedMesh, distance: number) {
+      mesh.geometry = distance < 55 ? fan : shadeFan;
+    },
   };
 }

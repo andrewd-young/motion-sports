@@ -96,7 +96,8 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
       if (cover <= 0) continue;
       const density = cover * (0.62 + 0.38 * noise(x * 0.9, z * 0.9));
       if (density + rand() * 0.6 < 0.73) continue;
-      const clump = noise(x * 2.6, z * 2.6);
+      const clump = noise(x * 2.6, z * 2.6),
+        dry = noise(x * 0.11 + 7, z * 0.11);
       const h = (0.075 + rand() * 0.08 + clump * clump * 0.16) * (0.44 + 0.63 * density);
       root.set(x, venue.height(x, z) - 0.006, z);
       box.expandByPoint(root);
@@ -107,7 +108,7 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
         .toArray(transforms, count * 16);
       color
         .setRGB(
-          0.066 + (1 - density) * 0.16 + rand() * 0.055,
+          0.05 + dry * dry * 0.09 + rand() * 0.03,
           0.113 + clump * 0.091,
           0.021 + rand() * 0.025,
         )
