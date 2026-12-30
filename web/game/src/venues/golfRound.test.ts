@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fly, putter, radius, type Ground } from './golfFlight.ts';
-import { golfRound, readPutt, scoreName } from './golfRound.ts';
+import { scoreName } from 'shared/golf/words';
+import { clubs, driver, putter, radius, type Ground } from './golfFlight.ts';
+import { golfRound } from './golfRound.ts';
 
 // Level ground: a green around the hole, fairway to its left, rough to its
 // right and woods past that.
@@ -16,7 +17,7 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 
 void test('the club suits the distance and a full swing reaches the green', () => {
   let last = 0;
-  for (const distance of [55, 75, 90, 105, 120, 135, 147]) {
+  for (const distance of [55, 75, 90, 105, 120, 135, 147, 163, 178, 192, 211, 232]) {
     const round = from(-1, distance),
       { club, full: far } = round.stance();
     assert.ok(club.speed > last, `${distance} m with a ${club.name}`);
@@ -26,6 +27,18 @@ void test('the club suits the distance and a full swing reaches the green', () =
     assert.ok(Math.hypot(x, z) < 10, `finished at ${x}, ${z} from ${distance}`);
   }
   assert.equal(from(-1, 5).stance().club, putter);
+});
+
+void test('the driver is only for the tee', () => {
+  const round = from(-1, 400);
+  assert.equal(round.stance().club, driver);
+  round.play(full);
+  const { bag, club, clubIndex, toPin } = round.stance();
+  assert.ok(toPin > 160, `${toPin} m left`);
+  assert.ok(!bag.includes(driver) && club !== driver);
+  assert.equal(bag[clubIndex], club);
+  round.aim({ club: 0 });
+  assert.equal(round.stance().club.name, '3 wood');
 });
 
 void test('play turns back to the pin after going past it', () => {
@@ -54,36 +67,45 @@ void test('a ball lost in the woods costs a stroke and is played again', () => {
   assert.deepEqual(round.stance(), before);
 });
 
-void test('a good putt drops on a slope, and ends the hole', () => {
-  for (const land of [ground(), ground((x) => 0.03 * x), ground((_, z) => 0.02 * z)])
+void test('a putt well read drops at the pace asked for, and ends the hole', () => {
+  for (const [land, tilted] of [
+    [ground(), false],
+    [ground((x) => 0.03 * x), true],
+    [ground((_, z) => 0.02 * z), true],
+  ] as const)
     for (const [x, z] of [
       [-2, 1],
       [4, 5],
       [-1, -8],
     ]) {
       const round = from(x, z, land);
-      const { result } = round.play({
-        backswing: 60,
-        speed: round.stance().full,
-        aim: 0,
-        curve: 0,
-      });
-      assert.equal(result, 'holed', `from ${x}, ${z}`);
-      assert.ok(round.holed());
-      assert.equal(round.strokes(), 1);
-      round.restart();
-      assert.ok(!round.holed() && round.strokes() === 0);
+      // Turn half a degree at a time, as the phone does.
+      const holed = [];
+      for (let turn = -30; turn <= 30; turn += 0.5) {
+        round.aim({ turn });
+        const { full: speed } = round.stance();
+        if (round.play({ ...full, speed }).result === 'holed') {
+          holed.push(turn);
+          assert.ok(round.holed());
+          assert.equal(round.strokes(), 1);
+        }
+        round.restart();
+        assert.ok(!round.holed() && round.strokes() === 0);
+      }
+      assert.ok(holed.length, `from ${x}, ${z}`);
+      if (!tilted) assert.ok(holed.includes(0));
     }
 });
 
-void test('a firmer putt takes a straighter line', () => {
-  const land = ground((x) => 0.03 * x),
-    at = [0, radius, 6] as const;
-  const gentle = readPutt(land, at, hole),
-    speed = gentle.speed * 1.1,
-    firm = readPutt(land, at, hole, { speed, heading: gentle.heading });
-  assert.ok(gentle.heading > firm.heading && firm.heading > 0, 'both aim up the slope');
-  assert.ok(fly(land, at, { speed, loft: 0, spin: 0, tilt: 0 }, firm.heading, hole).holed);
+void test('a putt aimed at the hole misses across a slope', () => {
+  const round = from(
+    0,
+    6,
+    ground((x) => 0.03 * x),
+  );
+  const { shot, result } = round.play({ ...full, speed: round.stance().full });
+  assert.equal(result, 'lies');
+  assert.ok(shot.path.at(-3)! < -0.3, 'it falls down the slope');
 });
 
 void test('the ball starts the way the club was swung', () => {
@@ -142,4 +164,199 @@ void test('a route is followed from point to point, and can be changed', () => {
   round.play(full);
   assert.equal(round.stance().toTarget, round.stance().toPin);
   assert.equal(round.stance().route, undefined);
+});
+
+void test('a shorter shot suggests a smaller swing', () => {
+  const sizeFrom = (distance: number) => from(-1, distance).stance().size;
+  assert.deepEqual([147, 40, 21].map(sizeFrom), [1, 0.75, 0.5]);
+  const { distances, meant, full: far, club, clubIndex } = from(-1, 40).stance();
+  assert.equal(club, clubs[clubIndex]);
+  assert.equal(meant, distances[2]);
+  assert.equal(far, distances[3]);
+  for (let i = 1; i < 4; i++) assert.ok(distances[i] > distances[i - 1] * 1.3);
+});
+
+void test('the player can choose the club, size and direction', () => {
+  const round = from(-1, 140),
+    { heading } = round.stance();
+  round.aim({ club: 3, size: 0.5 });
+  round.aim({ turn: 90 });
+  const { club, clubIndex, size, turn, distances, meant, target, ...stance } = round.stance();
+  assert.equal(club, clubs[3]);
+  assert.deepEqual([clubIndex, size, turn], [3, 0.5, 90]);
+  assert.equal(meant, distances[1]);
+  assert.ok(Math.abs(stance.heading - heading - Math.PI / 2) < 1e-9);
+  // This way is all rough, which stops the ball a little sooner.
+  assert.ok(Math.abs(target[0] - meant + 1) < 5 && Math.abs(target[1] - 140) < 1, target.join());
+  const { shot } = round.play({ ...full, backswing: 100, speed: 460 });
+  assert.ok(Math.hypot(shot.path.at(-3)! - target[0], shot.path.at(-1)! - target[1]) < 0.5);
+});
+
+void test('a place on the map picks the direction, club and size', () => {
+  const round = from(-1, 140);
+  const picked = (x: number, z: number) => {
+    round.aim({ to: [x, z] });
+    const { clubIndex, size, turn } = round.stance();
+    return [clubIndex, size, turn];
+  };
+  const at = (name: string) => clubs.findIndex((club) => club.name === name);
+  round.aim({ club: at('9 iron'), size: 0.75 });
+  const { distances } = round.stance();
+  assert.deepEqual(
+    picked(-1, 140 - distances[2]).slice(0, 2),
+    [at('9 iron'), 0.75],
+    'keeps the club',
+  );
+  assert.deepEqual(picked(-1, 140 - 148).slice(0, 2), [at('7 iron'), 1], 'a longer club');
+  assert.deepEqual(picked(-1, 140 - 57).slice(0, 2), [at('Lob wedge'), 1], 'a shorter one');
+  assert.ok(Math.abs(picked(99, 140)[2] - 90) < 1);
+  const before = round.stance();
+  round.aim({ to: [NaN, 0] });
+  assert.deepEqual(round.stance(), before);
+});
+
+void test('turns wrap, and nonsense is ignored', () => {
+  const round = from(-1, 140);
+  const turned = (turn: number) => {
+    round.aim({ turn });
+    return round.stance().turn;
+  };
+  assert.deepEqual([190, -190, 730, 180, -180].map(turned), [-170, 170, 10, 180, -180]);
+  round.aim({ club: 2, size: 0.75, turn: 5 });
+  const before = round.stance();
+  for (const club of [NaN, -1, 1.5, clubs.length, '1']) round.aim({ club: club as number });
+  for (const size of [NaN, 0.3, '1']) round.aim({ size: size as 1 });
+  for (const turn of [NaN, Infinity, '9', null]) round.aim({ turn: turn as number });
+  assert.deepEqual(round.stance(), before);
+});
+
+void test('choices last until the ball lies somewhere else', () => {
+  const round = from(3, 130);
+  const { clubIndex } = round.stance();
+  round.aim({ club: 1, size: 0.75, turn: 4 });
+  const chosen = round.stance();
+  assert.equal(round.play({ ...full, curve: 30 }).result, 'lost');
+  assert.deepEqual(round.stance(), chosen, 'kept after a lost ball');
+  round.restart();
+  assert.equal(round.stance().turn, 0);
+  assert.equal(round.stance().clubIndex, clubIndex);
+  round.aim({ turn: -10 });
+  assert.equal(round.play(full).result, 'lies');
+  assert.equal(round.stance().turn, 0);
+});
+
+void test('a putt is aimed at the hole until the player turns', () => {
+  const round = from(
+      0,
+      6,
+      ground((x, z) => 0.03 * x - 0.02 * z),
+    ),
+    read = round.stance();
+  round.aim({ club: 2, size: 0.5 });
+  assert.deepEqual(round.stance(), read, 'club and size do nothing');
+  assert.equal(read.clubIndex, -1);
+  assert.deepEqual(read.distances, []);
+  assert.ok(Math.abs(read.heading) < 1e-9);
+  assert.ok(Math.abs(read.meant - 6) < 1e-6);
+  assert.ok(Math.hypot(...read.target) < 1e-6);
+  assert.ok(Math.abs(read.slope!.climb - 0.12) < 1e-6 && Math.abs(read.slope!.side - 0.03) < 1e-6);
+
+  round.aim({ turn: 10 });
+  const turned = round.stance();
+  assert.ok(Math.abs(turned.heading - Math.PI / 18) < 1e-9);
+  assert.equal(turned.full, read.full, 'the pace stays');
+  assert.ok(Math.abs(Math.hypot(turned.target[0], turned.target[1] - 6) - 6) < 1e-6);
+});
+
+void test('a slope is measured across the way to the hole', () => {
+  // From the left of the hole, the right of the putt is toward +z.
+  const { slope } = from(
+    -6,
+    0,
+    ground((x, z) => 0.01 * x + 0.03 * z),
+  ).stance();
+  assert.ok(Math.abs(slope!.climb - 0.06) < 1e-6 && Math.abs(slope!.side - 0.03) < 1e-6);
+});
+
+void test('practice measures a swing and leaves the ball', () => {
+  const round = from(
+    6,
+    100,
+    ground((_, z) => 0.05 * z),
+  );
+  round.aim({ size: 0.5, turn: 30 });
+  const before = round.stance();
+  const { needed, ...usual } = round.practice({ backswing: 100, speed: 460, aim: 9, curve: 20 });
+  assert.deepEqual(needed, { backswing: 100, speed: 460 });
+  assert.equal(usual.meant, before.meant);
+  assert.ok(Math.abs(usual.distance - before.meant) < 1e-9, 'whatever the aim, curve or slope');
+  assert.ok(round.practice({ ...full, backswing: 50 }).distance < before.distances[3]);
+  assert.equal(round.stance(), before);
+  assert.equal(round.strokes(), 0);
+});
+
+void test('a practice putt allows for the slope, like a real one', () => {
+  for (const climb of [0, -0.02, 0.02]) {
+    const round = from(
+        0,
+        6,
+        ground((_, z) => climb * z),
+      ),
+      { full: speed } = round.stance();
+    const good = round.practice({ ...full, speed });
+    assert.deepEqual(good.needed, { backswing: 0, speed });
+    assert.ok(
+      Math.abs(good.distance - good.meant) < 1e-9,
+      'the right pace goes the right distance',
+    );
+    const { distance } = round.practice({ ...full, speed: 0.8 * speed }),
+      [x, , z] = round.play({ ...full, speed: 0.8 * speed }).shot.path.subarray(-3);
+    assert.ok(Math.abs(distance - Math.hypot(x, z - 6)) < 0.4, `${distance} on ${climb}`);
+  }
+});
+
+void test('the last shot can be taken back once', () => {
+  const round = from(-1, 140);
+  assert.ok(!round.undo(), 'nothing to take back');
+  round.aim({ club: 2, turn: 5 });
+  const before = round.stance();
+  round.play(full);
+  round.aim({ turn: 50 });
+  assert.ok(round.undo());
+  assert.deepEqual(round.stance(), before);
+  assert.equal(round.strokes(), 0);
+  assert.ok(!round.undo());
+
+  const putt = from(-1, 2);
+  putt.play({ ...full, speed: putt.stance().full });
+  assert.ok(putt.holed() && putt.undo() && !putt.holed());
+
+  const lost = from(3, 130);
+  lost.play({ ...full, curve: 30 });
+  assert.ok(lost.undo());
+  assert.equal(lost.strokes(), 0);
+  lost.play(full);
+  lost.restart();
+  assert.ok(!lost.undo(), 'not past a restart');
+});
+
+void test('wind is read once for each shot and never for a putt', () => {
+  let asked = 0;
+  const wind = () => {
+    asked++;
+    return [5, 0] as const;
+  };
+  const windy = (x: number, z: number) =>
+    golfRound(ground(), [x, radius, z], hole, undefined, wind);
+  const round = windy(-20, 140),
+    { distances } = round.stance();
+  assert.deepEqual(distances, from(-20, 140).stance().distances);
+  assert.equal(round.practice(full).distance, distances[3]);
+  assert.equal(asked, 0);
+  const x = round.play(full).shot.path.at(-3)!;
+  assert.ok(x > from(-20, 140).play(full).shot.path.at(-3)! + 8);
+  assert.equal(asked, 1);
+  const putt = windy(-1, 5);
+  assert.equal(putt.play({ ...full, speed: putt.stance().full }).result, 'holed');
+  assert.equal(asked, 1);
 });

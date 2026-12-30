@@ -3,7 +3,7 @@ import { golfHole } from '../golfHole.ts';
 import { ellipse, join, path, smooth, wobble } from '../shapes.ts';
 import type { Ellipse, Point, Shape } from '../shapes';
 
-// A 155 m par 3 along a shallow valley. Play runs from a raised tee at the origin
+// A 153 m par 3 along a shallow valley. Play runs from a raised tee at the origin
 // toward -z.
 const pin: Point = [11, -156];
 const approach: Point[] = [
@@ -38,7 +38,7 @@ export default golfHole({
   seed: 'golf',
   area: { left: -75, right: 75, far: -210, near: 35 },
   tees: [
-    { at: [0, 1], half: [4, 5], raise: 5.6, ease: 15 },
+    { at: [0, -1], half: [4, 5], raise: 5.6, ease: 15 },
     { at: [-3, -17], half: [3.4, 3.4], raise: 2.6, ease: 7 },
   ],
   pin,

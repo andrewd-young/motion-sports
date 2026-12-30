@@ -1,105 +1,89 @@
-import { encodeMotion, type Quaternion, type Vector } from 'shared/motion';
 import { connect } from 'shared/socket';
-import { advance, toQuaternion } from './orientation';
+import { golf } from './golf/golf';
+import { show } from './screens';
+import { allowSensors, keepAwake, readSensors } from './sensors';
 
-const element = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
-const status = element('status'),
-  connectButton = element('connect'),
-  calibrateButton = element('calibrate');
+const element = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 
-// iOS asks the player first, and only from inside a tap.
-type Guarded = { requestPermission?: () => Promise<PermissionState> };
-async function allowSensors() {
-  const answers = await Promise.all(
-    [DeviceMotionEvent, DeviceOrientationEvent].map(async (sensor) =>
-      (sensor as Guarded).requestPermission?.(),
-    ),
-  );
-  return !answers.includes('denied');
-}
-
-// A dimmed screen pauses the page. The lock is lost whenever the page is hidden.
-async function keepAwake() {
-  if (document.visibilityState !== 'visible') return;
-  try {
-    await navigator.wakeLock.request('screen');
-  } catch {
-    // Not supported, or refused to save power. The game still works.
-  }
-}
+// Seconds without a reading before saying that motion is blocked.
+const patience = 3;
 
 function start() {
   let online = false,
     games = 0,
-    sequence = 0,
     frames = 0,
-    orientation: Quaternion | undefined,
-    oriented = 0;
+    silent = 0;
   const link = connect({
     message(message) {
-      if (message.type !== 'peers') return;
-      online = true;
-      games = message.count;
+      if (message.type === 'peers') {
+        // A game that comes back may not be where it was.
+        if (!online || !games) sport.forget();
+        online = true;
+        games = message.count;
+        if (games) sport.hello();
+      } else if (message.type === 'state') sport.state(message.state);
+      update();
     },
     closed() {
       online = false;
+      update();
     },
   });
+  const sport = golf((action) => {
+    link.send({ type: 'action', action });
+  }, update);
 
-  window.addEventListener('deviceorientation', ({ alpha, beta, gamma, timeStamp }) => {
-    if (alpha === null || beta === null || gamma === null) return;
-    orientation = toQuaternion(alpha, beta, gamma);
-    oriented = timeStamp;
-  });
-  window.addEventListener('devicemotion', ({ rotationRate, acceleration, timeStamp }) => {
-    if (!orientation || rotationRate?.alpha == null) return;
-    // Browsers report the turn about x, y and z as alpha, beta and gamma. That
-    // is not the order deviceorientation uses.
-    const turn: Vector = [rotationRate.alpha, rotationRate.beta ?? 0, rotationRate.gamma ?? 0];
-    const push: Vector = [acceleration?.x ?? 0, acceleration?.y ?? 0, acceleration?.z ?? 0];
-    // The pose comes separately, often just after the motion it belongs with, so
-    // the one at hand is a reading old. Bring it up to date.
-    const age = Math.min(50, Math.max(0, timeStamp - oriented)) / 1000;
-    link.sendMotion(
-      encodeMotion({
-        sequence: sequence++,
-        time: timeStamp,
-        rotationRate: turn,
-        acceleration: push,
-        orientation: advance(orientation, turn, age),
-      }),
-    );
+  // What is in the way of playing comes first.
+  function update() {
+    const [title, more] = !online
+      ? ['Reconnecting', '']
+      : !games
+        ? ['Open the game', 'on your computer']
+        : ['Connecting', ''];
+    element('#wait h1').textContent = title!;
+    element('#wait p').textContent = more!;
+    const playing = online && games > 0 && sport.screen();
+    show(silent >= patience ? 'blocked' : playing || 'wait');
+    if (playing) sport.paint();
+  }
+
+  readSensors((frame, orientation, time) => {
+    link.sendMotion(frame);
     frames++;
-  });
-
-  calibrateButton.addEventListener('click', () => {
-    link.send({ type: 'calibrate' });
+    sport.pose(orientation, time);
   });
   document.addEventListener('visibilitychange', () => void keepAwake());
   setInterval(() => {
-    if (!online) status.textContent = 'Looking for the server…';
-    else if (!frames) status.textContent = 'This device is not sending motion.';
-    else if (!games) status.textContent = 'Open the game on your computer.';
-    else status.textContent = `Connected · ${frames} readings a second`;
+    // A hidden page is sent no motion, which is not a fault.
+    silent = frames || document.visibilityState !== 'visible' ? 0 : silent + 1;
     frames = 0;
+    if (online && games && !sport.screen()) sport.hello();
+    update();
   }, 1000);
+  update();
 }
 
-connectButton.addEventListener('click', () => {
-  void (async () => {
-    if (!window.isSecureContext) {
-      status.textContent = 'Motion sensors need HTTPS. See "Testing on a phone" in the README.';
-      return;
-    }
-    // Both requests must begin before the tap is used up.
-    const [allowed] = await Promise.all([allowSensors().catch(() => false), keepAwake()]);
-    if (!allowed) {
-      status.textContent = 'Motion access was refused. Allow it for this site, then reload.';
-      return;
-    }
-    connectButton.hidden = true;
-    calibrateButton.hidden = element('hint').hidden = false;
-    status.textContent = 'Connecting…';
+let started = false;
+async function turnOn() {
+  if (!window.isSecureContext) {
+    element('#blocked h1').textContent = 'Motion needs HTTPS';
+    element('#blocked ol').hidden = true;
+    show('blocked');
+    return;
+  }
+  // Both requests must begin before the tap is used up.
+  const [allowed] = await Promise.all([allowSensors().catch(() => false), keepAwake()]);
+  if (!allowed) show('blocked');
+  else if (!started) {
+    started = true;
     start();
-  })();
+  }
+}
+for (const id of ['#start', '#retry'])
+  element(id).addEventListener('click', () => {
+    void turnOn();
+  });
+// A long press would open a menu over the button being held.
+document.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
 });

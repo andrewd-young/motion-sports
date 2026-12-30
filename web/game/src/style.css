@@ -1,25 +1,50 @@
+:root {
+  /* The design is 1280 by 720 with a 16 px rem. Everything grows with the screen, so it
+     looks the same from across the room. */
+  font-size: clamp(12px, min(1.25vw, 2.2222vh), 48px);
+}
+
 body {
   margin: 0;
   overflow: hidden;
+  color: #16324f;
+  font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 #scene {
   display: block;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+p,
+h2 {
+  margin: 0;
+  font-weight: inherit;
+}
+
+/* Readouts for debugging. */
 #phone,
 #shot {
   position: fixed;
   top: 16px;
   left: 16px;
-  padding: 6px 12px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: rgb(0 0 0 / 55%);
   color: white;
   font:
-    14px system-ui,
+    13px system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
+}
+
+#shot {
+  top: 48px;
 }
 
 #recorder {
@@ -46,81 +71,250 @@ body {
   padding: 12px 16px;
 }
 
-#shot {
-  top: 60px;
-  font-size: 24px;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-/* What the player needs for the next shot: chunky, round and bright. */
-#card,
-#banner,
-#prompt {
+.panel {
   position: fixed;
-  color: #16324f;
+  border-radius: 1.375rem;
   background: white;
-  box-shadow: 0 6px 0 rgb(22 50 79 / 22%);
-  font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0.3125rem 0 rgb(22 50 79 / 20%);
+}
+
+.panel h2 {
+  padding: 0.5rem 1.25rem;
+  border-radius: 1.375rem 1.375rem 0 0;
+  color: white;
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 6%) 0 0.3rem, transparent 0.375rem) 0 0 / 1rem 1.75rem,
+    radial-gradient(circle, rgb(255 255 255 / 6%) 0 0.3rem, transparent 0.375rem) 0.5rem 0.8625rem /
+      1rem 1.75rem,
+    #1b6fd0;
+  font-size: 1.0625rem;
+  line-height: 1.4375rem;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  color: #4f657a;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+
+.pill {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  border-radius: 99px;
+  background: white;
+  white-space: nowrap;
+}
+
+#still,
+#waiting {
+  bottom: 2.25rem;
+  left: 50%;
+  gap: 0.75rem;
+  padding: 0.5rem 1.375rem;
+  font-size: 1.3125rem;
+  line-height: 1.8125rem;
+  box-shadow: 0 0.3125rem 0 rgb(22 50 79 / 20%);
+  translate: -50%;
+}
+
+#still svg {
+  width: 1.75rem;
+  fill: none;
+  stroke: #cbd8e3;
+  stroke-width: 5;
+}
+
+#still circle + circle {
+  stroke: #1b6fd0;
+  stroke-linecap: round;
+}
+
+#wind {
+  top: 1.5rem;
+  right: 1.5rem;
+  gap: 0.5rem;
+  height: 2.375rem;
+  padding: 0 1rem 0 0.75rem;
+  font-size: 1.0625rem;
+  box-shadow: 0 0.25rem 0 rgb(22 50 79 / 20%);
+}
+
+#wind svg {
+  width: 1.125rem;
+  fill: #1b6fd0;
 }
 
 #card {
-  left: 24px;
-  bottom: 30px;
-  min-width: 190px;
-  overflow: hidden;
-  border-radius: 24px;
+  bottom: 1.875rem;
+  left: 1.5rem;
+  min-width: 11.875rem;
+  white-space: nowrap;
 }
 
-#card p {
-  margin: 0;
+#card .body {
+  padding: 0.5rem 1.25rem 0.875rem;
 }
 
-#stroke {
-  padding: 8px 20px;
-  color: white;
-  background: #1f7ae0;
-  font-size: 18px;
+#main {
+  font-size: 2.625rem;
+  line-height: 3rem;
 }
 
-#next {
-  padding: 8px 20px 14px;
-}
-
-#distance {
-  font-size: 44px;
-  line-height: 1.1;
+#main small {
+  margin-left: 0.4375rem;
+  font-size: 1.0625rem;
+  line-height: 0;
 }
 
 #club {
-  font-size: 20px;
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
 }
 
-#lie,
+#detail,
 #route {
-  font-size: 15px;
-  opacity: 0.7;
+  color: #4f657a;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+
+#card p:empty {
+  display: none;
+}
+
+#firmness svg {
+  display: block;
+  width: 9.375rem;
+  margin-top: 0.5rem;
+  fill: none;
+  stroke: #d3dee8;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+#firmness path + path {
+  stroke: #1b6fd0;
+}
+
+#map {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.875rem;
+  width: 10rem;
+  height: 19rem;
+  border: 0.1875rem solid white;
+  border-radius: 1.125rem;
+  box-shadow: 0 0.3125rem 0 rgb(22 50 79 / 20%);
+}
+
+/* Left of the map, which shows the same swing as distances. */
+#gauge {
+  right: 12.25rem;
+  bottom: 1.875rem;
+  display: grid;
+  gap: 0.375rem;
+  width: 10.5rem;
+  padding: 0.875rem 1rem 0.75rem;
+}
+
+#map[hidden] + #gauge {
+  right: 1.5rem;
+}
+
+#gauge svg {
+  display: block;
+  width: 100%;
 }
 
 #banner {
-  top: 16%;
+  position: fixed;
+  top: 14.5vh;
   left: 50%;
-  padding: 10px 40px;
+  padding: 0.625rem 2.5rem;
   border-radius: 99px;
+  background: white;
+  box-shadow: 0 0.25rem 0 rgb(22 50 79 / 20%);
+  font-size: 2.875rem;
+  line-height: 3.625rem;
   white-space: nowrap;
-  font-size: 48px;
   translate: -50%;
 }
 
-#prompt {
-  bottom: 36px;
-  left: 50%;
-  padding: 8px 24px;
-  border-radius: 99px;
-  font-size: 22px;
-  translate: -50%;
+#scorecard {
+  right: 1.5rem;
+  bottom: 1.875rem;
+  width: 18.75rem;
+}
+
+#turf {
+  position: absolute;
+  right: 1.25rem;
+  bottom: calc(100% - 0.125rem);
+  width: 5.5rem;
+}
+
+#scorecard .body {
+  padding: 0.9375rem 1.25rem 1rem;
+}
+
+#scorecard p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.1875rem;
+}
+
+#scorecard p span {
+  font-size: 1.75rem;
+  line-height: 2.125rem;
+}
+
+#again {
+  width: 100%;
+  height: 2.875rem;
+  margin-top: 1.0625rem;
+  border: 0;
+  border-radius: 1.25rem;
+  color: white;
+  background: #1b6fd0;
+  box-shadow: 0 0.25rem 0 rgb(22 50 79 / 20%);
+  font: inherit;
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+#again:active {
+  translate: 0 0.1875rem;
+}
+
+#again:focus-visible {
+  outline: 0.25rem solid #ffd24a;
+  outline-offset: 0.125rem;
+}
+
+#lost {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(16 28 40 / 35%);
+}
+
+#lost .panel {
+  position: static;
+}
+
+#lost h2 {
+  padding: 0.625rem 1.5rem;
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+}
+
+#lost .body {
+  padding: 1.25rem 1.5rem 1.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
 }

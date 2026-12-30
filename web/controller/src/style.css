@@ -1,51 +1,640 @@
 :root {
-  color-scheme: dark;
+  /* The design is 844 px tall. Gaps shrink first on a shorter page, which most phones
+     have once the browser's own bars are up. */
+  --v: clamp(0.3px, calc((100dvh - 420px) / 424), 1.15px);
+  --side: min(24px, 6.2vw);
+  --shadow: 0 4px 0 rgb(22 50 79 / 20%);
+  background: #155cb0;
 }
 
 body {
   margin: 0;
-  background: #12261a;
-  color: #f3f6ee;
-  font:
-    18px/1.4 system-ui,
-    sans-serif;
-  /* A gripping hand should never select, zoom or scroll. */
-  overflow: hidden;
+  color: white;
+  font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A gripping hand should never select, zoom or scroll. */
+html,
+body,
+main * {
+  overscroll-behavior: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-main {
-  box-sizing: border-box;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 24px;
-  padding: 24px;
-  text-align: center;
-}
-
-p {
-  margin: 0;
-}
-
-button {
-  min-height: 40dvh;
-  border: 0;
-  border-radius: 24px;
-  background: #cfe86b;
-  color: #12261a;
-  font: inherit;
-  font-size: 32px;
-  font-weight: 600;
-}
-
-button:active {
-  background: #eaf7ad;
+  -webkit-touch-callout: none;
 }
 
 [hidden] {
+  display: none !important;
+}
+
+main > section {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: max(56 * var(--v), env(safe-area-inset-top) + 12px)
+    max(var(--side), env(safe-area-inset-right), 50vw - 220px)
+    max(34 * var(--v), env(safe-area-inset-bottom) + 10px)
+    max(var(--side), env(safe-area-inset-left), 50vw - 220px);
+  overflow: hidden;
+}
+
+/* A band of golf ball dimples, as far down the page and as tall as --dots says. */
+main > section::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle, rgb(255 255 255 / 10%) 0 10.2px, transparent 11.4px) 0 0 / 34px 59px,
+    radial-gradient(circle, rgb(255 255 255 / 10%) 0 10.2px, transparent 11.4px) 17px 29.4px / 34px
+      59px;
+  mask: linear-gradient(transparent, #000 25%, #000 75%, transparent) no-repeat 0 var(--top) / 100%
+    var(--tall);
+}
+
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+  font-weight: inherit;
+}
+
+h1 {
+  font-size: min(34px, 8.7vw);
+  line-height: 1.18;
+}
+
+h2 {
+  color: #dcebfa;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+button {
+  box-sizing: border-box;
+  flex: none;
+  height: max(48px, 60 * var(--v));
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  color: #16324f;
+  background: white;
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 20px;
+}
+
+button:active {
+  translate: 0 3px;
+}
+
+button:focus-visible {
+  outline: 4px solid white;
+  outline-offset: 3px;
+}
+
+button.yellow,
+button[aria-pressed='true'] {
+  color: #16324f;
+  background: #ffd24a;
+}
+
+.dark {
+  color: white;
+  background: #0e4486;
+}
+
+.round-end {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  font-size: 17px;
+}
+
+.arrow {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+}
+
+.arrow svg,
+.back svg {
+  width: 20px;
+  fill: none;
+  stroke: #16324f;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arrow:disabled {
+  opacity: 0.35;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.stack {
+  display: grid;
+  gap: max(10px, 14 * var(--v));
+}
+
+.foot {
+  margin-top: auto;
+}
+
+.sheet {
+  border-radius: 24px;
+  color: #16324f;
+  background: white;
+  box-shadow: var(--shadow);
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  color: #4f657a;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* An iron or a wood with its number, or the putter. */
+.club {
+  display: block;
+}
+
+.club:not(.putting) .putter,
+.club:not(.driving) .wood,
+.club.putting .iron,
+.club.driving .iron {
   display: none;
+}
+
+#setup {
+  --top: 73%;
+  --tall: 27%;
+}
+
+.space {
+  display: block;
+  flex: 0 1 200px;
+  min-height: 100px;
+  margin-top: calc(22 * var(--v));
+}
+
+.hands {
+  gap: 10px;
+  margin-top: calc(40 * var(--v));
+}
+
+.hands button {
+  height: 58px;
+  font-size: min(19px, 4.9vw);
+}
+
+.hands button:disabled {
+  color: rgb(255 255 255 / 70%);
+  box-shadow: none;
+}
+
+.hands small {
+  display: block;
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.hint {
+  margin: auto 0 calc(16 * var(--v));
+  color: #dcebfa;
+  font-size: 17px;
+  line-height: 25px;
+  text-align: center;
+}
+
+#blocked {
+  --top: 81%;
+  --tall: 33%;
+}
+
+.turf {
+  width: 110px;
+  height: calc(112 * var(--v));
+  min-height: 70px;
+  margin-top: calc(24 * var(--v));
+}
+
+#blocked h1 {
+  margin-top: calc(28 * var(--v));
+}
+
+#blocked ol {
+  margin-top: calc(26 * var(--v));
+  padding: 18px 20px 18px 44px;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+#blocked li + li {
+  margin-top: 8px;
+}
+
+#retry {
+  margin-top: auto;
+}
+
+.centred {
+  --top: 94%;
+  --tall: 34%;
+
+  text-align: center;
+}
+
+.centred h1 {
+  margin-top: calc(24 * var(--v));
+  font-size: min(44px, 11.3vw);
+}
+
+.centred p {
+  margin-top: 10px;
+  color: #dcebfa;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+#choose {
+  --top: 14.7%;
+  --tall: 22.5%;
+}
+
+#to-pin {
+  font-size: 20px;
+}
+
+.clubs {
+  margin-top: calc(26 * var(--v));
+}
+
+.clubs .club {
+  width: 96px;
+  height: calc(40px + 86 * var(--v));
+  margin-left: -10px;
+}
+
+#club-name {
+  margin-top: calc(8 * var(--v));
+  font-size: 28px;
+  line-height: 36px;
+  text-align: center;
+}
+
+#sizes {
+  margin-top: calc(30 * var(--v));
+}
+
+.sizes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: min(8px, 2vw);
+  margin-top: calc(10 * var(--v));
+}
+
+.sizes button {
+  height: max(54px, 70 * var(--v));
+  border-radius: 18px;
+}
+
+.sizes b,
+.sizes span {
+  display: block;
+  font-size: min(16px, 4.1vw);
+  font-weight: inherit;
+  line-height: 21px;
+}
+
+.sizes b {
+  font-size: 21px;
+  line-height: 27px;
+}
+
+.aim-title {
+  margin: calc(34 * var(--v)) 0 calc(8 * var(--v));
+}
+
+#compass {
+  width: 170px;
+  height: 84px;
+  stroke: #9cc3ee;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+#compass .middle {
+  stroke: white;
+  stroke-width: 6;
+}
+
+#compass g {
+  fill: #ffd24a;
+  stroke: #ffd24a;
+  stroke-linejoin: round;
+  transform-origin: 85px 90px;
+  transition: rotate 160ms ease-out;
+}
+
+#compass text {
+  fill: white;
+  stroke: none;
+}
+
+#straight {
+  align-self: center;
+  margin-top: calc(10 * var(--v));
+  box-shadow: none;
+}
+
+#aim-map {
+  padding: 0;
+  color: #16324f;
+}
+
+#aim-map::before {
+  display: none;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+}
+
+#map-labels {
+  position: absolute;
+  inset: 0;
+  color: white;
+  font-size: 17px;
+  line-height: 24px;
+  text-shadow:
+    0 1px 4px rgb(10 25 40 / 85%),
+    0 0 2px rgb(10 25 40 / 70%);
+  white-space: pre;
+  pointer-events: none;
+}
+
+#map-labels span {
+  position: absolute;
+  top: -12px;
+  left: 0;
+}
+
+.over {
+  position: absolute;
+  top: max(56 * var(--v), env(safe-area-inset-top) + 12px);
+  right: max(var(--side), env(safe-area-inset-right));
+  left: max(var(--side), env(safe-area-inset-left));
+  pointer-events: none;
+}
+
+.over button {
+  pointer-events: auto;
+}
+
+.back {
+  gap: 4px;
+  padding-left: 10px;
+}
+
+#wind {
+  gap: 8px;
+  padding: 0 16px 0 12px;
+  background: white;
+  box-shadow: var(--shadow);
+}
+
+#wind svg {
+  width: 18px;
+  fill: #1b6fd0;
+}
+
+#aim-map .sheet {
+  position: absolute;
+  right: max(16px, 50vw - 220px);
+  bottom: max(28 * var(--v), env(safe-area-inset-bottom) + 6px);
+  left: max(16px, 50vw - 220px);
+  padding: calc(6px + 10 * var(--v)) 20px calc(8px + 12 * var(--v));
+}
+
+#map-distance {
+  font-size: 38px;
+  line-height: 44px;
+}
+
+#map-shot {
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.quiet {
+  color: #4f657a;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+#aim-map .club {
+  width: 54px;
+}
+
+#aim-here {
+  width: 100%;
+  height: max(48px, 54 * var(--v));
+  margin-top: calc(14 * var(--v));
+}
+
+#grip {
+  --top: 64%;
+  --tall: 37%;
+
+  text-align: center;
+}
+
+#grip h1 {
+  margin-top: calc(120 * var(--v));
+  font-size: min(72px, 18.4vw);
+  line-height: 1.17;
+}
+
+#hold-on {
+  margin-top: 8px;
+}
+
+#hold-on,
+#grip-shot {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+#grip-shot {
+  margin-top: auto;
+}
+
+#switch {
+  margin-top: calc(22 * var(--v));
+}
+
+.plain {
+  height: 44px;
+  margin-top: calc(10 * var(--v));
+  color: white;
+  background: none;
+  box-shadow: none;
+  font-size: 17px;
+}
+
+/* The ball is away, so there is nothing to hold on for or to press. */
+.moving h1 {
+  font-size: min(44px, 11.3vw) !important;
+}
+
+.moving > :not(h1) {
+  visibility: hidden;
+}
+
+#practised {
+  --top: 76%;
+  --tall: 13%;
+}
+
+#practised h1,
+#result h1,
+#finished h1 {
+  margin-top: calc(8 * var(--v));
+  font-size: min(64px, 16.4vw);
+  line-height: 1.125;
+}
+
+.measured {
+  align-items: baseline;
+}
+
+.measured p {
+  color: #dcebfa;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+#practised .sheet {
+  margin-top: calc(20 * var(--v));
+  padding: calc(20 * var(--v)) 20px calc(18 * var(--v));
+}
+
+#practised .sheet .row {
+  margin-top: calc(16 * var(--v));
+  font-size: 18px;
+}
+
+#dial {
+  display: block;
+  height: clamp(130px, 33dvh, 279px);
+  margin: auto;
+}
+
+.speed {
+  width: min(190px, 55vw);
+}
+
+#speed {
+  display: block;
+}
+
+#result,
+#finished {
+  --top: 70%;
+  --tall: 27%;
+}
+
+#ended,
+#finished p {
+  color: #dcebfa;
+  font-size: 19px;
+  line-height: 27px;
+}
+
+#result .sheet {
+  margin-top: calc(28 * var(--v));
+  padding: calc(8px + 12 * var(--v)) 20px;
+}
+
+#result .sheet svg {
+  display: block;
+  width: 100%;
+}
+
+#result .sheet .pair {
+  margin-top: calc(10 * var(--v));
+  font-size: 17px;
+  line-height: 24px;
+}
+
+#finished h1 {
+  font-size: min(52px, 13.3vw);
+}
+
+#play-again {
+  margin-top: auto;
+}
+
+/* Too short even for small gaps. */
+@media (height < 500px) {
+  #choose h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .turf {
+    display: none;
+  }
+}
+
+/* On its side, scrolling beats losing the buttons. */
+@media (height < 420px) {
+  main > section:not(#aim-map) {
+    overflow-y: auto;
+  }
+
+  main > section:not(#aim-map),
+  main > section:not(#aim-map) :not(.arrow, .arrow *) {
+    touch-action: pan-y;
+  }
+
+  .foot,
+  #retry,
+  #play-again,
+  #switch {
+    margin-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

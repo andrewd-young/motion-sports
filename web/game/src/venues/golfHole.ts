@@ -66,7 +66,12 @@ export function golfHole(plan: Plan) {
   const bunkerSand: Shape = (x, z) => Math.min(...bunkers.map((b) => bunkerEdge(x, z, b)));
   // The beach and the bed below it are sand too.
   const sand: Shape = water
-    ? (x, z) => Math.min(bunkerSand(x, z), water.edge(x, z) - beach - 3 * wobble(x, z, 0.12))
+    ? (x, z) =>
+        Math.min(
+          bunkerSand(x, z),
+          // Turf wraps the green even where the shore is close.
+          Math.max(water.edge(x, z) - beach - 3 * wobble(x, z, 0.12), 5 - green(x, z)),
+        )
     : bunkerSand;
   const fairway: Shape = (x, z) =>
     Math.min(...tees.map(({ at, half }) => box(x, z, at, half)), plan.fairway(x, z));
@@ -89,7 +94,11 @@ export function golfHole(plan: Plan) {
       y = mix(teeLevels[i], y, smooth(0.6, ease, box(x, z, at, half)));
     });
     const g = green(x, z);
-    return g < 16 ? mix(plan.greenTop(x, z), y, smooth(1.5, 16, g)) : y;
+    if (g > 16) return y;
+    // Ground slopes away from the green, faster where the shore is close, so that it
+    // neither buries the beach nor fills in the water.
+    const shore = water ? smooth(2.4 * beach, beach, water.edge(x, z)) * smooth(1, 6, g) : 0;
+    return mix(plan.greenTop(x, z), y, Math.max(shore, smooth(1.5, 16, g)));
   }
 
   const digs = bunkers.map((bunker) => {

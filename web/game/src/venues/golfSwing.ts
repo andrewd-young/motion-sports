@@ -90,6 +90,8 @@ export function golfSwing() {
   // Turn from the ball, negative going back and positive toward the target. It
   // is followed from reading to reading because a full swing passes 180°.
   let turn = 0,
+    // Where the drawn club has turned to.
+    drawn = 0,
     furthest = 0,
     still = 0,
     moved = false,
@@ -130,6 +132,10 @@ export function golfSwing() {
     return turn + wrap(Math.atan2(pointing.dot(target), pointing.dot(shaft)) - turn);
   }
 
+  // Seconds to hold still for a new stance. A pause away from the ball may be the top
+  // of a swing, so wait longer there.
+  const settling = () => (Math.abs(turn) < least.backswing * degrees ? 0.4 : 1.5);
+
   // Which way the face points: positive is open and negative is closed.
   function face() {
     level.copy(out).applyQuaternion(actual);
@@ -147,6 +153,10 @@ export function golfSwing() {
       waiting = true;
     },
     waiting: () => waiting,
+    // How much of the time to hold still has passed while waiting, from 0 to 1.
+    settled: () => (waiting ? Math.min(1, still / settling()) : 1),
+    // Degrees the drawn club is back from the ball, or 0 at or past it.
+    back: () => Math.max(0, -drawn / degrees),
     // Count gentler strokes while the player holds a putter.
     putt(on: boolean) {
       least = on ? putting : swinging;
@@ -159,9 +169,7 @@ export function golfSwing() {
         faceBefore = face();
       pointed.copy(up).applyQuaternion(actual);
       still = speed < 15 ? still + seconds : 0;
-      // A pause away from the ball may be the top of a swing, so wait longer.
-      const nearBall = Math.abs(turn) < least.backswing * degrees;
-      if (!started || still > (nearBall ? 0.4 : 1.5)) ready(phone);
+      if (!started || still > settling()) ready(phone);
       actual.copy(stance).multiply(phone).multiply(grip);
       turn = progress(actual);
 
@@ -189,8 +197,8 @@ export function golfSwing() {
     // where the phone is likely to be. This never affects a shot.
     draw(phone: T.Quaternion, seconds: number) {
       turned.copy(stance).multiply(phone).multiply(grip);
-      const drawn = progress(turned),
-        across = T.MathUtils.clamp(pointing.dot(axis), -1, 1),
+      drawn = progress(turned);
+      const across = T.MathUtils.clamp(pointing.dot(axis), -1, 1),
         arm = armTurn(drawn);
       reached.copy(arms).multiplyScalar(armReach(arm)).applyAxisAngle(axis, arm);
       // Off the swing's plane, the arms go part of the way with the club.

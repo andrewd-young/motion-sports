@@ -3,18 +3,306 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#155cb0" />
     <title>Motion Sports Controller</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- One of these shows at a time. See screens.ts. -->
     <main>
-      <p id="status" role="status">Hold on tight, and give yourself room to swing.</p>
-      <button id="connect">Connect</button>
-      <button id="calibrate" hidden>Calibrate</button>
-      <p id="hint" hidden>
-        Grip the phone like a handle and stand ready to swing. The club lines itself up whenever you
-        hold still.
-      </p>
+      <section id="setup">
+        <h1>Clear some space</h1>
+        <svg
+          class="space"
+          role="img"
+          aria-label="A club swinging inside a wide clear circle"
+          viewBox="0 0 342 200"
+        >
+          <ellipse
+            cx="171"
+            cy="150"
+            rx="160"
+            ry="44"
+            fill="#0E4486"
+            stroke="#fff"
+            stroke-width="3"
+            stroke-dasharray="1 9"
+            stroke-linecap="round"
+          />
+          <path
+            d="M171 156A74 74 0 1 1 196.3 12.5"
+            fill="none"
+            stroke="#FFD24A"
+            stroke-width="7"
+            stroke-linecap="round"
+          />
+          <g
+            transform="translate(171 82) rotate(118)"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M0 18V56" stroke="#fff" stroke-width="5" />
+            <path d="M0 0V22" stroke="#9CC3EE" stroke-width="9" />
+            <path
+              d="M2 50V62Q-10 65 -17 60Q-18 55 -13 54Z"
+              fill="#fff"
+              stroke="#fff"
+              stroke-width="2"
+            />
+          </g>
+        </svg>
+        <!-- Left-handed swings are not supported yet. -->
+        <div class="pair hands" role="group" aria-label="Which hand you play with">
+          <button type="button" class="dark" disabled>Left-handed <small>Soon</small></button>
+          <button type="button" class="dark" aria-pressed="true">Right-handed</button>
+        </div>
+        <p class="hint">Tap Allow when asked</p>
+        <button id="start" type="button" class="yellow">Turn on motion</button>
+      </section>
+
+      <section id="blocked" hidden>
+        <svg class="turf" preserveAspectRatio="xMinYMid" aria-hidden="true" viewBox="-6 4 212 216">
+          <path d="M80 176v22M120 176v22" stroke="#74503B" stroke-width="10" />
+          <path d="M58 214q0 -18 22 -18h10v18ZM110 214v-18h10q22 0 22 18Z" fill="#fff" />
+          <path
+            d="M46 142q-16 10 -12 28M154 142q16 10 12 28"
+            fill="none"
+            stroke="#74503B"
+            stroke-width="10"
+            stroke-linecap="round"
+          />
+          <g stroke="#3C7A30" stroke-width="1.5" stroke-linejoin="round">
+            <path
+              d="M39 92Q46 67 35 54Q64 73 65 92ZM71 92Q78 55 78 30Q96 61 97 92ZM103 92Q110 56 122 32Q128 62 129 92ZM135 92Q142 66 165 52Q160 72 161 92Z"
+              fill="#69AE4C"
+            />
+            <path
+              d="M55 92Q62 60 57 40Q80 66 81 92ZM87 92Q94 52 100 24Q112 58 113 92ZM119 92Q126 60 143 40Q144 66 145 92Z"
+              fill="#4C8F3C"
+            />
+          </g>
+          <path d="M42 92Q36 180 74 184h52Q164 180 158 92Z" fill="#8A6047" />
+          <path
+            d="M38 88Q100 76 162 88L160 108q-8 12 -17 2q-9 14 -19 1q-10 12 -22 0q-11 13 -21 0q-10 11 -20 -1q-10 11 -21 -2Z"
+            fill="#5DA344"
+          />
+          <circle cx="62" cy="152" r="7" fill="#B9806A" />
+          <circle cx="138" cy="152" r="7" fill="#B9806A" />
+          <circle cx="78" cy="130" r="14" fill="#fff" stroke="#16324F" stroke-width="5" />
+          <circle cx="122" cy="130" r="14" fill="#fff" stroke="#16324F" stroke-width="5" />
+          <circle cx="81" cy="124" r="6" fill="#16324F" />
+          <circle cx="125" cy="124" r="6" fill="#16324F" />
+          <path
+            d="M89 158q11 -10 22 0"
+            fill="none"
+            stroke="#16324F"
+            stroke-width="5"
+            stroke-linecap="round"
+          />
+        </svg>
+        <h1>Motion is blocked</h1>
+        <ol class="sheet">
+          <li>Close this tab</li>
+          <li>Open it again</li>
+          <li>Tap Allow</li>
+        </ol>
+        <button id="retry" type="button" class="yellow">Try again</button>
+      </section>
+
+      <section id="wait" class="centred" hidden>
+        <h1 role="status"></h1>
+        <p></p>
+      </section>
+
+      <section id="choose" hidden>
+        <div class="row">
+          <p id="to-pin"></p>
+          <button id="open-map" type="button" class="round-end">Map</button>
+        </div>
+        <div class="row clubs">
+          <button id="longer" type="button" class="arrow" aria-label="Longer club">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" /></svg>
+          </button>
+          <svg class="club" aria-hidden="true" viewBox="0 0 64 84">
+            <g class="iron">
+              <path d="M49 0L44 48" stroke="#8496A6" stroke-width="5" />
+              <path
+                d="M47 40Q50 74 42 79Q24 84 6 76Q1 72 5 62Q28 58 38 40Q43 36 47 40Z"
+                fill="#C8D3DC"
+              />
+              <path d="M42 79Q24 84 6 76L5 72Q24 79 44 74Z" fill="#9FB0BE" />
+              <text x="28" y="71" text-anchor="middle" font-size="14" fill="#16324F"></text>
+            </g>
+            <g class="wood">
+              <path d="M49 0L45 50" stroke="#8496A6" stroke-width="5" />
+              <path d="M50 58Q50 78 42 78H18Q3 78 3 64Q3 45 26 45Q50 45 50 58Z" fill="#40566B" />
+              <path d="M50 66Q49 78 42 78H18Q5 78 3 67Q26 73 50 66Z" fill="#9FB0BE" />
+              <text x="26" y="65" text-anchor="middle" font-size="14" fill="#FFFFFF"></text>
+            </g>
+            <g class="putter">
+              <path d="M49 0L45 62" stroke="#8496A6" stroke-width="5" />
+              <rect x="4" y="60" width="46" height="18" rx="5" fill="#C8D3DC" />
+              <path d="M4 71H50V73Q50 78 45 78H9Q4 78 4 73Z" fill="#9FB0BE" />
+            </g>
+          </svg>
+          <button id="shorter" type="button" class="arrow" aria-label="Shorter club">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5L16 12L9 19" /></svg>
+          </button>
+        </div>
+        <p id="club-name" aria-live="polite"></p>
+        <div id="sizes" role="group" aria-label="Swing">
+          <h2>Swing</h2>
+          <div class="sizes">
+            <button type="button" class="dark" data-size="0.25"><b>¼</b><span></span></button
+            ><button type="button" class="dark" data-size="0.5"><b>½</b><span></span></button
+            ><button type="button" class="dark" data-size="0.75"><b>¾</b><span></span></button
+            ><button type="button" class="dark" data-size="1"><b>Full</b><span></span></button>
+          </div>
+        </div>
+        <h2 class="aim-title">Aim</h2>
+        <div class="row">
+          <button id="left" type="button" class="arrow" aria-label="Turn left">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" /></svg>
+          </button>
+          <svg id="compass" aria-hidden="true" viewBox="0 0 170 84">
+            <path d="M85 14V24" transform="rotate(-60 85 90)" />
+            <path d="M85 14V24" transform="rotate(-45 85 90)" />
+            <path d="M85 14V24" transform="rotate(-30 85 90)" />
+            <path d="M85 14V24" transform="rotate(-15 85 90)" />
+            <path d="M85 8V26" transform="rotate(0 85 90)" class="middle" />
+            <path d="M85 14V24" transform="rotate(15 85 90)" />
+            <path d="M85 14V24" transform="rotate(30 85 90)" />
+            <path d="M85 14V24" transform="rotate(45 85 90)" />
+            <path d="M85 14V24" transform="rotate(60 85 90)" />
+            <g><path d="M85 36L93 50H77Z" /></g>
+            <text x="85" y="78" text-anchor="middle" font-size="18"></text>
+          </svg>
+          <button id="right" type="button" class="arrow" aria-label="Turn right">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5L16 12L9 19" /></svg>
+          </button>
+        </div>
+        <button id="straight" type="button" class="dark round-end">Reset aim</button>
+        <div class="pair foot">
+          <button id="practise" type="button">Practice</button>
+          <button id="swing" type="button" class="yellow">Swing</button>
+        </div>
+      </section>
+
+      <section id="aim-map" hidden>
+        <svg id="map" role="img" aria-label="Map of the hole. Drag to aim."></svg>
+        <div id="map-labels" aria-hidden="true"></div>
+        <div class="row over">
+          <button id="map-back" type="button" class="round-end back">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" /></svg>Back
+          </button>
+          <p id="wind" class="round-end">
+            <svg aria-hidden="true" viewBox="0 0 34 34"><path d="M17 2L30 19H22V32H12V19H4Z" /></svg
+            ><span></span>
+          </p>
+        </div>
+        <div class="sheet">
+          <div class="row">
+            <div>
+              <p id="map-distance"></p>
+              <p id="map-shot"></p>
+              <p class="quiet">Drag to aim</p>
+            </div>
+            <svg class="club" aria-hidden="true" viewBox="0 0 64 84">
+              <g class="iron">
+                <path d="M49 0L44 48" stroke="#8496A6" stroke-width="5" />
+                <path
+                  d="M47 40Q50 74 42 79Q24 84 6 76Q1 72 5 62Q28 58 38 40Q43 36 47 40Z"
+                  fill="#C8D3DC"
+                />
+                <path d="M42 79Q24 84 6 76L5 72Q24 79 44 74Z" fill="#9FB0BE" />
+                <text x="28" y="71" text-anchor="middle" font-size="14" fill="#16324F"></text>
+              </g>
+              <g class="wood">
+                <path d="M49 0L45 50" stroke="#8496A6" stroke-width="5" />
+                <path d="M50 58Q50 78 42 78H18Q3 78 3 64Q3 45 26 45Q50 45 50 58Z" fill="#40566B" />
+                <path d="M50 66Q49 78 42 78H18Q5 78 3 67Q26 73 50 66Z" fill="#9FB0BE" />
+                <text x="26" y="65" text-anchor="middle" font-size="14" fill="#FFFFFF"></text>
+              </g>
+              <g class="putter">
+                <path d="M49 0L45 62" stroke="#8496A6" stroke-width="5" />
+                <rect x="4" y="60" width="46" height="18" rx="5" fill="#C8D3DC" />
+                <path d="M4 71H50V73Q50 78 45 78H9Q4 78 4 73Z" fill="#9FB0BE" />
+              </g>
+            </svg>
+          </div>
+          <button id="aim-here" type="button" class="yellow">Aim here</button>
+        </div>
+      </section>
+
+      <section id="grip" hidden>
+        <h1 role="status"></h1>
+        <p id="hold-on">Hold on tight</p>
+        <p id="grip-shot"></p>
+        <button id="switch" type="button"></button>
+        <button id="leave" type="button" class="plain">Lift to change shot</button>
+      </section>
+
+      <section id="practised" hidden>
+        <div class="row measured">
+          <h1 role="status"></h1>
+          <p></p>
+        </div>
+        <div class="sheet">
+          <svg id="dial" role="img"></svg>
+          <div class="row">
+            <span>Speed</span>
+            <div class="speed">
+              <svg id="speed" role="img"></svg>
+              <p class="ends"><span>Slow</span><span>Fast</span></p>
+            </div>
+          </div>
+        </div>
+        <div class="stack foot">
+          <button id="practise-again" type="button">Practice again</button>
+          <button id="for-real" type="button" class="yellow">Swing for real</button>
+        </div>
+      </section>
+
+      <section id="result" hidden>
+        <h1 role="status"></h1>
+        <p id="ended"></p>
+        <div class="sheet">
+          <svg aria-hidden="true" viewBox="0 0 302 130">
+            <g fill="none" stroke-width="9" stroke-linecap="round">
+              <path d="M70 117A52 52 0 1 1 87.8 16.1" stroke="#D3DEE8" />
+              <path
+                id="went-back"
+                d="M70 117A52 52 0 1 1 87.8 16.1"
+                pathLength="1"
+                stroke="#1B6FD0"
+              />
+            </g>
+            <path
+              d="M226 112V14"
+              stroke="#B4C4D2"
+              stroke-width="4"
+              stroke-dasharray="1 10"
+              stroke-linecap="round"
+            />
+            <path id="flew" fill="none" stroke="#1B6FD0" stroke-width="5" stroke-linecap="round" />
+            <rect id="face" x="200" y="106" width="52" height="11" rx="4" fill="#9FB0BE" />
+          </svg>
+          <div class="pair">
+            <p id="swing-size"></p>
+            <p id="shape"></p>
+          </div>
+        </div>
+        <div class="stack foot">
+          <button id="redo" type="button">Redo shot</button>
+          <button id="next" type="button" class="yellow">Next</button>
+        </div>
+      </section>
+
+      <section id="finished" hidden>
+        <h1 role="status"></h1>
+        <p></p>
+        <button id="play-again" type="button" class="yellow">Play again</button>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

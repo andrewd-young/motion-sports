@@ -1,7 +1,8 @@
 // The JSON messages described in crates/protocol/src/lib.rs.
 export type Message =
   | { type: 'peers'; count: number }
-  | { type: 'calibrate' }
+  | { type: 'action'; action: unknown }
+  | { type: 'state'; state: unknown }
   | { type: 'ping'; time: number }
   | { type: 'pong'; time: number };
 

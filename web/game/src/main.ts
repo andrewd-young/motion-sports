@@ -1,12 +1,10 @@
+import type { Action } from 'shared/golf/messages';
 import * as THREE from 'three';
 import { environment } from './graphics/environment';
 import { phone } from './phone';
 import { recorder } from './recorder';
-import { golfCard } from './venues/golfCard';
-import { golfClub } from './venues/golfClub';
 import { putter } from './venues/golfFlight';
-import { golfPlay } from './venues/golfPlay';
-import { golfProps } from './venues/golfProps';
+import { golfGame } from './venues/golfGame';
 import type { Strike } from './venues/golfSwing';
 import { loadHole } from './venues/holes';
 
@@ -28,30 +26,57 @@ window.addEventListener('resize', resize);
 resize();
 
 const hole = await loadHole(new URLSearchParams(location.search).get('hole'));
-const props = golfProps(scene, hole);
-const club = golfClub(scene, hole.venue);
-const { draw, splash } = await environment(renderer, scene, camera, hole.venue, {
+const focus = new THREE.Vector3();
+// Set once the scenery is ready. Nothing is sent or splashed before then.
+let send: ReturnType<typeof phone>['show'] = () => undefined;
+let splash: Awaited<ReturnType<typeof environment>>['splash'] = undefined;
+const game = golfGame(
+  scene,
+  hole,
+  camera,
+  focus,
+  (state) => {
+    send(state);
+  },
+  (...where) => {
+    splash?.(...where);
+  },
+);
+const { play, club } = game;
+play.look(...hole.views[0]);
+const scenery = await environment(renderer, scene, camera, hole.venue, {
   time: 8 * 60 + 30,
   haze: 0.0012,
   clouds: 0.2,
 });
+const { draw } = scenery;
+splash = scenery.splash;
 
 const shot = document.querySelector<HTMLElement>('#shot')!,
-  prompt = document.querySelector<HTMLElement>('#prompt')!;
-const focus = new THREE.Vector3();
-window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
-  if (repeat || metaKey || ctrlKey) return;
-  // Demo views on keys 1 to 5. Key 6 returns to the ball.
-  const view = hole.views[Number(key) - 1];
-  if (view) play.look(...view);
-  if (key === '6') play.goToBall();
-  if (key === 'ArrowLeft') play.turn(-1);
-  if (key === 'ArrowRight') play.turn(1);
-  if (key === ' ' && play.finished()) restart();
-  if (import.meta.env.DEV && key === 'r') swings.toggle();
-  if (import.meta.env.DEV && key === 't') sample();
+  readings = document.querySelector<HTMLElement>('#phone')!;
+const { pose, predict, connected, show } = phone(readings, {
+  connect() {
+    play.goToBall();
+  },
+  disconnect() {
+    game.setMode('choose');
+  },
+  // Line up a new phone however it is held, but wait for it to settle.
+  align() {
+    club.calibrate(pose);
+    club.wait();
+    swings.calibrated();
+  },
+  action(action) {
+    game.act(action as Action);
+  },
+  motion(motion, late) {
+    const strike = club.read(pose, motion);
+    if (strike) hit(strike, late);
+    swings.motion(motion);
+  },
 });
-
+send = show;
 // Real swings to tune swing detection and the club's path against.
 const swings = recorder([
   ['Full swing', 5],
@@ -59,24 +84,15 @@ const swings = recorder([
   ['Putt', 5],
   ['Small wiggles over the ball, no swing', 3],
 ]);
-const play = golfPlay(scene, hole, props, club, camera, focus, golfCard(hole), splash);
-const { round } = play;
-play.restart();
-play.look(...hole.views[0]);
-function restart() {
-  play.restart();
-  shot.hidden = true;
-}
+
 function hit(strike: Strike, late = 0) {
-  if (!play.ready()) return;
-  play.hit(strike, late);
+  if (!game.strike(strike, late)) return;
   const { aim, curve, speed, backswing } = strike;
   const name = (value: number, right: string, left: string) =>
     Math.abs(value) < 0.5 ? [] : [`${value > 0 ? right : left} ${Math.abs(value).toFixed(0)}°`];
   const shape =
     [...name(aim, 'Right', 'Left'), ...name(curve, 'Slice', 'Hook')].join(' · ') || 'Straight';
   shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
-  shot.hidden = false;
 }
 // Shots to try without a phone: straight, hook, slice and half swing, or on the
 // green a putt at a good pace.
@@ -88,32 +104,37 @@ const samples: Strike[] = [
 ];
 let nextSample = 0;
 function sample() {
-  const { club, full } = round.stance();
-  if (play.finished()) restart();
+  const { club, full } = play.round.stance();
+  if (play.finished()) game.restart();
   else if (club === putter) hit({ backswing: 60, speed: full, aim: 0, curve: 0 });
   else hit(samples[nextSample++ % samples.length]);
 }
-const { pose, predict, connected } = phone(document.querySelector('#phone')!, {
-  connect() {
-    play.goToBall();
-  },
-  // Line up a new phone however it is held, but wait for it to settle.
-  align() {
-    club.calibrate(pose);
-    club.wait();
-    swings.calibrated();
-  },
-  calibrate() {
-    club.calibrate(pose);
-    // The phone's own way to play again, away from the keyboard.
-    if (play.finished()) restart();
-    swings.calibrated();
-  },
-  motion(motion, late) {
-    const strike = club.read(pose, motion);
-    if (strike) hit(strike, late);
-    swings.motion(motion);
-  },
+
+const steps: Record<string, Parameters<typeof game.step>> = {
+  w: ['club', -1],
+  s: ['club', 1],
+  a: ['turn', -1],
+  d: ['turn', 1],
+  q: ['size', -1],
+  e: ['size', 1],
+};
+window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
+  if (metaKey || ctrlKey) return;
+  // Choices without a phone. Hold a key to keep going.
+  if (key in steps) game.step(...steps[key]);
+  if (repeat) return;
+  // Demo views on keys 1 to 5. Key 6 returns to the ball.
+  const view = hole.views[Number(key) - 1];
+  if (view) play.look(...view);
+  if (key === '6') play.goToBall();
+  if (key === 'ArrowLeft') game.route(-1);
+  if (key === 'ArrowRight') game.route(1);
+  if (key === ' ' && play.finished()) game.restart();
+  // How well the phone is getting through, and what the last swing measured.
+  if (key === 'i') readings.hidden = shot.hidden = !readings.hidden;
+  if (import.meta.env.DEV && key === 'p') game.setMode('practice');
+  if (import.meta.env.DEV && key === 'r') swings.toggle();
+  if (import.meta.env.DEV && key === 't') sample();
 });
 
 let previous = performance.now();
@@ -123,6 +144,6 @@ renderer.setAnimationLoop((time) => {
   const likely = predict(time);
   if (likely) club.draw(likely, delta);
   play.update(delta);
-  prompt.hidden = !connected() || !play.ready() || !club.waiting();
+  game.frame(delta, connected());
   draw(time, focus, club.hands);
 });

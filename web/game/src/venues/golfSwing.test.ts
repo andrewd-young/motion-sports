@@ -213,3 +213,37 @@ void test('a swing straight after settling is not drawn late', () => {
   move(-60);
   assert.ok(swing.club.angleTo(drawn) > (36 * Math.PI) / 180, 'the club moves with the phone');
 });
+
+void test('the gauge shows how far back the drawn club is', () => {
+  const { swing, move } = player(players[1]);
+  assert.ok(swing.back() < 0.1);
+  move(-90);
+  assert.ok(Math.abs(swing.back() - 90) < 1);
+  move(-240);
+  assert.ok(Math.abs(swing.back() - 240) < 1, 'past half a turn');
+  move(60);
+  assert.equal(swing.back(), 0, 'past the ball');
+  // It follows the predicted club, not the readings.
+  const ahead = player(players[0]);
+  ahead.swing.draw(through(-40).multiply(address), 1 / 60);
+  assert.ok(Math.abs(ahead.swing.back() - 40) < 1);
+});
+
+void test('holding still counts up until the club is live', () => {
+  const { swing, move, hold } = player(players[0]);
+  move(-20);
+  swing.wait();
+  assert.equal(swing.settled(), 0);
+  hold(0.2);
+  assert.ok(swing.waiting() && Math.abs(swing.settled() - 0.5) < 0.1);
+  move(-22);
+  assert.equal(swing.settled(), 0, 'moving starts it over');
+  hold(0.45);
+  assert.ok(!swing.waiting());
+  assert.equal(swing.settled(), 1);
+  // Away from the ball it takes longer.
+  move(-90);
+  swing.wait();
+  hold(0.75);
+  assert.ok(swing.waiting() && Math.abs(swing.settled() - 0.5) < 0.1);
+});

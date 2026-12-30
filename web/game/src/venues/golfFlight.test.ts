@@ -25,9 +25,10 @@ const field = (kind: Kind, height: Ground['height'] = () => 0): Ground => ({
     9,
   ],
 });
-// Short strokes with the putter, and the rest with the longest club.
+const iron = clubs.find(({ name }) => name === '7 iron')!;
+// Short strokes with the putter, and the rest with a 7 iron.
 const strike = (backswing: number, speed: number, curve = 0) =>
-  launch({ backswing, speed, aim: 0, curve }, backswing < 100 ? putter : clubs[0]);
+  launch({ backswing, speed, aim: 0, curve }, backswing < 100 ? putter : iron);
 const hit = (backswing: number, speed: number, curve = 0, ground = field('fairway')) =>
   fly(ground, [0, ground.height(0, 0) + radius, 0], strike(backswing, speed, curve));
 const rest = (shot: Shot) => ballAt(shot, Infinity, new Vector3());
@@ -49,6 +50,24 @@ void test('a full swing carries to the green and a half swing falls short', () =
     const carry = -landing(hit(backswing, speed)).z;
     assert.ok(carry > 35 && carry < 115, `half carry ${carry}`);
   }
+});
+
+void test('longer clubs go further and lower', () => {
+  const swing = (club: (typeof clubs)[number]) => {
+    const { path } = fly(
+      field('fairway'),
+      [0, radius, 0],
+      launch({ backswing: 240, speed: 700, aim: 0, curve: 0 }, club),
+    );
+    return -path.at(-1)!;
+  };
+  const far = clubs.map(swing);
+  for (let i = 1; i < far.length; i++) {
+    const gap = far[i - 1] - far[i];
+    assert.ok(gap > 12 && gap < 23, `${clubs[i].name} goes ${gap} m less`);
+    assert.ok(clubs[i].loft >= clubs[i - 1].loft);
+  }
+  assert.ok(Math.abs(far[0] - 232) < 3, `the driver goes ${far[0]} m`);
 });
 
 void test('an iron flies like one on a launch monitor', () => {
@@ -221,4 +240,31 @@ void test('the lip treats putts the same wherever a step falls', () => {
       const spread = Math.max(...ends.map((end) => end.distanceTo(ends[0])));
       assert.ok(spread < 0.3, `${speed} m/s, ${aside} m aside: ${spread} m apart`);
     }
+});
+
+void test('wind helps, holds back and drifts a ball in the air', () => {
+  const blown = (x: number, z: number, off = strike(240, 700)) =>
+    fly(field('fairway'), [0, radius, 0], off, 0, undefined, [x, z]);
+  const calm = landing(hit(240, 700));
+  assert.deepEqual(blown(0, 0).path, hit(240, 700).path, 'none changes nothing');
+  // By rule of thumb each mile an hour ahead costs about 1% of the distance, and each
+  // behind adds about half that.
+  const breeze = 4.47;
+  const share = (z: number) => landing(blown(0, z)).z / calm.z - 1;
+  assert.ok(share(breeze) < -0.07 && share(breeze) > -0.13, `ahead ${share(breeze)}`);
+  assert.ok(share(-breeze) > 0.03 && share(-breeze) < 0.08, `behind ${share(-breeze)}`);
+  const right = landing(blown(breeze, 0)),
+    left = landing(blown(-breeze, 0));
+  assert.ok(right.x > 8 && right.x < 16, `drift ${right.x}`);
+  assert.ok(Math.abs(right.x + left.x) < 0.001, 'mirrored');
+  assert.ok(Math.abs(right.z - calm.z) < 1);
+});
+
+void test('wind leaves putts alone, even off a ledge', () => {
+  const ledge = field('green', (_, z) => (z > -2 ? 1 : 0)),
+    putt = { speed: 4, loft: 0, spin: 0, tilt: 0 };
+  assert.deepEqual(
+    fly(ledge, [0, 1 + radius, 0], putt, 0, undefined, [9, 9]),
+    fly(ledge, [0, 1 + radius, 0], putt),
+  );
 });

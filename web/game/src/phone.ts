@@ -12,9 +12,11 @@ export function phone(
   label: HTMLElement,
   on: {
     connect: () => void;
-    // The first reading from a phone, and the player pressing Calibrate.
+    disconnect: () => void;
+    // The first reading from a phone, which may be held in any way.
     align: () => void;
-    calibrate: () => void;
+    // Something the player chose on the phone.
+    action: (action: unknown) => void;
     // Every reading, and how many seconds ago it will have happened once seen.
     motion: (motion: Motion, late: number) => void;
   },
@@ -33,10 +35,10 @@ export function phone(
           latest = undefined;
           predicted.reset();
           on.connect();
-        }
+        } else if (phones && !message.count) on.disconnect();
         phones = message.count;
       } else if (message.type === 'pong') roundTrip = performance.now() - message.time;
-      else if (message.type === 'calibrate' && latest) on.calibrate();
+      else if (message.type === 'action' && message.action) on.action(message.action);
     },
     motion(frame) {
       const first = !latest;
@@ -49,6 +51,7 @@ export function phone(
       on.motion(latest, predicted.read(performance.now(), orientation, latest));
     },
     closed() {
+      if (phones) on.disconnect();
       phones = 0;
     },
   });
@@ -67,5 +70,8 @@ export function phone(
     // The likely pose in a frame at this time, for drawing. Call once per frame.
     predict: (at: number) => predicted.at(at),
     connected: () => phones > 0,
+    show: (state: unknown) => {
+      link.send({ type: 'state', state });
+    },
   };
 }

@@ -52,16 +52,20 @@ The phone must also trust the root certificate, `rootCA.pem`, found in the folde
 `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
 
-To try it, open the game on the computer, tap Connect on the phone, grip it like a handle and
-hold still as if over the ball. The club lines itself up, then follows the phone, and the label in the corner shows
-the sensor rate and one-way delay. Press 1 to 6 in the game to change the view.
+To try it, open the game on the computer and tap Turn on motion on the phone. The game picks a club, a
+swing and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
+Swing, grip the phone like a handle and hold still as if over the ball. The club lines itself up, then
+follows the phone. Lift the phone to change the shot.
 
-Swing to hit the ball, then play on from where it stops. Hold still over the ball before each shot. The
-game aims at the pin, or the next point on the way there, and picks the club whose full swing goes
-nearest that far, so take a shorter swing when the card shows less distance than a full one. Rough
-takes about a sixth off a shot and sand about a third. On the green it allows for the slope, and you
-judge the pace. A ball lost in the woods or the water costs a stroke and is played again from the same
-place. After holing out, press Space in the game or Calibrate on the phone to play again.
+The box in the corner shows how far back the club is, and the map beside it how far that size of swing
+usually goes. Speed matters too, so tap Practice to have a swing measured without playing the ball.
+Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
+the ball, and the game does not allow for it. A putt starts aimed straight at the hole, so turn it to
+allow for the slope. The bar shows how firmly to hit it. A ball lost in the woods or the water costs a stroke and is played again from the same place.
+Only right-handed play is supported so far.
+
+Without a phone, W and S change the club, A and D the direction, and Q and E the size of the swing. Press
+1 to 6 to change the view, and I to show the sensor rate, delay and last swing.
 
 The par 3 opens by default. Add `?hole=horseshoe-bay` to the game's address for the par 4, where the
 left and right arrow keys choose between going around the bay and over the water. Each hole is one
@@ -71,7 +75,7 @@ The ball starts the way the club was swung, wrist roll curves it, and the length
 swing set the distance.
 
 Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
-hook, a slice, then a half swing. On the green it putts at a good pace.
+hook, a slice, then a half swing. On the green it putts at a good pace. Press P first to practice them instead.
 
 Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
 phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.

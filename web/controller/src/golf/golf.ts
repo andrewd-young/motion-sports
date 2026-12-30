@@ -1,0 +1,347 @@
+import type { Quaternion } from 'shared/motion';
+import { golfDial, speedBar } from 'shared/golf/dial';
+import {
+  fullBackswing,
+  sizes,
+  type Action,
+  type HoleMap,
+  type Mode,
+  type Practice,
+  type ShotState,
+  type Size,
+  type State,
+} from 'shared/golf/messages';
+import {
+  about,
+  clubName,
+  curveName,
+  isPenalty,
+  isWood,
+  metres,
+  missedBy,
+  practiceKey,
+  scoreName,
+  swingName,
+} from 'shared/golf/words';
+import { finish } from './aim';
+import { liftDetector } from './lift';
+import { aimMap } from './map';
+
+const find = <E extends Element = HTMLElement>(selector: string) =>
+  document.querySelector<E>(selector)!;
+const write = (selector: string, text: string) => {
+  const element = find(selector);
+  if (element.textContent !== text) element.textContent = text;
+};
+const press = (selector: string, action: () => void) => {
+  find(selector).addEventListener('click', action);
+};
+
+const sizeWords: Record<Size, string> = {
+  0.25: 'Quarter',
+  0.5: 'Half',
+  0.75: 'Three-quarter',
+  1: 'Full',
+};
+// The number on an iron or a wood, or the initials of any other club.
+const clubMark = (name: string) =>
+  /^\d+/.exec(name)?.[0] ??
+  name
+    .split(' ')
+    .map((word) => word[0]!.toUpperCase())
+    .join('');
+
+// How long the player's own choice stands before the game's word is taken for it.
+const trust = 1000;
+
+export type Choice = Partial<Pick<ShotState, 'club' | 'size' | 'turn'>>;
+
+// Golf's screens. The game keeps the state of play, and these show it and ask for changes.
+export function golf(send: (action: Action) => void, changed: () => void) {
+  let hole: HoleMap | undefined,
+    sent: ShotState | undefined,
+    // The player's choices, shown at once while the game catches up.
+    choice: Choice = {},
+    settle = 0,
+    mapping = false,
+    practice: Practice | undefined,
+    seen: string | undefined,
+    // Strokes when the last result was dealt with, and whether one is waiting to be read.
+    counted: number | undefined,
+    landed = false,
+    shown: string | undefined;
+  const lift = liftDetector(),
+    dial = golfDial(find('#dial')),
+    setSpeed = speedBar(find('#speed')),
+    map = aimMap((to) => {
+      choice = {};
+      send({ do: 'aim', to });
+    });
+
+  function current(): ShotState | undefined {
+    if (!sent) return;
+    const { club = sent.club, size = sent.size, turn = sent.turn } = choice;
+    const meant = (!sent.putting && sent.distances[sizes.indexOf(size)]) || sent.meant;
+    // Another club's distances are not known until the game sends them.
+    const distances = club === sent.club ? sent.distances : [];
+    return { ...sent, club, size, turn, meant, distances, target: finish(sent, turn, meant) };
+  }
+  function aim(change: Choice) {
+    choice = { ...choice, ...change };
+    clearTimeout(settle);
+    settle = window.setTimeout(() => {
+      choice = {};
+      changed();
+    }, trust);
+    send({ do: 'aim', ...change });
+    changed();
+  }
+  const mode = (mode: Mode) => {
+    send({ do: 'mode', mode });
+  };
+
+  function name(): string | undefined {
+    if (!sent || !hole) return;
+    if (sent.phase === 'holed') return 'finished';
+    if (sent.phase === 'moving') return 'grip';
+    if (landed) return 'result';
+    if (sent.mode !== 'choose') return practice ? 'practised' : 'grip';
+    return mapping ? 'aim-map' : 'choose';
+  }
+
+  function drawClub(svg: Element, now: ShotState) {
+    const name = clubName(now);
+    svg.classList.toggle('putting', now.putting);
+    svg.classList.toggle('driving', isWood(name));
+    for (const mark of svg.querySelectorAll('text')) mark.textContent = clubMark(name);
+  }
+  const paint: Record<string, (now: ShotState) => void> = {
+    choose(now) {
+      write('#to-pin', `${metres(now.toPin)} to pin`);
+      write('#club-name', clubName(now));
+      drawClub(find('#choose .club'), now);
+      const longer = find<HTMLButtonElement>('#longer'),
+        shorter = find<HTMLButtonElement>('#shorter');
+      longer.style.visibility = shorter.style.visibility = now.putting ? 'hidden' : '';
+      longer.disabled = now.club <= 0;
+      shorter.disabled = now.club >= now.clubs.length - 1;
+      find('#sizes').hidden = now.putting;
+      sizes.forEach((size, i) => {
+        const button = find(`[data-size="${size}"]`),
+          distance = sent!.distances[i] ?? 0;
+        button.setAttribute('aria-pressed', `${size === now.size}`);
+        button.setAttribute(
+          'aria-label',
+          `${sizeWords[size]} swing, ${about(distance).replace('~', 'about ').replace(' m', ' metres')}`,
+        );
+        button.querySelector('span')!.textContent = about(distance);
+      });
+      const side = now.turn > 0 ? 'right' : 'left',
+        turn = now.turn ? `${+Math.abs(now.turn).toFixed(1)}° ${side}` : 'Straight';
+      write('#compass text', turn);
+      // Small turns matter most, so the needle leans five times as far.
+      find('#compass g').style.rotate = `${Math.max(-60, Math.min(60, 5 * now.turn))}deg`;
+      find('#left').setAttribute('aria-description', turn);
+      find('#right').setAttribute('aria-description', turn);
+    },
+    'aim-map'(now) {
+      write('#map-distance', now.putting ? metres(now.meant) : about(now.meant));
+      write('#map-shot', now.putting ? clubName(now) : `${clubName(now)}, ${swingName(now.size)}`);
+      drawClub(find('#aim-map .club'), now);
+      find('#wind').hidden = now.wind.speed < 0.5;
+      write('#wind span', `${Math.round(now.wind.speed)} m/s`);
+      find('#wind svg').style.rotate = `${now.wind.toward}rad`;
+      map.draw(now);
+    },
+    grip(now) {
+      const moving = now.phase === 'moving',
+        practising = now.mode === 'practice';
+      find('#grip').classList.toggle('moving', moving);
+      write('#grip h1', moving ? 'On its way' : practising ? 'Practice' : 'Swing');
+      write(
+        '#grip-shot',
+        `${clubName(now)} · ${now.putting ? metres(now.meant) : swingName(now.size)}`,
+      );
+      write('#switch', practising ? 'Swing for real' : 'Practice first');
+    },
+    practised(now) {
+      if (!practice) return;
+      write('#practised h1', metres(practice.distance));
+      write('#practised p', missedBy(practice));
+      // How far back a putt goes does not matter, only its speed.
+      find('#dial').toggleAttribute('hidden', now.putting);
+      dial.target(now.size);
+      dial.back(practice.backswing);
+      setSpeed(practice);
+    },
+    result({ last }) {
+      if (!last) return;
+      const { toPin, ended, putt, backswing, curve } = last;
+      write('#result h1', metres(toPin));
+      write('#ended', `to pin${isPenalty(ended) ? ` · ${ended}, +1 stroke` : ''}`);
+      find('#result .sheet').hidden = putt;
+      if (putt) return;
+      const size = sizes.reduce((best, size) =>
+        Math.abs(fullBackswing * size - backswing) < Math.abs(fullBackswing * best - backswing)
+          ? size
+          : best,
+      );
+      const back = Math.min(1, backswing / fullBackswing);
+      find('#went-back').setAttribute('stroke-dasharray', `${back} 9`);
+      const bend = Math.max(-60, Math.min(60, 1.6 * curve));
+      find('#flew').setAttribute('d', `M226 104Q226 54 ${226 + bend} 18`);
+      find('#face').setAttribute('transform', `rotate(${0.6 * bend} 226 110)`);
+      write('#swing-size', swingName(size));
+      write('#shape', curveName(curve));
+    },
+    finished({ strokes, par }) {
+      write('#finished h1', `${scoreName(strokes, par)}!`);
+      write('#finished p', `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}`);
+    },
+  };
+
+  press('#longer', () => {
+    aim({ club: current()!.club - 1 });
+  });
+  press('#shorter', () => {
+    aim({ club: current()!.club + 1 });
+  });
+  for (const size of sizes)
+    press(`[data-size="${size}"]`, () => {
+      aim({ size });
+    });
+  press('#straight', () => {
+    aim({ turn: 0 });
+  });
+  const turnBy = (way: 1 | -1) => () => {
+    const { turn, putting } = current()!,
+      next = turn + way * (putting ? 0.5 : 1);
+    aim({ turn: next > 180 ? next - 360 : next < -180 ? next + 360 : next });
+  };
+  whileHeld(find('#left'), turnBy(-1));
+  whileHeld(find('#right'), turnBy(1));
+
+  press('#open-map', () => {
+    mapping = true;
+    map.open(current()!);
+    changed();
+  });
+  press('#map-back', () => {
+    mapping = false;
+    aim(map.before());
+  });
+  press('#aim-here', () => {
+    mapping = false;
+    changed();
+  });
+
+  press('#practise', () => {
+    mode('practice');
+  });
+  press('#swing', () => {
+    mode('swing');
+  });
+  press('#switch', () => {
+    mode(sent?.mode === 'practice' ? 'swing' : 'practice');
+  });
+  press('#leave', () => {
+    mode('choose');
+  });
+  press('#practise-again', () => {
+    practice = undefined;
+    changed();
+  });
+  press('#for-real', () => {
+    mode('swing');
+  });
+  press('#redo', () => {
+    send({ do: 'redo' });
+  });
+  press('#next', () => {
+    landed = false;
+    changed();
+  });
+  press('#play-again', () => {
+    send({ do: 'restart' });
+  });
+
+  return {
+    hello() {
+      send({ do: 'hello' });
+    },
+    // Drop what a game said before it left.
+    forget() {
+      hole = sent = practice = seen = counted = undefined;
+      landed = mapping = false;
+      choice = {};
+    },
+    state(state: unknown) {
+      const { map: seenHole, shot } = state as State;
+      if (seenHole) {
+        hole = seenHole;
+        map.hole(hole);
+      }
+      if (!shot) return;
+      const before = sent;
+      sent = shot;
+      // Choices made for one shot mean nothing to the next.
+      if (before && (before.strokes !== shot.strokes || before.phase !== shot.phase)) {
+        choice = {};
+        mapping = false;
+      }
+      const key = practiceKey(shot.practice);
+      if (shot.mode !== 'practice' || shot.phase !== 'ready' || !key) practice = undefined;
+      else if (key !== seen && before?.mode === 'practice') practice = shot.practice;
+      seen = key;
+      if (shot.phase !== 'moving') {
+        // After a page reload, only a ball that has just stopped is news.
+        if (shot.strokes > (counted ?? (shot.phase === 'stopped' ? -1 : Infinity)))
+          landed = !!shot.last;
+        else if (shot.strokes < (counted ?? 0)) landed = false;
+        if (shot.phase === 'ready' && shot.mode !== 'choose') landed = false;
+        counted = shot.strokes;
+      }
+    },
+    pose(orientation: Quaternion, time: number) {
+      if (shown !== 'grip' || sent?.phase !== 'ready') return;
+      if (lift.read(orientation, time)) mode('choose');
+    },
+    // The screen to show, or none until the game has sent everything.
+    screen: name,
+    // Bring that screen up to date once it is on the page.
+    paint() {
+      const next = name(),
+        now = current();
+      if (next !== shown) lift.reset();
+      shown = next;
+      if (next && now) paint[next]!(now);
+    },
+  };
+}
+
+// Press once for one step, or hold for more.
+function whileHeld(button: HTMLElement, step: () => void) {
+  let timer = 0;
+  const stop = () => {
+    clearInterval(timer);
+  };
+  const again = () => {
+    // The button may leave the screen under the finger.
+    if (button.offsetParent) step();
+    else stop();
+  };
+  button.addEventListener('pointerdown', ({ pointerId, button: which }) => {
+    if (which) return;
+    button.setPointerCapture(pointerId);
+    stop();
+    step();
+    timer = window.setTimeout(() => {
+      timer = window.setInterval(again, 80);
+    }, 350);
+  });
+  button.addEventListener('lostpointercapture', stop);
+  // From a keyboard or screen reader. A tap was dealt with above.
+  button.addEventListener('click', ({ detail }) => {
+    if (!detail) step();
+  });
+}
