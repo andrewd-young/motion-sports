@@ -1,0 +1,152 @@
+import * as T from 'three';
+import { cloudLight } from './clouds';
+import { crownBase } from './crown';
+import type { Daylight } from './daylight';
+import { breeze } from './wind';
+import vertexShader from './shaders/fullscreen.vert.glsl?raw';
+import resolveShader from './shaders/resolve.glsl?raw';
+import shadow from './shaders/cloudShadow.glsl?raw';
+import crown from './shaders/crown.glsl?raw';
+import fog from './shaders/fog.glsl?raw';
+import marchShader from './shaders/fog.frag.glsl?raw';
+import filterShader from './shaders/fogBlur.glsl?raw';
+import displayShader from './shaders/display.glsl?raw';
+
+// Draw the scene in linear HDR, then ambient occlusion and temporal filtering,
+// a low-resolution march through sunlit fog, and finally tone mapping.
+export function presentation(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  camera: T.PerspectiveCamera,
+  light: Daylight,
+) {
+  const size = new T.Vector2();
+  const hdr = renderer.extensions.has('EXT_color_buffer_float');
+  const type = hdr ? T.HalfFloatType : T.UnsignedByteType;
+  const target = new T.WebGLRenderTarget(1, 1, {
+    type,
+    samples: 4,
+    depthTexture: new T.DepthTexture(1, 1),
+  });
+  const buffer = () => new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
+  const plane = new T.PlaneGeometry(2, 2);
+  function pass(fragmentShader: string, uniforms: Record<string, T.IUniform>) {
+    const mesh = new T.Mesh(
+      plane,
+      new T.ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        uniforms,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  let history = buffer(),
+    resolved = buffer();
+  const previousClip = new T.Matrix4();
+  const eye = new T.Vector3(),
+    direction = new T.Quaternion(),
+    sun = new T.Vector3();
+  let lastTime = -Infinity;
+  const valid = { value: false };
+  const previousColor = { value: null as T.Texture | null };
+  const screen = {
+    cameraWorld: { value: camera.matrixWorld },
+    inverseProjection: { value: camera.projectionMatrixInverse },
+    depthMap: { value: target.depthTexture },
+    resolution: { value: size },
+  };
+  const resolve = pass(resolveShader, {
+    ...screen,
+    radiance: { value: target.texture },
+    history: previousColor,
+    previousClip: { value: previousClip },
+    valid,
+  });
+
+  const color = { value: resolved.texture };
+  const cell = 6;
+  const air = {
+    ...cloudLight,
+    ...light.uniforms,
+    ...screen,
+    cell: { value: cell },
+    hazeDensity: breeze.hazeDensity,
+  };
+  const volume = buffer(),
+    scratch = buffer();
+  const solidDepth = { value: null as T.Texture | null };
+  const march = pass(shadow + crown + fog + marchShader, {
+    ...air,
+    resolved: color,
+    shadowMatrix: { value: light.shadow.matrix },
+    solidDepth,
+    crownDepth: { value: light.crowns.texture },
+    crownBase,
+  });
+  const source = { value: volume.texture };
+  const axis = new T.Vector2();
+  const filter = pass(fog + filterShader, { source, axis: { value: axis } });
+  const localFog = { value: false };
+  const display = pass(shadow + fog + displayShader, {
+    ...air,
+    localFog,
+    fogMap: { value: volume.texture },
+    radiance: color,
+  });
+  function draw(mesh: T.Mesh, to: T.WebGLRenderTarget | null) {
+    renderer.setRenderTarget(to);
+    renderer.render(mesh, camera);
+  }
+
+  // Time is in milliseconds.
+  return (time: number) => {
+    renderer.getDrawingBufferSize(size);
+    target.setSize(size.x, size.y);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+
+    valid.value =
+      hdr &&
+      time - lastTime < 200 &&
+      history.width === size.x &&
+      history.height === size.y &&
+      eye.distanceToSquared(camera.position) < 4 &&
+      Math.abs(direction.dot(camera.quaternion)) > 0.99 &&
+      sun.equals(light.dir);
+    lastTime = time;
+    eye.copy(camera.position);
+    direction.copy(camera.quaternion);
+    sun.copy(light.dir);
+    // Transform current view space directly to previous clip space.
+    previousClip.multiply(camera.matrixWorld);
+    previousColor.value = valid.value ? history.texture : null;
+    resolved.setSize(size.x, size.y);
+    draw(resolve, resolved);
+    previousClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    color.value = resolved.texture;
+    [history, resolved] = [resolved, history];
+
+    // Byte targets cannot hold depth in metres, so they get only analytic haze.
+    solidDepth.value = light.shadow.map?.depthTexture ?? null;
+    localFog.value = hdr && !!solidDepth.value && breeze.hazeDensity.value > 0;
+    if (localFog.value) {
+      const width = Math.ceil(size.x / cell),
+        height = Math.ceil(size.y / cell);
+      volume.setSize(width, height);
+      scratch.setSize(width, height);
+      draw(march, volume);
+      axis.set(1, 0);
+      source.value = volume.texture;
+      draw(filter, scratch);
+      axis.set(0, 1);
+      source.value = scratch.texture;
+      draw(filter, volume);
+    }
+    draw(display, null);
+  };
+}

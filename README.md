@@ -1,0 +1,52 @@
+# Motion Sports
+
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. The first scene is a placeholder golf hole.
+
+| Path                | What it is                                          |
+| ------------------- | --------------------------------------------------- |
+| `web/game`          | Desktop game page (three.js, TypeScript, Vite)      |
+| `web/controller`    | Mobile controller page (TypeScript, Vite)           |
+| `crates/server`     | Serves both sites; will hold rooms and the WS relay |
+| `crates/protocol`   | Shared message definitions                          |
+| `crates/swing-core` | Swing detection, later compiled to WebAssembly      |
+
+## Commands
+
+```bash
+npm install
+npm run dev      # server and both sites, with hot reload
+npm run check    # formatting, ESLint, Clippy, type check, tests
+npm run format   # Prettier and rustfmt
+npm run build    # production build
+npm start        # serve the production build
+```
+
+## How the two sites are served
+
+|            | Dev (Vite)            | Production build (Rust) | Address setting   |
+| ---------- | --------------------- | ----------------------- | ----------------- |
+| Game       | http://localhost:5180 | http://localhost:8080   | `GAME_ADDR`       |
+| Controller | http://localhost:5181 | http://localhost:8081   | `CONTROLLER_ADDR` |
+
+The sites build and deploy to separate origins, but one Rust process serves both because the
+phone and the game must share room state. Each page calls `/api` on its own origin; in dev, Vite
+proxies that to the matching Rust port, WebSockets included.
+
+When deployed, point one hostname at each port, such as `game.example.com` to 8080 and
+`play.example.com` to 8081, with HTTPS in front of both. `.env.example` lists every setting.
+
+## Testing on a phone
+
+Phone sensors only work over HTTPS. Once per machine, create a certificate for your LAN address:
+
+```bash
+brew install mkcert
+mkcert -install
+mkdir -p certs
+mkcert -cert-file certs/dev.pem -key-file certs/dev-key.pem localhost "$(ipconfig getifaddr en0)"
+```
+
+The phone must also trust the root certificate, `rootCA.pem`, found in the folder printed by
+`mkcert -CAROOT`. Never share `rootCA-key.pem` from that folder. Restart `npm run dev`, then open
+`https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
+to HTTP, which loads but cannot read sensors.

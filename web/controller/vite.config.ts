@@ -1,0 +1,20 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { defineConfig } from 'vite';
+
+// Phone sensors need a secure origin. See "Testing on a phone" in the README.
+const cert = new URL('../../certs/dev.pem', import.meta.url);
+const key = new URL('../../certs/dev-key.pem', import.meta.url);
+const https =
+  existsSync(cert) && existsSync(key)
+    ? { cert: readFileSync(cert), key: readFileSync(key) }
+    : undefined;
+
+export default defineConfig({
+  server: {
+    host: true, // reachable from a phone on the same network
+    port: 5181,
+    strictPort: true,
+    https,
+    proxy: { '/api': { target: 'http://127.0.0.1:8081', ws: true } },
+  },
+});

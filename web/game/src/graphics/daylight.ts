@@ -1,0 +1,76 @@
+import * as T from 'three';
+import { cloudLayer } from './clouds';
+import { crownBase, crownMap } from './crown';
+import { lighting } from './lighting';
+import { sunFollower } from './sun';
+import vertexShader from './shaders/sky.vert.glsl?raw';
+import fragmentShader from './shaders/sky.frag.glsl?raw';
+
+export type Daylight = ReturnType<typeof daylight>;
+
+// Sun, sky and clouds for a summer day at 42 degrees north. Time is minutes past midnight.
+export function daylight(scene: T.Scene, minutes: number) {
+  const dir = new T.Vector3(),
+    horizon = new T.Color(),
+    zenith = new T.Color();
+  const sun = new T.DirectionalLight(0xffffff, 5.8);
+  const ambient = new T.HemisphereLight();
+  const fog = new T.FogExp2(0, 0);
+  scene.fog = fog;
+  const uniforms = {
+    sun: { value: dir },
+    horizon: { value: horizon },
+    zenith: { value: zenith },
+    sunlight: { value: sun.color },
+    day: { value: 0 },
+    twilight: { value: 0 },
+  };
+  const clouds = cloudLayer(uniforms);
+  const sky = new T.Mesh(
+    new T.SphereGeometry(1, 32, 16),
+    new T.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      side: T.BackSide,
+      depthWrite: false,
+      uniforms: { ...uniforms, ...clouds.sky },
+    }),
+  );
+  sky.frustumCulled = false;
+  // At far depth the sky can skip pixels already covered by opaque geometry.
+  sky.renderOrder = 10;
+  const followSun = sunFollower(sun);
+  const crowns = crownMap(sun);
+  scene.add(sky, sun, sun.target, ambient);
+
+  function setTime(minutes: number) {
+    const l = lighting(minutes);
+    const [x, y, z] = l.sunDirection;
+    dir.set(x, y, -z);
+    uniforms.day.value = l.day;
+    uniforms.twilight.value = l.twilight;
+    horizon.fromArray(l.horizon);
+    zenith.fromArray(l.skyTop);
+    sun.color.fromArray(l.sunlight);
+    const vertical = new T.Color().fromArray(l.skyVertical);
+    ambient.intensity = 1.45 + 0.45 * l.day;
+    ambient.color.fromArray(l.skyAverage).add(vertical);
+    ambient.groundColor.fromArray(l.skyAverage).sub(vertical);
+    fog.color.copy(horizon).lerp(zenith, 0.35);
+    fog.density = 0.00155 + 0.00065 * l.twilight;
+  }
+  setTime(minutes);
+  return {
+    dir,
+    uniforms,
+    crowns,
+    clouds,
+    shadow: sun.shadow,
+    setTime,
+    // Center shadows and canopy shade on a point on the ground.
+    follow(focus: T.Vector3) {
+      crownBase.value = focus.y;
+      followSun(dir, focus);
+    },
+  };
+}

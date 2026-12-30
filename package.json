@@ -1,0 +1,35 @@
+{
+  "name": "motion-sports",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,game,controller \"npm:dev:server\" \"npm:dev:game\" \"npm:dev:controller\"",
+    "dev:server": "cargo run -p server",
+    "dev:game": "npm run dev -w game",
+    "dev:controller": "npm run dev -w controller",
+    "build": "npm run build --workspaces && cargo build --release -p server",
+    "start": "cargo run --release -p server",
+    "lint": "npm run lint:web && npm run lint:rust",
+    "lint:web": "eslint . --max-warnings 0",
+    "lint:rust": "cargo clippy --workspace --all-targets -- -D warnings",
+    "format": "prettier --write . && cargo fmt --all",
+    "format:check": "prettier --check . && cargo fmt --all --check",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "cargo test --workspace",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6"
+  }
+}

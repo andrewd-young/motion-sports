@@ -1,0 +1,10 @@
+vec3 root=instanceMatrix[3].xyz;
+float fade=1.-smoothstep(grassRange.x,grassRange.y,distance(grassEye,root));
+vec2 flow=windAt(root.xz,0.,0.);
+float wave=sin(dot(root.xz,vec2(3.7,2.1))-windTime*6.3);
+vec2 lean=flow*(.31+.055*wave);
+bladeLean=lean*position.y;
+vec3 transformed=position*fade;
+float bend=position.y*position.y*fade;
+transformed.xz+=lean*mat2(instanceMatrix[0].xz,instanceMatrix[2].xz)*bend / length(instanceMatrix[0].xz);
+transformed.y-=.32*dot(lean,lean)*bend;

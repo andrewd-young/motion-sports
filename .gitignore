@@ -1,0 +1,18 @@
+# Agent and OS files
+.claude/
+.codex/
+.DS_Store
+
+# Build output and dependencies
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+
+# Local secrets and certificates
+.env
+.env.*
+!.env.example
+/certs/
+
+*.log

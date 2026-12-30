@@ -1,0 +1,5 @@
+.claude
+.codex
+dist
+target
+package-lock.json
