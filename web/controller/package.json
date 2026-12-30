@@ -6,5 +6,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "typecheck": "tsc"
+  },
+  "dependencies": {
+    "shared": "*"
   }
 }

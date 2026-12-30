@@ -10,7 +10,7 @@
     "dev:server": "cargo run -p server",
     "dev:game": "npm run dev -w game",
     "dev:controller": "npm run dev -w controller",
-    "build": "npm run build --workspaces && cargo build --release -p server",
+    "build": "npm run build --workspaces --if-present && cargo build --release -p server",
     "start": "cargo run --release -p server",
     "lint": "npm run lint:web && npm run lint:rust",
     "lint:web": "eslint . --max-warnings 0",
@@ -18,7 +18,7 @@
     "format": "prettier --write . && cargo fmt --all",
     "format:check": "prettier --check . && cargo fmt --all --check",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "cargo test --workspace",
+    "test": "cargo test --workspace && node --test \"web/**/*.test.ts\"",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "devDependencies": {

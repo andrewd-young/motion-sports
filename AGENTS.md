@@ -7,7 +7,7 @@ A browser sports game that uses a phone as the club or racket. Golf is the main 
 - `web/game` is the desktop page: three.js scenery, ball physics and rules.
 - `web/controller` is the phone page. Keep it light. It reads sensors and sends input.
 - `crates/server` pairs the two, relays messages and serves both sites on separate ports.
-- `crates/protocol` defines every message once. `crates/swing-core` detects swings and does no I/O.
+- `crates/protocol` defines every message once, and `web/shared` holds the matching browser code. `crates/swing-core` detects swings and does no I/O.
 
 Commands and setup are in [README.md](README.md).
 
