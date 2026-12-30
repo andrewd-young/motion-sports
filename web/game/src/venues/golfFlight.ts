@@ -7,10 +7,6 @@ import type { Strike } from './golfSwing';
 export const radius = 0.0214;
 const degrees = Math.PI / 180;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-const smooth = (from: number, to: number, value: number) => {
-  const t = clamp((value - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export interface Launch {
@@ -18,44 +14,77 @@ export interface Launch {
   speed: number;
   // Radians above level.
   loft: number;
-  // How far the backspin leans over, in radians. Positive bends right.
+  // Backspin in radians a second, and how far it leans over in radians. Positive
+  // bends right.
+  spin: number;
   tilt: number;
 }
+
+export interface Club {
+  name: string;
+  // Degrees above level the ball leaves, then metres per second and turns per
+  // minute off a full swing.
+  loft: number;
+  speed: number;
+  spin: number;
+}
+// Each club goes about 15 m less than the one before. The putter rolls the ball.
+export const clubs: readonly Club[] = [
+  { name: '7 iron', loft: 19, speed: 49.9, spin: 7100 },
+  { name: '8 iron', loft: 22, speed: 46.8, spin: 8000 },
+  { name: '9 iron', loft: 25, speed: 43.7, spin: 8600 },
+  { name: 'Pitching wedge', loft: 29, speed: 40.8, spin: 9300 },
+  { name: 'Gap wedge', loft: 33, speed: 37.4, spin: 9600 },
+  { name: 'Sand wedge', loft: 38, speed: 34, spin: 9900 },
+  { name: 'Lob wedge', loft: 44, speed: 29.6, spin: 10000 },
+];
+export const putter: Club = { name: 'Putter', loft: 0, speed: 0, spin: 0 };
+// Metres per second off the putter for each degree per second it turns.
+export const puttPace = 0.015;
 
 // Every number that turns a swing into a shot. Tuned on one player's swings, so
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
 // swings 440-630°/s from 110-150°, and putts 130-380°/s from 35-90°.
-export function launch({ backswing, speed, curve }: Strike): Launch {
+// Power is the share of ball speed the lie leaves.
+export function launch({ backswing, speed, curve }: Strike, club: Club, power = 1): Launch {
+  const fastest = Math.min(speed, 900);
   // Length of backswing sets most of the distance, because full and half swings
   // can be equally fast. The cube root keeps a rushed swing from flying the green.
   const size = Math.min(1, backswing / 200) ** 0.7;
-  const pace = Math.cbrt(Math.min(speed, 900) / 700);
-  // Strokes shorter than 100° stay on the ground, and past 110° they are swings.
-  const swung = smooth(100, 110, backswing);
+  const struck = power * size * Math.cbrt(fastest / 700);
   return {
-    speed: mix(0.015 * speed, 47.5 * size * pace, swung),
-    loft: 19 * swung * degrees,
+    speed: club.loft ? club.speed * struck : power * puttPace * fastest,
+    spin: club.spin * struck * (Math.PI / 30),
+    loft: club.loft * degrees,
     // The curve is capped at 30, which bends a full shot about 15 m.
-    tilt: 0.7 * curve * degrees,
+    tilt: 0.38 * curve * degrees,
   };
 }
 
-interface Surface {
+export interface Surface {
+  name: string;
+  // Share of ball speed left to a shot played from here.
+  power: number;
   // Share of a normal turf bounce, and of the forward speed kept in a hard one.
   bounce: number;
   keep: number;
   // Slowing while rolling, in m/s².
   drag: number;
 }
-const green: Surface = { bounce: 1, keep: 0.55, drag: 0.6 },
-  fairway: Surface = { bounce: 1, keep: 0.5, drag: 1.2 },
-  rough: Surface = { bounce: 0.6, keep: 0.35, drag: 3.5 },
-  sand: Surface = { bounce: 0.1, keep: 0.1, drag: 12 };
+export const green: Surface = { name: 'Green', power: 1, bounce: 1, keep: 0.55, drag: 0.6 };
+const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag: 1.2 },
+  rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
+  sand: Surface = { name: 'Bunker', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
+
+// Radius of the hole, and the fastest roll that still drops from dead centre.
+const cup = 0.054;
+const dropping = 2,
+  dropTime = 0.15;
 
 export type Ground = Pick<Venue, 'height' | 'surfaces'>;
 
 // Edges match the paint in golf.glsl, where a collar of fairway rings the green.
-function surfaceAt(ground: Ground, x: number, z: number) {
+export function surfaceAt(ground: Ground, x: number, z: number) {
   const [mown, putting, bunker] = ground.surfaces(x, z);
   if (bunker < 0) return sand;
   if (putting < 0) return green;
@@ -66,9 +95,26 @@ export const step = 1 / 120;
 // Give up on a ball that never settles.
 const longest = 60 / step,
   gravity = 9.81,
-  // Air resistance and backspin lift per metre, for a golf ball at sea level.
-  airDrag = 0.0048,
-  airLift = 0.0036;
+  // Half the air's density times the ball's cross-section, over its mass.
+  air = 0.0191,
+  // Share of its spin a ball loses per metre. Smits and Smith (1994).
+  spinLoss = 0.001;
+
+// Drag and lift for a dimpled ball, from its speed and the speed its spin gives the
+// surface. A slowing ball keeps most of its spin, so lift holds it up late in the
+// flight, then drag drops it steeply. The curves are from Lyu et al. (2018) and
+// Bearman and Harvey (1976), who show drag rising with spin, and below about 28 m/s
+// as air stops clinging to the dimples. The first numbers trim them to Trackman's
+// tour averages: an 8 iron carries 146 m, peaks at 28 m and lands at 50°.
+function airflow(speed: number, surface: number) {
+  const s = Math.min(1, surface / (speed || 1));
+  const lift = s < 0.25 ? s * (1.99 - 3.255 * s) : 0.294 + 0.3625 * (s - 0.25);
+  const slow = 0.275 / (1 + Math.exp((speed - 27.7) / 1.73));
+  return {
+    lift: 0.86 * lift,
+    drag: 0.95 * (0.225 + slow + 0.18 * (1 - Math.exp(-3 * s * s))),
+  };
+}
 
 export interface Shot {
   // Centre of the ball as x, y, z at every step, from the club to rest.
@@ -76,22 +122,28 @@ export interface Shot {
   // Seconds until it first touches the ground, and until it stops.
   landed: number;
   stopped: number;
+  holed: boolean;
 }
 
-// Work out a whole shot at once, toward -z. Playing it back afterward gives the
-// same result at any frame rate, and the camera knows where the ball will land.
+// Work out a whole shot at once. Playing it back afterward gives the same result
+// at any frame rate, and the camera knows where the ball will land. Heading is in
+// radians, 0 toward -z and turning to +x.
 export function fly(
   ground: Ground,
   from: readonly [x: number, y: number, z: number],
-  { speed, loft, tilt }: Launch,
+  { speed, loft, spin, tilt }: Launch,
+  heading = 0,
+  hole?: readonly [x: number, z: number],
 ): Shot {
   let [x, y, z] = from;
-  let vx = 0,
+  let vx = speed * Math.cos(loft) * Math.sin(heading),
     vy = speed * Math.sin(loft),
-    vz = -speed * Math.cos(loft);
+    vz = -speed * Math.cos(loft) * Math.cos(heading);
   // A putt rolls from the start. Dropping off the peg would take half its speed.
   let landed = 0,
-    rolling = loft === 0;
+    rolling = loft === 0,
+    turning = spin * radius,
+    holed = false;
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
 
@@ -100,12 +152,15 @@ export function fly(
       const v = Math.hypot(vx, vy, vz),
         level = Math.hypot(vx, vz) || 1;
       // Lift acts square to the flight: up, leaning to the side with the spin.
-      const up = airLift * v * v * Math.cos(tilt),
-        side = airLift * v * v * Math.sin(tilt);
+      const { lift, drag } = airflow(v, turning);
+      const up = air * lift * v * v * Math.cos(tilt),
+        side = air * lift * v * v * Math.sin(tilt),
+        slow = air * drag * v;
+      turning *= 1 - spinLoss * v * step;
       const rise = vy / (v || 1);
-      const ax = -airDrag * v * vx - (up * rise * vx) / level - (side * vz) / level,
-        ay = -airDrag * v * vy + (up * level) / (v || 1) - gravity,
-        az = -airDrag * v * vz - (up * rise * vz) / level + (side * vx) / level;
+      const ax = -slow * vx - (up * rise * vx) / level - (side * vz) / level,
+        ay = -slow * vy + (up * level) / (v || 1) - gravity,
+        az = -slow * vz - (up * rise * vz) / level + (side * vx) / level;
       vx += ax * step;
       vy += ay * step;
       vz += az * step;
@@ -127,6 +182,7 @@ export function fly(
           const hard = Math.min(into, 20);
           const out = bounce * (0.51 - 0.0375 * hard + 0.0009 * hard * hard) * into;
           const kept = mix(1, keep, Math.min(1, into));
+          turning *= kept;
           // Take away the speed into the ground, slow the rest, then add the bounce.
           rolling = out < 0.3;
           const push = rolling ? 0 : out;
@@ -152,6 +208,17 @@ export function fly(
       vy = vx * slopeX + vz * slopeZ;
       x += vx * step;
       z += vz * step;
+      // Near the edge of the hole there is less of it to fall into.
+      const wide = hole ? Math.hypot(x - hole[0], z - hole[1]) / cup : 1;
+      if (hole && wide < 1 && v < dropping * Math.sqrt(1 - wide * wide)) {
+        holed = true;
+        const drops = Math.round(dropTime / step);
+        for (let k = 1; k <= drops; k++) {
+          const t = k / drops;
+          path.push(mix(x, hole[0], t), y - 0.1 * t * t, mix(z, hole[1], t));
+        }
+        break;
+      }
       // Leave the ground where it falls away faster than the ball does.
       const free = y + vy * step - 0.5 * gravity * step * step;
       y = ground.height(x, z) + radius;
@@ -163,7 +230,7 @@ export function fly(
     }
     path.push(x, y, z);
   }
-  return { path: new Float32Array(path), landed, stopped: (path.length / 3 - 1) * step };
+  return { path: new Float32Array(path), landed, stopped: (path.length / 3 - 1) * step, holed };
 }
 
 // Rise per metre toward +x or +z.

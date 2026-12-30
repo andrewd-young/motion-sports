@@ -12,9 +12,10 @@ void main(){
   fresh=clamp(1.-age/2.2,0.,1.);
   across=side;
   vec4 p=modelViewMatrix*vec4(position,1.);
-  // Face the camera and keep the same width on screen at any distance.
+  // Face the camera. The line narrows into the distance like a real ribbon, which
+  // shows how far away the ball is, but never gets too thin or thick to look at.
   vec3 edge=cross(mat3(modelViewMatrix)*along,p.xyz);
-  p.xyz+=edge/max(length(edge),1e-6)*side*-p.z*mix(.0036,.0085,fresh);
+  p.xyz+=edge/max(length(edge),1e-6)*side*clamp(.17,-p.z*.0022,-p.z*.013);
   gl_Position=projectionMatrix*p;
 }`;
 const fragmentShader = `
@@ -28,9 +29,8 @@ void main(){
   gl_FragColor=vec4(1.4*color,opacity*cover*mix(.6,1.,fresh));
 }`;
 
-// The line a ball leaves in the air, like a broadcast shot tracer: widest and
-// brightest at the ball, thinner and fainter where it is older but never lost,
-// and gone soon after landing.
+// The line a ball leaves in the air, like a broadcast shot tracer: brightest at the
+// ball, fainter where it is older but never lost, and gone soon after landing.
 export function golfTrail(scene: T.Scene) {
   const uniforms = {
     now: { value: 0 },

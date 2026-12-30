@@ -51,6 +51,75 @@ body {
   font-size: 24px;
 }
 
-#shot[hidden] {
-  display: none;
+[hidden] {
+  display: none !important;
+}
+
+/* What the player needs for the next shot: chunky, round and bright. */
+#card,
+#banner,
+#prompt {
+  position: fixed;
+  color: #16324f;
+  background: white;
+  box-shadow: 0 6px 0 rgb(22 50 79 / 22%);
+  font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+#card {
+  left: 24px;
+  bottom: 30px;
+  min-width: 190px;
+  overflow: hidden;
+  border-radius: 24px;
+}
+
+#card p {
+  margin: 0;
+}
+
+#stroke {
+  padding: 8px 20px;
+  color: white;
+  background: #1f7ae0;
+  font-size: 18px;
+}
+
+#next {
+  padding: 8px 20px 14px;
+}
+
+#distance {
+  font-size: 44px;
+  line-height: 1.1;
+}
+
+#club {
+  font-size: 20px;
+}
+
+#lie {
+  font-size: 15px;
+  opacity: 0.7;
+}
+
+#banner {
+  top: 16%;
+  left: 50%;
+  padding: 10px 40px;
+  border-radius: 99px;
+  white-space: nowrap;
+  font-size: 48px;
+  translate: -50%;
+}
+
+#prompt {
+  bottom: 36px;
+  left: 50%;
+  padding: 8px 24px;
+  border-radius: 99px;
+  font-size: 22px;
+  translate: -50%;
 }

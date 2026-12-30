@@ -1,114 +1,215 @@
 import * as T from 'three';
-import { golf, pin } from './golf';
-import { ballAt, fly, launch, radius, type Shot } from './golfFlight';
+import { golf, pin, type Point } from './golf';
+import type { golfClub } from './golfClub';
+import { ballAt, putter, radius, type Shot } from './golfFlight';
 import type { golfProps } from './golfProps';
+import { golfRound, type Result, type Round } from './golfRound';
 import type { Strike } from './golfSwing';
 import { golfTrail } from './golfTrail';
 
-// Half the width of the smallest ball drawn, as a share of its distance. About
-// 3 pixels, so a ball 150 m away can still be seen.
-const smallest = 0.0026;
+// Radius to draw a ball this far away. A real one vanishes within 20 m, so it
+// shrinks more slowly than it should, but still shrinks, to show it going away. It
+// stays at least 3 pixels wide.
+const drawn = (away: number) => Math.max(radius, 0.0074 * Math.sqrt(away), 0.0012 * away);
+// Seconds to take in a shot before moving on, and to walk around to the next.
+const pause = 2,
+  walk = 1.6;
+// Further than this the camera cuts to the next shot instead.
+const walkable = 40;
+// Seconds the camera trails the ball by, once it is up to speed.
+const trailing = 1.5;
 
-// Plays one shot at a time from the tee: moves the ball, follows it with the
-// camera and reports how far from the pin it stops.
+// Plays the hole one shot at a time: moves the ball, follows it with the camera,
+// then sets up the next shot from where it stopped.
 export function golfPlay(
   scene: T.Scene,
   { ball, peg }: ReturnType<typeof golfProps>,
+  club: ReturnType<typeof golfClub>,
   camera: T.PerspectiveCamera,
-  stopped: (toPin: number) => void,
+  focus: T.Vector3,
+  // Told when a shot is set up, when it is hit and how it ends.
+  changed: (now: 'ready' | 'hit' | Result, round: Round) => void,
 ) {
-  const teed = ball.position.clone(),
-    at = teed.clone(),
+  const { x, y, z } = ball.position;
+  const round = golfRound(golf, [x, y, z], pin);
+  const at = ball.position.clone(),
     rest = new T.Vector3();
-  // The camera glides between these while the shadows' focus moves to the ball.
+  // The camera and the shadows' focus glide between these.
   const from = new T.Vector3(),
     to = new T.Vector3(),
     focusFrom = new T.Vector3(),
+    focusTo = new T.Vector3(),
+    turnFrom = new T.Quaternion(),
+    turnTo = new T.Quaternion(),
     aim = new T.Vector3(),
+    start = new T.Vector3(),
+    line = new T.Vector3(),
+    side = new T.Vector3(),
     toRest = new T.Vector3(),
-    facing = new T.Matrix4(),
-    turn = new T.Quaternion();
+    facing = new T.Matrix4();
   // A white ball is lost against a bright sky, so its flight leaves a line.
   const trail = golfTrail(scene);
   // Draw the ball after the line, so the line never covers it.
   ball.material.transparent = true;
   ball.renderOrder = 1;
   let shot: Shot | undefined,
+    result: Result = 'lies',
     seconds = 0,
-    glide = 0,
+    distance = 0,
     rise = 0,
+    walked = walk,
+    // Whether the camera goes with the player, or stays at a view they chose.
     following = false,
     traced = false;
 
   function show() {
-    const scale = Math.max(1, (smallest * camera.position.distanceTo(at)) / radius);
+    const scale = drawn(camera.position.distanceTo(at)) / radius;
     ball.scale.setScalar(scale);
     // Grow upward from the ground, not into it.
     ball.position.copy(at);
     ball.position.y += (scale - 1) * radius;
   }
+  // Choose a view from one point at eye height, facing another.
+  function face([x, z]: Point, eye: number, [tx, tz]: Point) {
+    to.set(x, golf.height(x, z) + eye, z);
+    aim.set(tx, golf.height(tx, tz) + 0.8, tz);
+    turnTo.setFromRotationMatrix(facing.lookAt(to, aim, camera.up));
+    // Keep the sharpest shadows a little way ahead of the player.
+    const ahead = Math.min(28, to.distanceTo(aim));
+    focusTo.copy(aim).sub(to).setLength(ahead).add(to);
+    focusTo.y = golf.height(focusTo.x, focusTo.z);
+  }
+  function cut() {
+    camera.position.copy(to);
+    camera.quaternion.copy(turnTo);
+    focus.copy(focusTo);
+    walked = walk;
+  }
+  // Stand behind the ball, a little to its left and close enough to watch the club.
+  function faceBall() {
+    const { at, heading } = round.stance();
+    const dx = Math.sin(heading),
+      dz = -Math.cos(heading),
+      x = at[0] + 0.4 * dz,
+      z = at[2] - 0.4 * dx;
+    face([x - 4.6 * dx, z - 4.6 * dz], 1.7, [x, z]);
+  }
+  function address() {
+    const stance = round.stance();
+    shot = undefined;
+    trail.hide();
+    at.set(...stance.at);
+    ball.visible = true;
+    peg.visible = stance.teed;
+    club.stand(at.x, at.z, stance.heading, stance.club === putter);
+    if (following) {
+      faceBall();
+      from.copy(camera.position);
+      turnFrom.copy(camera.quaternion);
+      focusFrom.copy(focus);
+      walked = 0;
+      if (from.distanceTo(to) > walkable) cut();
+    }
+    changed('ready', round);
+  }
+  function goToBall() {
+    following = true;
+    faceBall();
+    cut();
+  }
 
   return {
-    // Whether the ball is on the tee, and whether it has stopped after a shot.
-    ready: () => !shot,
-    finished: () => !!shot && seconds >= shot.stopped,
-    // Hit the ball from the tee. The camera leaves from wherever it is now.
-    hit(strike: Strike, focus: T.Vector3) {
-      const off = launch(strike);
-      shot = fly(golf, [teed.x, teed.y, teed.z], off);
+    round,
+    ready: () => !shot && walked >= walk,
+    // Whether the ball has dropped. The round knows it will as soon as it is hit.
+    finished: () => !!shot && result === 'holed' && seconds >= shot.stopped,
+    // Look from the ball toward the target, if a shot is waiting to be played.
+    goToBall() {
+      if (!shot) goToBall();
+    },
+    // Look from somewhere else until the next shot.
+    look(...view: Parameters<typeof face>) {
+      following = false;
+      face(...view);
+      cut();
+    },
+    restart() {
+      round.restart();
+      following = false;
+      address();
+      goToBall();
+    },
+    hit(strike: Strike) {
+      if (!following) goToBall();
+      const { club } = round.stance();
+      ({ shot, result } = round.play(strike));
       seconds = 0;
       peg.visible = false;
       ballAt(shot, Infinity, rest);
       trail.start(shot);
-      // Putts need no line, even one that hops off the edge of the tee.
-      traced = off.loft > 0;
+      // Putts need no line, even one that hops off the edge of the green.
+      traced = club.loft > 0;
 
       // Finish behind the ball on the line of play, further back after a longer
-      // shot. The glide outlasts the flight so the camera never passes the ball.
-      aim.copy(rest).sub(teed).setY(0);
-      const distance = aim.length();
-      aim.normalize();
+      // shot.
+      aim.copy(rest).sub(at).setY(0);
+      distance = aim.length();
+      line.copy(aim.normalize());
+      side.set(line.z, 0, -line.x);
+      start.copy(at);
       const back = T.MathUtils.clamp(0.12 * distance, 3.6, 13);
       to.copy(rest).addScaledVector(aim, -back);
       to.y = Math.max(golf.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
       from.copy(camera.position);
       focusFrom.copy(focus);
-      glide = Math.max(3, 1.5 * shot.landed);
-      rise = 0.03 * distance;
-      following = true;
-    },
-    reset() {
-      shot = undefined;
-      following = false;
-      peg.visible = true;
-      trail.hide();
-      at.copy(teed);
-    },
-    // Leave the camera where it is for the rest of this shot.
-    unfollow() {
-      following = false;
+      // Climb to about half the height the ball does.
+      rise = 0;
+      for (let i = 1; i < shot.path.length; i += 3)
+        rise = Math.max(rise, 0.5 * (shot.path[i] - Math.max(start.y, rest.y)));
+      changed('hit', round);
     },
     // Call once per frame, before drawing.
-    update(delta: number, focus: T.Vector3) {
+    update(delta: number) {
       if (shot) {
         const moving = seconds < shot.stopped;
         seconds += delta;
         ballAt(shot, seconds, at);
         if (traced) trail.update(seconds);
         if (following) {
-          const t = T.MathUtils.smootherstep(seconds, 0, glide);
+          // Repeat the ball's own progress a little later. A camera that eases along
+          // at its own pace falls behind the ball while it is fast, then overtakes it
+          // as it slows, which makes the ball seem to speed up in the air.
+          ballAt(shot, Math.hypot(seconds, trailing) - trailing, aim);
+          const t = distance && aim.sub(start).dot(line) / distance;
           camera.position.lerpVectors(from, to, t);
-          camera.position.y += 4 * rise * t * (1 - t);
+          const up = 4 * rise * t * (1 - t);
+          camera.position.y += up;
+          // Stay in line while the ball climbs, to show any curve, then swing out to
+          // the left. From straight behind, its drop is only an upright line.
+          camera.position.addScaledVector(side, 0.7 * up * t);
           focus.lerpVectors(focusFrom, rest, t);
           // Look between the ball and where it will stop, so both stay in view.
           aim.copy(at).sub(camera.position).normalize();
           toRest.copy(rest).sub(camera.position).normalize();
           aim.add(toRest).add(camera.position);
-          turn.setFromRotationMatrix(facing.lookAt(camera.position, aim, camera.up));
-          camera.quaternion.slerp(turn, 1 - Math.exp(-5 * delta));
+          turnTo.setFromRotationMatrix(facing.lookAt(camera.position, aim, camera.up));
+          camera.quaternion.slerp(turnTo, 1 - Math.exp(-5 * delta));
         }
-        if (moving && seconds >= shot.stopped)
-          stopped(Math.hypot(rest.x - pin[0], rest.z - pin[1]));
+        if (moving && seconds >= shot.stopped) {
+          ball.visible = result !== 'holed';
+          changed(result, round);
+        }
+        if (result !== 'holed' && seconds >= shot.stopped + (following ? trailing : 0) + pause)
+          address();
+      } else if (walked < walk) {
+        walked += delta;
+        const t = T.MathUtils.smootherstep(walked, 0, walk);
+        camera.position.lerpVectors(from, to, t);
+        // Keep clear of any rise in the ground on the way.
+        const floor = golf.height(camera.position.x, camera.position.z) + 1;
+        camera.position.y = Math.max(camera.position.y, floor);
+        camera.quaternion.slerpQuaternions(turnFrom, turnTo, t);
+        focus.lerpVectors(focusFrom, focusTo, t);
       }
       show();
     },

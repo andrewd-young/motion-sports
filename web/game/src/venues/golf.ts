@@ -8,6 +8,7 @@ import paint from './golf.glsl?raw';
 export type Point = readonly [x: number, z: number];
 export const tee: Point = [0, 0];
 export const pin: Point = [11, -156];
+export const par = 3;
 
 const smooth = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));

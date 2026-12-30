@@ -1,7 +1,7 @@
 import type { Motion } from 'shared/motion';
 import * as T from 'three';
 import { closeLayer } from '../graphics/closeShadow';
-import { golf, tee } from './golf';
+import { golf } from './golf';
 import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 
 // An iron that turns with the phone. In its own axes the shaft runs from the
@@ -35,20 +35,37 @@ export function golfClub(scene: T.Scene) {
   club.traverse((part) => {
     part.layers.enable(closeLayer);
   });
-  scene.add(club);
+  // Stands on the ground at the ball and turns to face the target along -z.
+  const stance = new T.Group().add(club);
+  scene.add(stance);
 
   // The hands hang to the left of the ball, with the head just behind it.
-  const x = tee[0] - length * Math.cos(lie) - 0.03,
-    z = tee[1] - 0.95;
-  const start = new T.Vector3(x, golf.height(tee[0], z) + length * Math.sin(lie) + 0.01, z);
+  const start = new T.Vector3(-length * Math.cos(lie) - 0.03, length * Math.sin(lie) + 0.01, 0.05);
   club.position.copy(start);
   club.quaternion.copy(address);
 
   const swing = golfSwing();
-  const head = new T.Vector3();
+  const head = new T.Vector3(),
+    hands = new T.Vector3();
   let last = 0;
   return {
-    hands: club.position,
+    hands,
+    // Move to a ball at this point, facing this many radians from -z toward +x, to
+    // swing or to putt.
+    stand(x: number, z: number, heading: number, putting: boolean) {
+      stance.position.set(x, golf.height(x, z), z);
+      stance.rotation.y = -heading;
+      stance.updateMatrixWorld();
+      stance.localToWorld(hands.copy(club.position));
+      swing.putt(putting);
+      swing.wait();
+    },
+    // Take no swing until the player next holds still.
+    wait() {
+      swing.wait();
+    },
+    // Whether the player has yet to hold still over the ball.
+    waiting: swing.waiting,
     // Hold still over the ball and this happens by itself.
     calibrate(phone: T.Quaternion) {
       swing.ready(phone);
@@ -68,7 +85,9 @@ export function golfClub(scene: T.Scene) {
         .set(0, length + 0.02, 0)
         .applyQuaternion(club.quaternion)
         .add(club.position);
+      stance.localToWorld(head);
       club.position.y += Math.max(0, golf.height(head.x, head.z) - head.y);
+      stance.localToWorld(hands.copy(club.position));
       return strike;
     },
   };

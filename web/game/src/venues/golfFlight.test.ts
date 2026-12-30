@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Vector3 } from 'three';
-import { ballAt, fly, launch, radius, type Ground, type Shot } from './golfFlight.ts';
+import {
+  ballAt,
+  clubs,
+  fly,
+  launch,
+  putter,
+  radius,
+  type Ground,
+  type Shot,
+} from './golfFlight.ts';
 
 // Level ground of a single surface, in the order golf.surfaces gives them.
 type Kind = 'fairway' | 'green' | 'sand' | 'rough';
@@ -14,8 +23,11 @@ const field = (kind: Kind, height: Ground['height'] = () => 0): Ground => ({
     9,
   ],
 });
+// Short strokes with the putter, and the rest with the longest club.
+const strike = (backswing: number, speed: number, curve = 0) =>
+  launch({ backswing, speed, curve }, backswing < 100 ? putter : clubs[0]);
 const hit = (backswing: number, speed: number, curve = 0, ground = field('fairway')) =>
-  fly(ground, [0, ground.height(0, 0) + radius, 0], launch({ backswing, speed, curve }));
+  fly(ground, [0, ground.height(0, 0) + radius, 0], strike(backswing, speed, curve));
 const rest = (shot: Shot) => ballAt(shot, Infinity, new Vector3());
 const landing = (shot: Shot) => ballAt(shot, shot.landed, new Vector3());
 
@@ -37,6 +49,33 @@ void test('a full swing carries to the green and a half swing falls short', () =
   }
 });
 
+void test('an iron flies like one on a launch monitor', () => {
+  // Trackman's average tour 8 iron: 146 m carry, 28 m high, landing at 50°.
+  const shot = fly(field('fairway'), [0, radius, 0], {
+    speed: 51.4,
+    loft: (18.1 * Math.PI) / 180,
+    spin: (7998 * Math.PI) / 30,
+    tilt: 0,
+  });
+  const down = landing(shot),
+    // The ball is set level with the ground as it lands, so measure just before.
+    before = ballAt(shot, shot.landed - 0.04, new Vector3()),
+    after = ballAt(shot, shot.landed - 0.02, new Vector3());
+  let peak = 0;
+  let peakAt = 0;
+  for (let i = 1; i < shot.path.length; i += 3)
+    if (shot.path[i] > peak) {
+      peak = shot.path[i];
+      peakAt = shot.path[i + 1] / down.z;
+    }
+  // A parabola peaks halfway. Drag and spin push that later and steepen the drop.
+  assert.ok(peakAt > 0.62 && peakAt < 0.72, `peaks ${peakAt} of the way`);
+  assert.ok(Math.abs(-down.z - 146) < 5, `carry ${-down.z}`);
+  assert.ok(Math.abs(peak - 28) < 3, `peak ${peak}`);
+  const steep = Math.atan2(before.y - after.y, before.z - after.z) * (180 / Math.PI);
+  assert.ok(Math.abs(steep - 50) < 3, `landing angle ${steep}`);
+});
+
 void test('small slow strokes roll like putts', () => {
   let last = 0;
   for (const [backswing, speed] of [
@@ -54,7 +93,7 @@ void test('small slow strokes roll like putts', () => {
 });
 
 void test('a putt off the peg rolls as far as one from the ground', () => {
-  const off = launch({ backswing: 60, speed: 250, curve: 0 });
+  const off = strike(60, 250);
   const peg = rest(fly(field('fairway'), [0, 0.04 + radius, 0], off));
   assert.ok(peg.distanceTo(rest(hit(60, 250))) < 1e-6);
 });
@@ -100,6 +139,7 @@ void test('slopes steer the ball', () => {
     {
       speed: 3,
       loft: 0,
+      spin: 0,
       tilt: 0,
     },
   );
@@ -108,7 +148,7 @@ void test('slopes steer the ball', () => {
 
 void test('a rolling ball drops off a ledge', () => {
   const ledge = field('green', (_, z) => (z > -2 ? 1 : 0));
-  const shot = fly(ledge, [0, 1 + radius, 0], { speed: 4, loft: 0, tilt: 0 });
+  const shot = fly(ledge, [0, 1 + radius, 0], { speed: 4, loft: 0, spin: 0, tilt: 0 });
   const falling = ballAt(shot, 0.7, new Vector3());
   assert.ok(falling.y > 0.3 && falling.y < 1, `height ${falling.y}`);
   assert.ok(Math.abs(rest(shot).y - radius) < 0.001);
@@ -130,4 +170,22 @@ void test('every frame rate shows the same shot', () => {
     play(rate).forEach((ball, second) => {
       assert.ok(ball.distanceTo(slow[second]) < 1e-5, `${rate} frames/s after ${second} s`);
     });
+});
+
+void test('a shot flies the same way whichever way it is aimed', () => {
+  const off = strike(240, 700, 20);
+  const ahead = rest(fly(field('fairway'), [0, radius, 0], off)),
+    right = rest(fly(field('fairway'), [0, radius, 0], off, Math.PI / 2));
+  assert.ok(Math.abs(right.x + ahead.z) < 0.01 && Math.abs(right.z - ahead.x) < 0.01);
+});
+
+void test('the hole takes a gentle putt and not a fast or wide one', () => {
+  const roll = (speed: number, x = 0) =>
+    fly(field('green'), [0, radius, 0], { speed, loft: 0, spin: 0, tilt: 0 }, 0, [x, -3]);
+  const holed = roll(2);
+  assert.ok(holed.holed);
+  assert.ok(rest(holed).distanceTo(new Vector3(0, radius - 0.1, -3)) < 0.001, 'drops in');
+  assert.ok(!roll(1.5).holed, 'short');
+  assert.ok(!roll(4).holed, 'too fast');
+  assert.ok(!roll(2, 0.07).holed, 'wide');
 });

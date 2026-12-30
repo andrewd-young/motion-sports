@@ -19,23 +19,27 @@ const arms = new T.Vector3(0.16, -0.6, 0);
 const degrees = Math.PI / 180;
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-// The arms start back with the club, then the wrists hinge and the club turns
-// ahead of them. At the top the shaft has turned about 260° and the arms 130°.
+// How far the arms have turned when the club has turned this far. They start back
+// together, then the wrists hinge. With the arms level the shaft stands about 90°
+// to them, and at the top about 60°. Gryc et al. (2019) measured 73° ± 16° there
+// for skilled players with a 7 iron.
 function armTurn(club: number) {
-  return club * (0.5 + 0.5 * Math.exp(-((club / (90 * degrees)) ** 2)));
+  return 0.5 * club + 8 * degrees * Math.tanh(club / (25 * degrees));
 }
-// Elbows fold as the hands rise, which keeps them near head height. They fold
-// sooner after the ball, where the arms wrap across the body.
+// The arms stay long until they pass level, then the elbows fold. They fold less
+// after the ball, where both arms are thrown out toward the target. Measured from
+// webcam video of recorded swings.
 function armReach(turn: number) {
-  const fold =
-    turn < 0
-      ? T.MathUtils.smoothstep(-turn, 60 * degrees, 140 * degrees)
-      : T.MathUtils.smoothstep(turn, 0, 60 * degrees);
-  return 1 - 0.35 * fold;
+  return turn < 0
+    ? 1 - 0.4 * T.MathUtils.smoothstep(-turn, 85 * degrees, 145 * degrees)
+    : 1 - 0.22 * T.MathUtils.smoothstep(turn, 60 * degrees, 135 * degrees);
 }
 
-// The shortest backswing that counts as a shot, in degrees.
-const shortest = 25;
+// The least backswing in degrees, and speed in degrees a second, that count as a
+// shot. A tap-in is far gentler than any other shot, but settling over the ball in
+// recorded swings stayed under 40°/s.
+const swinging = { backswing: 25, speed: 100 },
+  putting = { backswing: 10, speed: 40 };
 
 // The club passing through the ball. Angles are in degrees.
 export interface Strike {
@@ -80,7 +84,9 @@ export function golfSwing() {
     furthest = 0,
     still = 0,
     settled = 1,
-    started = false;
+    started = false,
+    waiting = false,
+    least = swinging;
   const pointing = new T.Vector3(),
     level = new T.Vector3(),
     along = new T.Vector3(),
@@ -102,6 +108,7 @@ export function golfSwing() {
     turn = furthest = still = 0;
     settled = started ? 0 : 1;
     started = true;
+    waiting = false;
   }
 
   // Which way the face points: positive is open and negative is closed.
@@ -115,6 +122,16 @@ export function golfSwing() {
     // Where the hands are, from where they start.
     hands,
     ready,
+    // Ignore the club until the player next holds still, so lowering it after one
+    // shot cannot play the next.
+    wait() {
+      waiting = true;
+    },
+    waiting: () => waiting,
+    // Count gentler strokes while the player holds a putter.
+    putt(on: boolean) {
+      least = on ? putting : swinging;
+    },
     // Take one reading: the phone's pose, how fast it is turning in degrees a
     // second, and the seconds since the last. Returns the strike when the club
     // comes back through the ball.
@@ -123,7 +140,7 @@ export function golfSwing() {
         faceBefore = face();
       still = speed < 15 ? still + seconds : 0;
       // A pause away from the ball may be the top of a swing, so wait longer.
-      const nearBall = Math.abs(turn) < shortest * degrees;
+      const nearBall = Math.abs(turn) < least.backswing * degrees;
       if (!started || still > (nearBall ? 0.4 : 1.5)) ready(phone);
       actual.copy(stance).multiply(phone).multiply(grip);
       settled = Math.min(1, settled + 0.05);
@@ -146,7 +163,7 @@ export function golfSwing() {
       const backswing = -furthest / degrees;
       furthest = 0;
       // Shorter or slower than any real shot is just settling over the ball.
-      if (backswing < shortest || speed < 100) return undefined;
+      if (waiting || backswing < least.backswing || speed < least.speed) return undefined;
       // A fast club turns 12° between readings, so work out the face in between.
       const facing = T.MathUtils.lerp(faceBefore, face(), before / (before - turn));
       return { backswing, speed, curve: curve(facing, backswing) };

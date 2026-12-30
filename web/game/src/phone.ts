@@ -6,11 +6,17 @@ import { connect } from 'shared/socket';
 const upright = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
 
 // Follow the phone and show how well it is getting through. The returned
-// orientation always holds the newest pose, from the phone's axes (x right,
+// pose always holds the newest pose, from the phone's axes (x right,
 // y top edge, z out of the screen) to the world's.
 export function phone(
   label: HTMLElement,
-  on: { connect: () => void; calibrate: () => void; motion: (motion: Motion) => void },
+  on: {
+    connect: () => void;
+    // The first reading from a phone, and the player pressing Calibrate.
+    align: () => void;
+    calibrate: () => void;
+    motion: (motion: Motion) => void;
+  },
 ) {
   const orientation = new T.Quaternion();
   let latest: Motion | undefined,
@@ -36,7 +42,7 @@ export function phone(
       fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
       frames++;
       // A new phone starts from however it is held now.
-      if (first) on.calibrate();
+      if (first) on.align();
       on.motion(latest);
     },
     closed() {
@@ -52,5 +58,5 @@ export function phone(
     frames = fastest = 0;
     link.send({ type: 'ping', time: performance.now() });
   }, 1000);
-  return orientation;
+  return { pose: orientation, connected: () => phones > 0 };
 }

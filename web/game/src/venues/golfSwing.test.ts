@@ -43,12 +43,12 @@ function player({ heading, grip, slope }: (typeof players)[number]) {
       for (let i = 0; i < seconds * 60; i++) read(at, 0, 0);
     },
     // Returns the strike if the club passed the ball on the way.
-    move: (to: number, wrists = 0) => {
+    move: (to: number, wrists = 0, speed = 300) => {
       let strike: Strike | undefined;
       const steps = Math.ceil(Math.abs(to - at) / 12) || 1,
         from = at;
       for (let i = 1; i <= steps; i++)
-        strike = read(from + ((to - from) * i) / steps, wrists) ?? strike;
+        strike = read(from + ((to - from) * i) / steps, wrists, speed) ?? strike;
       at = to;
       return strike;
     },
@@ -73,6 +73,21 @@ for (const kind of players)
     move(0, -20);
     assert.ok(swing.face() < -10, `rolled closed ${swing.face()}`);
   });
+
+void test('the hands pass where a golfer has them', () => {
+  const { swing, move } = player(players[0]);
+  // From between the shoulders, 0.6 above where the hands start.
+  const rise = (degrees: number) => {
+    move(degrees);
+    return swing.hands.y - 0.6;
+  };
+  assert.ok(rise(-90) < -0.35, 'near the thigh with the shaft level');
+  assert.ok(Math.abs(rise(-180)) < 0.12, 'level with the shoulders with the shaft upright');
+  assert.ok(rise(-255) > 0.1, 'above the shoulders at the top');
+  move(0);
+  move(90);
+  assert.ok(-swing.hands.z > 0.4, `thrown out toward the target ${-swing.hands.z}`);
+});
 
 void test('the hands move without jumps', () => {
   const { swing, move } = player(players[0]);
@@ -101,6 +116,17 @@ void test('settling over the ball is not a shot', () => {
   const { move } = player(players[0]);
   move(-15);
   assert.equal(move(15), undefined);
+});
+
+void test('a gentle tap counts only with a putter', () => {
+  const { swing, move } = player(players[0]);
+  move(-15, 0, 80);
+  assert.equal(move(15, 0, 80), undefined, 'with an iron');
+  swing.putt(true);
+  move(-15, 0, 80);
+  assert.ok(move(15, 0, 80), 'with a putter');
+  move(-12, 0, 30);
+  assert.equal(move(12, 0, 30), undefined, 'settling over a putt');
 });
 
 void test('a big swing is forgiven more, the same both ways', () => {
@@ -132,4 +158,17 @@ void test('swinging too far around is not a shot', () => {
   assert.equal(move(-340), undefined, 'going back');
   assert.ok(move(340), 'one shot on the way through');
   assert.equal(move(60), undefined, 'lowering the club afterward');
+});
+
+void test('a new shot waits until the player holds still', () => {
+  const { swing, move, hold } = player(players[0]);
+  move(-110);
+  assert.ok(move(100));
+  swing.wait();
+  move(-60);
+  assert.equal(move(20), undefined, 'lowering the club');
+  move(0);
+  hold(0.5);
+  move(-110);
+  assert.ok(move(100));
 });
