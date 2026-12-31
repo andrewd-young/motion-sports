@@ -1,4 +1,5 @@
 import type { Venue } from '../graphics/venue';
+import { treeContact } from './golfTrees.ts';
 import type { Strike } from './golfSwing';
 
 // How a golf ball leaves the club, flies, bounces and rolls. No rendering, and
@@ -99,7 +100,8 @@ const dropping = 2,
   // Share of the upward kick from the far lip that the turf does not soak up.
   kick = 0.5;
 
-export type Ground = Pick<Venue, 'height' | 'surfaces' | 'rock' | 'waterline'>;
+export type Ground = Pick<Venue, 'height' | 'surfaces' | 'rock' | 'waterline'> &
+  Partial<Pick<Venue, 'trees'>> & { treeHeight?: Venue['height'] };
 
 // Edges match the paint in golf.glsl, where a collar of fairway rings the green.
 export function surfaceAt(ground: Ground, x: number, z: number) {
@@ -147,6 +149,8 @@ export interface Shot {
   holed: boolean;
   // Whether it ended in water.
   wet: boolean;
+  // Seconds to the first deflection off wood.
+  struckTree?: number;
 }
 
 const calm = [0, 0] as const;
@@ -178,6 +182,52 @@ export function fly(
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
 
+  const contact = ground.trees?.length
+    ? treeContact(ground.trees, ground.treeHeight ?? ground.height, radius)
+    : undefined;
+  let struckTree: number | undefined;
+  function advance(i: number, slopeX = 0, slopeZ = 0) {
+    let left = step,
+      level = y;
+    // Sweep the rest of the step after a rebound, bounding work at branch forks.
+    for (let bounce = 0; bounce < 4; bounce++) {
+      // A bough flexes under a slow ball and lets it drop through.
+      const hit = contact?.(
+        x,
+        level,
+        z,
+        vx * left,
+        vy * left,
+        vz * left,
+        vx * vx + vy * vy + vz * vz > 1,
+      );
+      const dt = (hit?.at ?? 1) * left;
+      x += vx * dt;
+      level += vy * dt;
+      if (!rolling) y = level;
+      z += vz * dt;
+      if (!hit) return;
+      vx *= hit.drag;
+      vy *= hit.drag;
+      vz *= hit.drag;
+      if (hit.at === 1) return;
+      left -= dt;
+      const n = hit.normal;
+      if (rolling) n.set(n.x + n.y * slopeX, 0, n.z + n.y * slopeZ).normalize();
+      const into = -(vx * n.x + vy * n.y + vz * n.z);
+      if (into <= 0) return;
+      struckTree ??= i * step - left;
+      // Thinner branches yield more. A glancing blow keeps most of its speed.
+      const firm = hit.branch ? Math.min(1, hit.width / 0.14) : 1;
+      const keep = 1 - 0.23 * firm;
+      const push = into * 1.15 * firm;
+      vx = vx * keep + push * n.x;
+      vz = vz * keep + push * n.z;
+      vy = rolling ? vx * slopeX + vz * slopeZ : vy * keep + push * n.y;
+      turning *= keep;
+    }
+  }
+
   for (let i = 1; i <= longest; i++) {
     if (!rolling) {
       // The air acts on the ball's speed through it, which wind changes. Putts hop off
@@ -196,9 +246,7 @@ export function fly(
       vx += (-slow * alongX - (up * rise * alongX) / level - (side * alongZ) / level) * step;
       vy += (-slow * vy + (up * level) / (v || 1) - gravity) * step;
       vz += (-slow * alongZ - (up * rise * alongZ) / level + (side * alongX) / level) * step;
-      x += vx * step;
-      y += vy * step;
-      z += vz * step;
+      advance(i);
       const floor = ground.height(x, z) + radius;
       if (y <= floor) {
         landed ||= i * step;
@@ -237,8 +285,13 @@ export function fly(
       vx *= slowed;
       vz *= slowed;
       vy = vx * slopeX + vz * slopeZ;
-      x += vx * step;
-      z += vz * step;
+      advance(i, slopeX, slopeZ);
+      // A trunk can hold the ball on a slope too steep for turf alone.
+      const tenth = Math.round(0.1 / step);
+      if (struckTree !== undefined && i >= tenth && Math.hypot(vx, vz) < 0.05) {
+        const then = path.length - 3 * tenth;
+        if (Math.hypot(x - path[then], z - path[then + 2]) < 0.0005) break;
+      }
       if (hole) {
         const inX = hole[0] - x,
           inZ = hole[1] - z,
@@ -311,6 +364,7 @@ export function fly(
     stopped: (path.length / 3 - 1) * step,
     holed,
     wet,
+    ...(struckTree !== undefined && { struckTree }),
   };
 }
 

@@ -1,20 +1,21 @@
 import * as T from 'three';
+import type { EvergreenOutline } from './evergreenShape';
 import type { grove } from './grove';
-import { random } from './random';
+import { random } from './random.ts';
 import type { Tree } from './trees';
 import type { Venue } from './venue';
 
 // A coconut palm: a slim ringed trunk that leans and then turns up toward the light,
 // under a crown of arching fronds.
 export function palm(
-  { grow }: ReturnType<typeof grove>,
+  target: ReturnType<typeof grove> | EvergreenOutline,
   { x, z, radius, height, tone = [1, 1, 1] }: Tree,
   ground: Venue['height'],
 ) {
   const rand = random(`${x},${z}`);
   const tall = height ?? radius * (1.9 + 1.1 * rand());
   const root = new T.Vector3(x, ground(x, z) - 0.1, z);
-  const { wood, spray } = grow(root, tall + 1.5, 'palm');
+
   const way = rand() * 6.28,
     lean = tall * (0.06 + 0.3 * rand() ** 1.6),
     sway = 0.05 * tall * (rand() - 0.5);
@@ -29,6 +30,8 @@ export function palm(
   };
   const girth = 0.13 + 0.008 * tall;
   const steps = Array.from({ length: 13 }, (_, i) => (i / 12) ** 1.3);
+  const { wood, spray } =
+    'grow' in target ? target.grow(root, tall + 1.5, 'palm') : { wood: target, spray: undefined };
   wood.tube(
     steps.map(at),
     // A swollen foot, and a slight bulge where the fronds grow.
@@ -36,6 +39,12 @@ export function palm(
   );
 
   const crown = at(1);
+  if (!spray) {
+    // The fronds turn around their middles, about halfway out from the crown.
+    const reach = 1.75 + 0.1 * tall ** 0.7;
+    wood.leaves(crown, 1.65 * reach, reach, 1.65 * reach);
+    return;
+  }
   const color = new T.Color(),
     out = new T.Vector3(),
     side = new T.Vector3(),

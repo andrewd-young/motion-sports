@@ -141,7 +141,7 @@ function slopeTo({ height }: Ground, [x, , z]: Spot, hole: Hole) {
 
 // The same ground, measured every quarter of a metre and only where asked. Real venues
 // are too slow to fly a shot over again each time the player turns.
-function sketch({ height, surfaces, rock, waterline }: Ground): Ground {
+function sketch({ height, surfaces, rock, waterline, trees }: Ground): Ground {
   const cell = 0.25,
     heights = new Map<number, number>(),
     edges = new Map<number, ReturnType<Ground['surfaces']>>();
@@ -155,6 +155,9 @@ function sketch({ height, surfaces, rock, waterline }: Ground): Ground {
   return {
     rock,
     waterline,
+    trees,
+    // The preview and actual strike share the exact same tree bases.
+    treeHeight: height,
     height(x, z) {
       const i = Math.floor(x / cell),
         j = Math.floor(z / cell),

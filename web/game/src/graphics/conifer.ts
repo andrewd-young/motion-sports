@@ -1,6 +1,7 @@
 import * as T from 'three';
+import type { EvergreenOutline } from './evergreenShape';
 import type { grove } from './grove';
-import { random } from './random';
+import { random } from './random.ts';
 import type { Tree } from './trees';
 import type { Venue } from './venue';
 
@@ -12,7 +13,7 @@ const sprayReach = 1.02;
 // lower down. Past about 25 m it is an old tree, with a massive fluted trunk that is
 // bare to a third of its height and an open, uneven crown.
 export function conifer(
-  { grow }: ReturnType<typeof grove>,
+  target: ReturnType<typeof grove> | EvergreenOutline,
   { x, z, radius, height, tone = [1, 1, 1] }: Tree,
   ground: Venue['height'],
 ) {
@@ -20,7 +21,8 @@ export function conifer(
   const tall = height ?? radius * (3.6 + 1.3 * rand());
   const old = smoothstep(tall, 21, 34);
   const root = new T.Vector3(x, ground(x, z) - 0.1, z);
-  const { wood, spray } = grow(root, tall, 'cedar');
+  const { wood, spray } =
+    'grow' in target ? target.grow(root, tall, 'cedar') : { wood: target, spray: undefined };
   // The same stand includes full skirts, high open crowns and narrow spires.
   // Wind shortens the branches on one flank and bows the upper trunk away.
   const form = rand(),
@@ -60,6 +62,12 @@ export function conifer(
 
   const clear = tall * lerp(0.1 + 0.085 * rand() + 0.25 * open, 0.3, old),
     crown = tall - clear;
+  if (!spray) {
+    // Overlapping lower and upper skirts approximate the narrowing crown.
+    const width = reach * (0.74 + 0.18 * old);
+    wood.leaves(at((clear + 0.28 * crown) / tall), width, 0.36 * crown, width);
+    wood.leaves(at((clear + 0.7 * crown) / tall), width * 0.56, 0.31 * crown, width * 0.56);
+  }
   const color = new T.Color(),
     along = new T.Vector3(),
     side = new T.Vector3(),
@@ -129,30 +137,39 @@ export function conifer(
     const stations = Math.max(1, Math.ceil((length * 0.86) / (size * 0.74)));
     for (let k = 0; k < stations; k++) {
       const s = clamp(1 - ((k + 0.36) * size * 0.74) / length, 0.12, 1);
-      const center = point(s);
-      const slope = point(s + 0.05)
-        .sub(point(s - 0.05))
-        .normalize();
+      const center = spray && point(s);
+      const slope =
+        spray &&
+        point(s + 0.05)
+          .sub(point(s - 0.05))
+          .normalize();
       // Wide boughs fork, so sprays fan out to both sides of all but the tip.
       const pair = k === 0 ? [0] : [-1, 1];
       for (const hand of pair) {
+        // The next bough must start at the same seed even when we skip drawing needles.
+        const fan = hand * (0.5 + 0.4 * rand()),
+          twist = hand * 0.3 + (rand() - 0.5) * 0.7,
+          lift = (rand() - 0.6) * 0.16,
+          lit = (0.3 + 0.7 * s) * (0.55 + 0.45 * t) * (0.7 + 0.6 * rand()),
+          scale = size * (0.88 + 0.26 * rand());
+        if (!spray || !center || !slope) continue;
         const out = slope
           .clone()
-          .addScaledVector(side.set(-along.z, 0, along.x), hand * (0.5 + 0.4 * rand()))
+          .addScaledVector(side.set(-along.z, 0, along.x), fan)
           .normalize();
         side.set(0, 1, 0).cross(out).normalize();
         up.crossVectors(out, side);
         q.setFromRotationMatrix(basis.makeBasis(out, side, up));
-        q.multiply(roll.setFromAxisAngle(forward, hand * 0.3 + (rand() - 0.5) * 0.7));
+        q.multiply(roll.setFromAxisAngle(forward, twist));
         const where = center
           .clone()
           .addScaledVector(out, hand ? size * 0.35 : 0)
-          .add(new T.Vector3(0, (rand() - 0.6) * 0.16, 0));
-        const lit = (0.3 + 0.7 * s) * (0.55 + 0.45 * t) * (0.7 + 0.6 * rand());
-        spray('needle', where, q, size * (0.88 + 0.26 * rand()), paint(lit));
+          .add(new T.Vector3(0, lift, 0));
+        spray('needle', where, q, scale, paint(lit));
       }
     }
   }
+  if (!spray) return;
   // The leader stands in a tuft of its own.
   for (let i = 0; i < 4; i++) {
     along.set(Math.cos(i * 1.6), 2.2, Math.sin(i * 1.6)).normalize();
