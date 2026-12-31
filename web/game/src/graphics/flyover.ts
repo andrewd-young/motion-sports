@@ -19,7 +19,7 @@ const clear = 1.2;
 const smooth = (points: T.Vector3[]) => new T.CatmullRomCurve3(points, false, 'centripetal');
 
 // The surface, or the top of any tree here. Trees are measured generously.
-const crown = ({ radius, habit }: Tree) => radius * (habit === 'pine' ? 1 : 2.1) + 2;
+const crown = ({ radius, habit }: Tree) => radius * (habit === 'pine' ? 1.15 : 3) + 2;
 export function top(place: Setting, x: number, z: number) {
   let y = surface(place, x, z);
   for (const tree of place.trees)

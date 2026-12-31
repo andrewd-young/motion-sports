@@ -169,8 +169,8 @@ export function golfHud() {
       playing = phase === 'ready',
       moving = phase === 'moving',
       swinging = playing && mode !== 'choose',
-      // The stroke just played, shown until the next is set up.
-      played = moving ? now.stroke : phase === 'stopped' ? last : undefined,
+      // The stroke just played, shown while the ball moves.
+      played = moving ? now.stroke : undefined,
       heading = `Par ${now.par} · Stroke ${stroke}`,
       penalty = phase === 'stopped' ? last?.penalty : undefined;
     if (playing) ready(now, heading);

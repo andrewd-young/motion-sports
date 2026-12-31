@@ -171,13 +171,13 @@ void test('a ball in water is dropped where it went in, for a stroke', () => {
 });
 
 void test('with only water behind it, a ball is dropped back across the water', () => {
-  // It lands on an island green, then runs off the back of it or falls short of it.
+  // It carries an island green, and there is no room on that for a drop behind where it crossed.
   const round = from(
     -1,
     130,
     pond((x, z) => Math.hypot(x, z) > 12 && z < 100),
   );
-  const { shot, result } = round.play({ ...full, speed: 790 });
+  const { shot, result } = round.play({ ...full, speed: 900 });
   assert.equal(result, 'water');
   const { path } = shot;
   let i = path.length - 3;
