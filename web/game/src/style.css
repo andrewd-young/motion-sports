@@ -463,6 +463,20 @@ h2 {
   translate: -50%;
 }
 
+#banner.penalty {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  padding: 0.5rem 1.75rem;
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+}
+
+#banner small {
+  color: #c22b23;
+  font-size: 1.1875rem;
+}
+
 #scorecard {
   right: 1.5rem;
   bottom: 1.875rem;

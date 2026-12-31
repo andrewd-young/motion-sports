@@ -23,7 +23,7 @@ import {
 } from './golfFlight.ts';
 import type { Route } from './golfHole.ts';
 import type { Strike } from './golfSwing.ts';
-import { mix, path } from './shapes.ts';
+import { mix, path, type Shape } from './shapes.ts';
 
 // The rules of a hole and the choices made for the player: where the ball is
 // played from, which way they face and which club they hold. No rendering.
@@ -40,9 +40,11 @@ export const usual = (size: number) => ({
   backswing: size * fullBackswing,
   speed: 700 * size ** 0.45,
 });
-// The fourth edge a golf venue gives is the open ground between the trees. A
-// ball further into the woods than this is lost.
-const findable = 4;
+// The fourth edge a golf venue gives is the open ground between the trees. A ball further
+// past it than this is out of bounds, or in the hazard if that is what it went into.
+const playable = 4;
+// The longest club but the putter, which the rules measure a drop with.
+const clubLength = 1.14;
 // This close to a point on the way to the pin, aim for the next. Wide enough that a
 // weak drive is not followed by a chip to where it should have finished.
 const reached = 60;
@@ -232,7 +234,8 @@ interface Progress {
   stance?: Stance;
 }
 
-export type Result = 'lies' | 'lost' | 'water' | 'holed';
+// Water and hazards are what the rules call penalty areas.
+export type Result = 'lies' | 'out' | 'water' | 'hazard' | 'holed';
 
 export function golfRound(
   ground: Ground,
@@ -241,6 +244,8 @@ export function golfRound(
   routes: readonly Route[] = direct,
   // Metres per second along x and z. Read once for each shot.
   wind?: () => readonly [x: number, z: number],
+  // Metres to the edge of any other ground a ball cannot be played from, negative in it.
+  hazard?: Shape,
 ) {
   const start: Progress = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
   let now = { ...start },
@@ -374,6 +379,59 @@ export function golfRound(
     };
   }
 
+  const fromPin = (x: number, z: number) => Math.hypot(x - pin[0], z - pin[1]);
+  // Above zero outside every penalty area. Only the sign means the same everywhere: it is
+  // a height above water, but a distance from a hazard.
+  const clear: Shape = (x, z) =>
+    Math.min(
+      ground.height(x, z) - (ground.waterline?.(x, z) ?? -Infinity),
+      hazard?.(x, z) ?? Infinity,
+    );
+  // The best lie within this many metres of a point, no nearer the hole than it, in bounds
+  // and out of any penalty area. Undefined if there is none.
+  function dropNear([x, z]: Hole, within: number): Spot | undefined {
+    const least = fromPin(x, z),
+      around = 24;
+    let best: Spot | undefined,
+      most = -Infinity;
+    for (const share of [1, 0.6, 0.2])
+      for (let i = 0; i < around; i++) {
+        const angle = (2 * Math.PI * i) / around,
+          atX = x + share * within * Math.cos(angle),
+          atZ = z + share * within * Math.sin(angle);
+        // Before measuring the ground, which is slow.
+        if (fromPin(atX, atZ) < least) continue;
+        const room = clear(atX, atZ);
+        if (room <= 0 || ground.surfaces(atX, atZ)[3] <= 0) continue;
+        // The lie matters most, then being well clear of the edge.
+        const worth = 100 * surfaceAt(ground, atX, atZ).power + Math.min(room, within);
+        if (worth <= most) continue;
+        most = worth;
+        best = [atX, ground.height(atX, atZ) + radius, atZ];
+      }
+    return best;
+  }
+  // Where to drop a ball that ended in a penalty area (rule 17.1d). Undefined when playing
+  // again from the same place is as near the hole.
+  function relief({ path }: Shot, [fromX, , fromZ]: Spot): Spot | undefined {
+    // Where it last crossed the edge, whether in the air or along the ground.
+    let i = path.length - 3;
+    while (i >= 0 && clear(path[i], path[i + 2]) <= 0) i -= 3;
+    if (i < 0) return;
+    const crossed = [path[i], path[i + 2]] as const,
+      away = fromPin(...crossed),
+      before = fromPin(fromX, fromZ);
+    // Within two clubs of there. If that is all water or nearer the hole, as on the far side
+    // of a pond, then within one of the first playable point straight back from the hole.
+    let spot = dropNear(crossed, 2 * clubLength);
+    for (let back = away + 1; !spot && back < before; back++) {
+      const x = mix(pin[0], crossed[0], back / away),
+        z = mix(pin[1], crossed[1], back / away);
+      if (clear(x, z) > 0 && ground.surfaces(x, z)[3] > 0) spot = dropNear([x, z], clubLength);
+    }
+    return spot && fromPin(spot[0], spot[2]) < before ? spot : undefined;
+  }
+
   return {
     strokes: () => now.strokes,
     holed: () => now.holed,
@@ -442,15 +500,21 @@ export function golfRound(
         now.holed = true;
         return { shot, result: 'holed' };
       }
-      // A ball lost or in water costs a stroke and is played again from the same place.
-      const lost = shot.wet ? 'water' : ground.surfaces(x, z)[3] < -findable && 'lost';
-      if (lost) {
+      let result: Result = 'lies';
+      if (shot.wet) result = 'water';
+      else if ((hazard?.(x, z) ?? Infinity) < -playable) result = 'hazard';
+      else if (ground.surfaces(x, z)[3] < -playable) result = 'out';
+      let next: Spot | undefined = [x, y, z];
+      if (result !== 'lies') {
         now.strokes++;
-        return { shot, result: lost };
+        // Out of bounds is always played again from the same place (rule 18.2).
+        next = result === 'out' ? undefined : relief(shot, at);
       }
-      now.ball = [x, y, z];
-      reconsider();
-      return { shot, result: 'lies' };
+      if (next) {
+        now.ball = next;
+        reconsider();
+      }
+      return { shot, result };
     },
     // Take back the last shot, with its strokes and choices. Returns whether there was
     // one. Only the last is kept.

@@ -64,7 +64,10 @@ Rough takes about a sixth off a shot and sand about a third. The breeze that swa
 the ball, and the game does not allow for it. A dotted line runs from the ball the way it is aimed, to a
 yellow mark where a good shot should finish. The ball leaves a yellow line in the air and along the ground,
 or a red one if it was hit too hard for the target. A putt starts aimed straight at the hole, so turn it to
-allow for the slope. The bar shows how firmly to hit it. A ball lost in the woods or the water costs a stroke and is played again from the same place.
+allow for the slope. The bar shows how firmly to hit it.
+A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
+hole. If there is no room there, it is dropped further back in line with the hole. One out of bounds, or
+with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
 Only right-handed play is supported so far.
 
 Until someone plays, the camera shows off the hole behind a panel with its map and details. The
