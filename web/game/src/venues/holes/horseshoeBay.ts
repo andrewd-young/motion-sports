@@ -25,7 +25,8 @@ const lobes: Ellipse[] = [
 ];
 const green: Shape = (x, z) => join(ellipse(x, z, lobes[0]), ellipse(x, z, lobes[1]), 6);
 
-const bay: Ellipse = { at: [-38, -34], size: [93, 66], turn: 0 };
+// Kept back from the green, to leave room for a slope down to the beach.
+const bay: Ellipse = { at: [-48, -34], size: [83, 66], turn: 0 };
 const mouth: Point[] = [
   [-40, 20],
   [-44, 70],
@@ -33,7 +34,7 @@ const mouth: Point[] = [
 // The coast swings inland on either side of the hole.
 const coast = (x: number) => 32 - 14 * (1 - Math.exp(-(((x + 45) / 150) ** 2)));
 const water: Shape = (x, z) =>
-  Math.min(join(ellipse(x, z, bay), path(x, z, mouth) - 62, 22), coast(x) - z) +
+  join(join(ellipse(x, z, bay), path(x, z, mouth) - 62, 22), coast(x) - z, 20) +
   9 * wobble(x, z, 0.05);
 const bounds: Shape = (x, z) =>
   Math.min(
@@ -48,8 +49,11 @@ const hills: Shape = (x, z) =>
   3.4 +
   7 * noise(x * 0.018 + 4, z * 0.018 + 8) +
   1.6 * noise(x * 0.054 + 4, z * 0.054) +
-  // Wooded hills close in the far side.
-  20 * smooth(0, 60, bounds(x, z)) * smooth(20, 120, Math.abs(x + 45) * 0.6 - z);
+  // Wooded hills close in the far side, well back from the sea.
+  20 *
+    smooth(0, 60, bounds(x, z)) *
+    smooth(20, 110, water(x, z)) *
+    smooth(20, 120, Math.abs(x + 45) * 0.6 - z);
 // They ease down toward the green, so it does not sit in a bowl.
 const land: Shape = (x, z) => mix(greenLevel + 1, hills(x, z), smooth(0, 55, green(x, z)));
 

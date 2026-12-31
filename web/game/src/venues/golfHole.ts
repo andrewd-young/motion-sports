@@ -48,8 +48,10 @@ export interface Plan {
 }
 export type GolfHole = ReturnType<typeof golfHole>;
 
-// Metres of beach above the waterline, and its rise per metre.
+// Metres of beach above the waterline, metres from there to where the land has its own
+// height again, and the rise of the beach per metre.
 const beach = 7,
+  bank = 30,
   shoreSlope = 0.11,
   deepest = 6;
 
@@ -64,14 +66,19 @@ export function golfHole(plan: Plan) {
     lobes.map((lobe) => ellipse(x, z, lobe)).reduce((a, b) => join(a, b, 3.6)) +
     0.5 * wobble(x, z, 0.35);
   const bunkerSand: Shape = (x, z) => Math.min(...bunkers.map((b) => bunkerEdge(x, z, b)));
+  // Metres to the waterline. A plan only gives a rough distance, which would leave the
+  // beach wide in some places and narrow in others, so correct it by how fast it changes.
+  // That jumps along a headland, between one shore and the other, so it fades up the bank.
+  const shoreline: Shape = (x, z) => {
+    if (!water) return Infinity;
+    const d = water.edge(x, z);
+    if (d > bank) return d;
+    const rate = Math.hypot(water.edge(x + 1, z) - d, water.edge(x, z + 1) - d);
+    return d / mix(Math.max(0.7, rate), 1, smooth(beach, bank, d));
+  };
   // The beach and the bed below it are sand too.
   const sand: Shape = water
-    ? (x, z) =>
-        Math.min(
-          bunkerSand(x, z),
-          // Turf wraps the green even where the shore is close.
-          Math.max(water.edge(x, z) - beach - 3 * wobble(x, z, 0.12), 5 - green(x, z)),
-        )
+    ? (x, z) => Math.min(bunkerSand(x, z), shoreline(x, z) - beach - 3 * wobble(x, z, 0.05))
     : bunkerSand;
   const fairway: Shape = (x, z) =>
     Math.min(...tees.map(({ at, half }) => box(x, z, at, half)), plan.fairway(x, z));
@@ -79,10 +86,10 @@ export function golfHole(plan: Plan) {
   // Land runs down to an even beach, and on below the water.
   const land: Shape = water
     ? (x, z) => {
-        const d = water.edge(x, z);
-        if (d > 24) return plan.land(x, z);
+        const d = shoreline(x, z);
+        if (d > bank) return plan.land(x, z);
         const shore = water.level + Math.max(-deepest, shoreSlope * d);
-        return mix(shore, plan.land(x, z), smooth(0.7 * beach, 24, d));
+        return mix(shore, plan.land(x, z), smooth(beach, bank, d));
       }
     : plan.land;
   const teeLevels = tees.map(({ at, raise }) => land(...at) + raise);
@@ -94,11 +101,7 @@ export function golfHole(plan: Plan) {
       y = mix(teeLevels[i], y, smooth(0.6, ease, box(x, z, at, half)));
     });
     const g = green(x, z);
-    if (g > 16) return y;
-    // Ground slopes away from the green, faster where the shore is close, so that it
-    // neither buries the beach nor fills in the water.
-    const shore = water ? smooth(2.4 * beach, beach, water.edge(x, z)) * smooth(1, 6, g) : 0;
-    return mix(plan.greenTop(x, z), y, Math.max(shore, smooth(1.5, 16, g)));
+    return g < 16 ? mix(plan.greenTop(x, z), y, smooth(1.5, 16, g)) : y;
   }
 
   const digs = bunkers.map((bunker) => {
