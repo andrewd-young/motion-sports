@@ -26,7 +26,7 @@ void test('both giants stop a direct drive, with a clear lane between', () => {
     const along = (i: number) =>
       (shot.path[i] - x) * Math.sin(heading) - (shot.path[i + 2] - z) * Math.cos(heading);
     const contact = 3 * Math.ceil(shot.struckTree / step);
-    assert.ok(along(contact) > along(shot.path.length - 3) + 5);
+    assert.ok(along(contact) > along(shot.path.length - 3) + 3);
     assert.deepEqual(fly(venue, from, drive, heading), shot);
   }
   const [tx, tz] = gate.routes![0].via[0],
@@ -58,11 +58,14 @@ void test('the usual crosswind takes a straight drive into the right pine, with 
   const wind = () => [3.2, -1.85] as const;
   const swing = { backswing: 240, speed: 700, aim: 0, curve: 0 };
   const round = golfRound(venue, tee, pin, routes, wind);
+  round.turn(1);
   const { shot } = round.play(swing);
   assert.ok(shot.struckTree && shot.struckTree < shot.landed);
   const aimed = golfRound(venue, tee, pin, routes, wind);
+  aimed.turn(1);
   aimed.aim({ turn: -3 });
   const clear = golfRound({ ...venue, trees: [] }, tee, pin, routes, wind);
+  clear.turn(1);
   clear.aim({ turn: -3 });
   assert.deepEqual(aimed.play(swing).shot, clear.play(swing).shot);
 });

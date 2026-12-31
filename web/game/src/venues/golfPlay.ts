@@ -83,6 +83,13 @@ const swingBack = 4.8,
 // Never less than this above the ball, however far the ground drops away behind it, or the
 // view would look up into the bank.
 const overBall = 1.3;
+// Where the ground climbs behind the ball the camera may come this close to it, to look down
+// less steeply.
+const lowEye = 1;
+// Radians below and above the middle of the page that the ball and the target may be. The
+// view tips up to show a target that is higher than that, as long as the ball stays in.
+const ballLow = 0.3,
+  targetHigh = 0.32;
 // A putt is seen straight down the line to the hole, so aiming moves the line and not
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
@@ -244,9 +251,19 @@ export function golfPlay(
       dz = -Math.cos(faced);
     const x = at.x - swingBack * dx,
       z = at.z - swingBack * dz,
-      eye = eyeOver(x, z, dx, dz);
+      ground = venue.height(x, z),
+      eye = Math.max(lowEye, Math.min(eyeOver(x, z, dx, dz), at.y + tallest - ground)),
+      up = Math.max(ground + eye, lowest) - at.y;
+    const { target } = round.stance();
+    const toTarget = Math.atan2(
+      venue.height(...target) + 1 - at.y - up,
+      swingBack + Math.hypot(target[0] - at.x, target[1] - at.z),
+    );
     // Tip up by some of the rise, to keep both the ball and the target in view.
-    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye), lowest);
+    const usual = Math.atan2(0.8 + 0.6 * Math.max(0, eye - swingEye) - up, swingBack),
+      highest = Math.atan2(-up, swingBack) + ballLow,
+      pitch = Math.max(usual, Math.min(toTarget - targetHigh, highest));
+    face(x, z, eye, at.x, at.z, up + swingBack * Math.tan(pitch), lowest);
   }
   function holdClub() {
     club.stand(at.x, at.z, faced, round.stance().club);

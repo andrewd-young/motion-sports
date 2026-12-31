@@ -100,13 +100,6 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
     stripe*=strength;
     color*=1.+cover[LAWN]*(stripe*(.035-CONTRAST*grain)+.08*(1.-abs(dot(groundUp,view))));
     slope-=cover[LAWN]*stripe*grainDir*.043;
-    // Old, sand-filled divots left across the teeing area, clear of today's ball.
-    float d=dot(local,local);
-    if(d<6.25){
-      float wear=smoothstep(.16,.56,d)*(1.-smoothstep(2.,6.25,d));
-      float mark=smoothstep(.88,.98,noiseAt(vec2(across,dot(local,grainDir))*vec2(8.,3.7)+ROUTE[0]));
-      color=mix(color,vec3(.24,.17,.074),.55*cover[LAWN]*wear*mark);
-    }
   }
   color*=1.+cover[FINE]*(.08*band(p.x*2.4+p.y*1.3)+.08*band(p.y*2.4-p.x*1.3));
   float bunker=raked;

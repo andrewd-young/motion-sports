@@ -55,7 +55,8 @@ uniform sampler2D rockMap;
 float rockEdge(vec2 p){
   float steep=length(groundUp.xz)/max(.05,groundUp.y);
   float edge=mix(4.*(.9-steep),texture(rockMap,(p-surfaceArea.xy)/surfaceArea.zw).r,detailed(p));
-  return edge+2.2*(noiseAt(p*.45)-.5)+1.1*(noiseAt(p*2.1)-.5);
+  // Enough to break the outline. More would speckle a bank that is only just steep enough.
+  return edge+1.1*(noiseAt(p*.45)-.5)+.7*(noiseAt(p*2.1)-.5);
 }
 // Seen from above and from both sides, so walls do not smear.
 vec3 rockColor(vec3 at,out vec3 lean){
@@ -190,8 +191,9 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
     lean=vec3(slope.x,0.,slope.y);
   }
 #ifdef ROCK
-  // Turf thins to soil on its way to the rock.
-  color*=1.-.5*(1.-cover[SAND])*(1.-smoothstep(0.,.9,edge));
+  // Turf dries out on its way to the rock. Darkening it leaves black holes in shaded stone.
+  float dry=(1.-cover[SAND])*(1.-smoothstep(0.,.9,edge));
+  color=mix(color,dot(color,vec3(.3,.6,.1))*vec3(1.5,1.2,.75),.6*dry);
   if(bare>.004&&snowy<.996){
     vec3 rockLean,rock=rockColor(at,rockLean);
     // Damp stone beside the water darkens towards the bed.

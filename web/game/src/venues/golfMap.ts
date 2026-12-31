@@ -26,7 +26,7 @@ const tolerance = 0.3;
 // on this share of the longer side of the hole past the box, for maps of another shape.
 const coarse = { step: 4, tolerance: 2, least: 400, beyond: 0.2 };
 // Metres between trees in the woods. Drawing them all is too busy on a small map.
-const spacing = 11;
+const spacing = 10;
 // Metres of woods to show around the short grass.
 const margin = 20;
 // In the order to paint them, before any rock, snow and water. Sand wins over the green it
