@@ -15,16 +15,15 @@ const start = (
   wind?: typeof breeze,
 ) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard);
 
-// Usual swings of the size and club the game suggests, along every way to the pin, stay
-// dry and in bounds and end on short grass, with the breeze or without.
+// Usual swings of the size and club the game suggests, along every route or else at the
+// pin, stay dry and in bounds and end on short grass, with the breeze or without.
 for (const hole of holes)
   (hole.routes ?? [{ name: 'at the pin', via: [] }]).forEach(({ name, via }, route) => {
-    // Only a strong drive carries the bay, which has its own test.
-    if (hole === horseshoeBay && !via.length) return;
     for (const wind of [undefined, breeze])
       void test(`${hole.name}, ${name}, plays in usual swings${wind ? ' in the breeze' : ''}`, () => {
         const round = start(hole, wind);
-        for (let i = 0; i < route; i++) round.turn(1);
+        // The hole starts aimed at the pin, with these ways after that.
+        if (hole.routes) for (let i = 0; i <= route; i++) round.turn(1);
         for (let shot = 1; shot <= via.length + 1; shot++) {
           const { meant, club, lie: from } = round.stance();
           const swing = { ...full, ...usual(sizeFor(meant, club, from.power)) };
@@ -41,6 +40,7 @@ for (const hole of holes)
 void test('a weak drive around the bay still leaves a shot at the pin', () => {
   for (const speed of [587, 620, 660]) {
     const round = start(horseshoeBay, breeze);
+    round.turn(1);
     assert.equal(round.play({ ...full, speed }).result, 'lies');
     const { toTarget, toPin } = round.stance();
     assert.equal(toTarget, toPin, `${speed}`);
@@ -50,7 +50,6 @@ void test('a weak drive around the bay still leaves a shot at the pin', () => {
 void test('only a strong drive carries the bay to the green', () => {
   const over = (speed: number) => {
     const round = start(horseshoeBay, breeze);
-    round.turn(1);
     const { result } = round.play({ ...full, speed }),
       [x, , z] = round.stance().at;
     return result === 'lies' ? surfaceAt(horseshoeBay.venue, x, z).name : result;
@@ -63,6 +62,7 @@ void test('only a strong drive carries the bay to the green', () => {
 void test('a drive past the bend leaves only the pin to aim for', () => {
   for (const aim of [-10, -5, 0, 5, 10]) {
     const round = start(horseshoeBay);
+    round.turn(1);
     assert.equal(round.play({ ...full, speed: 900, aim }).result, 'lies');
     assert.equal(round.stance().toTarget, round.stance().toPin, `aim ${aim}`);
   }
@@ -100,6 +100,14 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
       }
   }
   for (const each of ['water drop', 'hazard drop', 'out again']) assert.ok(seen.has(each), each);
+});
+
+void test('every hole starts aimed straight at the pin', () => {
+  for (const hole of holes) {
+    const { heading, at } = start(hole).stance();
+    const straight = Math.atan2(hole.pin[0] - at[0], at[2] - hole.pin[1]);
+    assert.ok(Math.abs(heading - straight) < 1e-9, hole.name);
+  }
 });
 
 void test('trees stand in the rough', () => {

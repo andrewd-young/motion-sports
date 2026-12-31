@@ -247,7 +247,7 @@ export function golfHud() {
     write(cost, penalty ? '+1 stroke' : '');
     if (penalty) write(headline, last!.ended);
     if (holed) {
-      write(headline, `${scoreName(now.strokes, now.par)}!`);
+      write(headline, scoreName(now.strokes, now.par));
       write(scorecard.querySelector('h2')!, `${now.hole} · Par ${now.par}`);
       write(find('#strokes'), `${now.strokes}`);
       write(find('#to-par'), toPar(now.strokes, now.par));

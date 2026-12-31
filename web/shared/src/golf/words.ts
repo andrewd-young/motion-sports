@@ -61,9 +61,12 @@ export const practiceKey = (practice?: Practice) =>
   practice && `${practice.distance} ${practice.backswing} ${practice.speed}`;
 
 const scores = ['Albatross', 'Eagle', 'Birdie', 'Par', 'Bogey', 'Double bogey', 'Triple bogey'];
+// Only par or better is worth an exclamation mark.
 export function scoreName(strokes: number, par: number) {
-  if (strokes === 1) return 'Hole in one';
-  return scores[strokes - par + 3] ?? `${strokes - par} over par`;
+  if (strokes === 1) return 'Hole in one!';
+  const over = strokes - par,
+    name = scores[over + 3] ?? `${over} over par`;
+  return over > 0 ? name : `${name}!`;
 }
 export function toPar(strokes: number, par: number) {
   const over = strokes - par;

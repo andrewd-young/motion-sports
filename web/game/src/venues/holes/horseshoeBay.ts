@@ -64,10 +64,7 @@ export default golfHole({
   area: { left: -240, right: 142, far: -228, near: 60 },
   tees: [{ at: [-183, 1], half: [4, 5], raise: 2.4, ease: 13 }],
   pin,
-  routes: [
-    { name: 'Around the bay', via: [bend] },
-    { name: 'Over the water', via: [] },
-  ],
+  routes: [{ name: 'Around the bay', via: [bend] }],
   land,
   fairway: (x, z) => path(x, z, arc) - 17 + 5 * wobble(x, z, 0.06),
   green,

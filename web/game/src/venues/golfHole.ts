@@ -12,7 +12,7 @@ export interface Bunker {
   target: Point;
   depth: number;
 }
-// A way to play the hole: points to aim for before the pin.
+// A way to play the hole other than straight at the pin: points to aim for before it.
 export interface Route {
   name: string;
   via: readonly Point[];
@@ -28,7 +28,8 @@ export interface Plan {
   // this many metres from its edge.
   tees: { at: Point; half: Point; raise: number; ease: number }[];
   pin: Point;
-  // Only needed when there is a choice, or somewhere to aim before the pin.
+  // Only needed when there is somewhere to aim before the pin. The game starts out aimed
+  // straight at it.
   routes?: Route[];
   // Height of the land alone, before tees, green, bunkers and shore are shaped into it.
   land: Shape;
@@ -285,7 +286,8 @@ export function golfHole(plan: Plan) {
     depth = near - far,
     size = (width * depth) / 36_750;
 
-  // Tall plants keep clear of the lines the game aims along.
+  // Tall plants keep clear of the routes, but can stand in the way of a shot straight at
+  // the pin on a hole that has them.
   const lines = (plan.routes ?? [{ via: [] }]).map(({ via }) => [tee, ...via, pin]);
   const offLine: Shape = (x, z) => Math.min(...lines.map((line) => path(x, z, line)));
 

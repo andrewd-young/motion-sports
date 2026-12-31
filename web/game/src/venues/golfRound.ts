@@ -50,7 +50,8 @@ const clubLength = 1.14;
 const reached = 60;
 const offTee = clubs,
   offGround = clubs.filter((club) => club !== driver);
-const direct: readonly Route[] = [{ name: 'At the pin', via: [] }];
+// How every hole starts. The better way to play it is for the player to find.
+const direct: Route = { name: 'At the pin', via: [] };
 
 const level: Ground = { height: () => 0, surfaces: () => [-9, 9, 9, 9] };
 const away = ({ path }: Shot, i = path.length - 3) =>
@@ -241,12 +242,14 @@ export function golfRound(
   ground: Ground,
   tee: Spot,
   pin: Hole,
-  routes: readonly Route[] = direct,
+  // Other ways to play the hole, for a player who asks for them.
+  others: readonly Route[] = [],
   // Metres per second along x and z. Read once for each shot.
   wind?: () => readonly [x: number, z: number],
   // Metres to the edge of any other ground a ball cannot be played from, negative in it.
   hazard?: Shape,
 ) {
+  const routes = [direct, ...others];
   const start: Progress = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
   let now = { ...start },
     // How things stood before the last shot.
@@ -525,7 +528,7 @@ export function golfRound(
       return true;
     },
     restart() {
-      now = { ...start, route: now.route };
+      now = { ...start };
       before = undefined;
     },
   };

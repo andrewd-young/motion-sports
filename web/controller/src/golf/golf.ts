@@ -201,7 +201,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       write('#shape', curveName(curve));
     },
     finished({ strokes, par, round }) {
-      write('#finished h1', `${scoreName(strokes, par)}!`);
+      write('#finished h1', scoreName(strokes, par));
       write(
         '#finished p',
         `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'} · ${toPar(strokes, par)}`,

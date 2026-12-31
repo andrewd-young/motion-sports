@@ -94,7 +94,8 @@ A practice par 3 opens by default. A hole's name in the game's address opens it 
 | 8    | `broken-canyon`   | 5   | Over a canyon twice, then onto a rock tower        |
 | 9    | `the-falls`       | 5   | Up three terraces to a green between waterfalls    |
 
-At the ball, the left and right arrow keys choose between ways to play the hole. Each hole is one
+Every hole starts aimed straight at the pin, which is not always the best way to play it. At the ball, where
+there are other ways, the left and right arrow keys choose. Each hole is one
 file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mountains get them from
 `mountains.ts`, which carves them as the hole loads.
 
