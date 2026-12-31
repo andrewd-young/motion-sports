@@ -186,6 +186,9 @@ export default golfHole({
     slope: 0.3,
     basin: true,
   },
+  time: 16 * 60 + 35,
+  haze: 0.00085,
+  landmark: { kind: 'chalet', at: [83, -193], yaw: -0.55 },
   views: [
     [[105, 72], 2.1, landing],
     [[34, -40], 1.8, [-4, -82]],

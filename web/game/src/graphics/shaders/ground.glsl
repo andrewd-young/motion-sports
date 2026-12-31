@@ -105,6 +105,16 @@ vec3 rockColor(vec3 at,out vec3 lean){
   vec2 streaks=vec2(noiseAt(vec2(at.z*.5,at.y*.045)),noiseAt(vec2(at.x*.5,at.y*.045)));
   color*=1.-.4*dot(facing.xz,smoothstep(.45,.85,streaks));
   color*=.75+.3*noiseAt(at.xz*.021+at.y*.013)+.22*noiseAt(at.xz*.11+at.y*.09);
+  // Long joints break up the scan on tall rock faces. Fade fine seams
+  // before they fall below a pixel on the far skyline.
+  float wall=(1.-facing.y)*(1.-smoothstep(.18,1.1,max(length(dx),length(dy))));
+  if(wall>.01){
+    vec2 seam=at.xz*.19+at.y*vec2(.032,-.015);
+    float split=noiseAt(seam+.13*noiseAt(at.xz*.9+at.y*.4));
+    float cleft=1.-smoothstep(.006,.068,abs(split-.49));
+    float iron=smoothstep(.55,.85,split);
+    color*=1.-wall*(.32*cleft+vec3(.035,.095,.14)*iron);
+  }
   // Dust and gravel gather where it is level enough to hold them.
   float hold=smoothstep(.86,.97,groundUp.y+.12*(noiseAt(at.xz*.5)-.5));
   if(hold>0.){
@@ -155,6 +165,9 @@ vec3 turfColor(vec2 p,vec4 edges,out vec2 slope){
 vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   vec2 p=at.xz;
   groundUp=up;
+#ifdef ROCK
+  if(landShade.z>0.)return rockColor(at,lean)*landShade.z;
+#endif
   float near=detailed(p);
   vec4 edges=texture(surfaceMap,(p-surfaceArea.xy)/surfaceArea.zw);
   if(near<1.)edges=mix(textureLod(farSurfaceMap,p/(2.*horizon)+.5,0.),edges,near);
@@ -181,6 +194,9 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   color*=1.-.5*(1.-cover[SAND])*(1.-smoothstep(0.,.9,edge));
   if(bare>.004&&snowy<.996){
     vec3 rockLean,rock=rockColor(at,rockLean);
+    // Damp stone beside the water darkens towards the bed.
+    float damp=(1.-smoothstep(.4,4.,edges.b))*(1.-smoothstep(.45,.9,groundUp.y));
+    rock*=1.-damp*vec3(.37,.28,.23);
     color=mix(color,rock,bare);
     lean=mix(lean,rockLean,bare);
   }

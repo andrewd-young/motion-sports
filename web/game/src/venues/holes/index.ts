@@ -31,6 +31,7 @@ export async function loadHole(id: string): Promise<Hole> {
     venue: {
       ...venue,
       paint: `const vec3 HOLE=${circle([...pin, cup])};
+const vec2 TEE=vec2(${hole.tee.map((n) => n.toFixed(4)).join()});
 const vec3 RAKED[]=vec3[](${(raked.length ? raked : [[0, 0, 0]]).map(circle).join()});
 const bool DESERT=${desert};
 ${paint}`,

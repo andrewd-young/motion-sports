@@ -143,6 +143,10 @@ export default golfHole({
   woods: groves,
   spacing: 5,
   water: { level: 0, edge: (x, z) => -islands(x, z), look: 'sea', beach: 6, bank: 17 },
+  time: 10 * 60 + 40,
+  haze: 0.00055,
+  clouds: 0.17,
+  landmark: { kind: 'sailboat', at: [75, -119], yaw: 0.42 },
   views: [
     [[0, 64.6], 2.1, small],
     [big[0], 1.8, big[1]],

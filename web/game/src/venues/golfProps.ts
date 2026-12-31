@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { flagIn, golfCup } from './golfCup';
+import { addLandmark } from './landmark';
 import { flagstick } from './golfFlag';
 import { radius } from './golfFlight';
 import type { Hole } from './holes';
@@ -7,7 +8,11 @@ import type { Hole } from './holes';
 const matte = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.6 });
 
 // Returns the parts that change during play.
-export function golfProps(scene: T.Scene, { tee: [x, z], pin, venue: { height } }: Hole) {
+export function golfProps(
+  scene: T.Scene,
+  { tee: [x, z], pin, venue: { height, water }, landmark }: Hole,
+) {
+  if (landmark) addLandmark(scene, landmark, height, water?.level);
   // Stand an object on the ground.
   function place<O extends T.Object3D>(object: O, x: number, z: number, lift = 0) {
     object.position.set(x, height(x, z) + lift, z);

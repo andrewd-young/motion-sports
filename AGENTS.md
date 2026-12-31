@@ -44,5 +44,6 @@ It returns at most five findings, worst first, each with a file and line, what g
 - Prefer small, direct changes. Remove code you replace. Add no dependency or abstraction until something needs it.
 - Test swing detection against recorded motion traces, not by feel alone.
 - Run `npm run check` before finishing. For visual work, look at a real frame in motion too.
+- Sessions share test runs. `npm run check`, `lint`, `typecheck` and `npm test` wait while another session runs checks, in any worktree, then reuse its result if the files are identical. Waiting is normal: run them in the background or with a long timeout, and do not kill or restart them. Do not call `cargo test`, `cargo clippy` or `node --test` directly for a full run, since that skips the queue. One test file is fine. To force a rerun, use `FORCE_RUN=1 npm test`.
 - Never commit secrets, certificates or paths from your own machine.
 - Do not commit, push or publish unless asked.

@@ -132,8 +132,11 @@ export default golfHole({
     [-60.0, -270.0],
   ],
   habits: ['palm'],
+  time: 17 * 60 + 20,
+  clouds: 0.09,
+  landmark: { kind: 'pergola', at: [-84, -293], yaw: 0.22 },
   views: [
-    [tee, 2, [50.6, -126.5]],
+    [tee, 6.5, [50.6, -126.5], 7],
     [[50.6, -126.5], 1.7, pin],
     [[-57.5, -128.8], 1.7, pin],
     [[-26, -218], 2.2, pin],

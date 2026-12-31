@@ -5,8 +5,8 @@ import { closeLayer } from '../graphics/closeShadow';
 import { driver, putter, type Club, type Ground } from './golfFlight';
 import { address, clubLength as length, golfSwing, lie } from './golfSwing';
 
-// An iron or a wood that turns with the phone. In its own axes the shaft runs from the
-// hands along +y, the face looks along +z and the toe points toward +x.
+// An iron, a wood or a putter that turns with the phone. In its own axes the shaft runs
+// from the hands along +y, the face looks along +z and the toe points toward +x.
 export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
   const club = new T.Group();
   const steel = new T.MeshStandardMaterial({ color: 0xc9ced2, roughness: 0.24, metalness: 1 });
@@ -30,22 +30,49 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
   );
   blade.rotation.x = 0.5; // loft
   const iron = new T.Group().add(blade);
-  iron.position.y = length;
-  iron.quaternion.copy(address).invert();
 
-  // A round head behind a flat face, drawn the same way round at a driver's size.
-  const round = new T.SphereGeometry(1, 32, 20).scale(0.058, 0.032, 0.055),
+  const paint = new T.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.3, metalness: 0.4 });
+
+  // A wood at a driver's size: a round head cut flat at the sole and the face.
+  const round = new T.SphereGeometry(1, 40, 28)
+      .scale(0.058, 0.034, 0.062)
+      .translate(0.034, 0.026, 0.03),
     points = round.attributes.position;
-  for (let i = 0; i < points.count; i++) points.setZ(i, Math.max(-0.036, points.getZ(i)));
-  round.translate(0.044, 0.032, 0.036);
+  for (let i = 0; i < points.count; i++)
+    points.setY(i, Math.max(0.002, points.getY(i))).setZ(i, Math.max(-0.014, points.getZ(i)));
   round.computeVertexNormals();
-  const wood = new T.Mesh(
-    round,
-    new T.MeshStandardMaterial({ color: 0x1b2a3a, roughness: 0.3, metalness: 0.4 }),
+  const plate = new T.Mesh(new T.CircleGeometry(1, 40).rotateY(Math.PI), steel);
+  plate.scale.set(0.04, 0.023, 1);
+  plate.position.set(0.034, 0.026, -0.0145);
+  const wood = new T.Group().add(new T.Mesh(round, paint), plate);
+
+  // A mallet putter: a half circle behind a steel face, with a line along its top to aim by.
+  const half = new T.Shape();
+  half.moveTo(-0.048, 0);
+  half.lineTo(0.048, 0);
+  half.bezierCurveTo(0.048, 0.088, -0.048, 0.088, -0.048, 0);
+  const body = new T.ExtrudeGeometry(half, {
+    depth: 0.018,
+    bevelSize: 0.003,
+    bevelThickness: 0.003,
+    curveSegments: 32,
+  });
+  const back = new T.Mesh(body.rotateX(Math.PI / 2).translate(0.03, 0.023, -0.006), paint);
+  const bar = new T.Mesh(new T.BoxGeometry(0.104, 0.025, 0.006), steel);
+  bar.position.set(0.03, 0.0145, -0.011);
+  const sight = new T.Mesh(
+    new T.BoxGeometry(0.005, 0.001, 0.056),
+    new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }),
   );
-  wood.position.copy(iron.position);
-  wood.quaternion.copy(iron.quaternion);
-  club.add(grip, shaft, iron, wood);
+  sight.position.set(0.03, 0.0262, 0.024);
+  const mallet = new T.Group().add(back, bar, sight);
+
+  const heads = [iron, wood, mallet];
+  for (const head of heads) {
+    head.position.y = length;
+    head.quaternion.copy(address).invert();
+  }
+  club.add(grip, shaft, ...heads);
   club.traverse((part) => {
     part.layers.enable(closeLayer);
   });
@@ -74,8 +101,8 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
     // Move to a ball at this point, facing this many radians from -z toward +x, to
     // play this club.
     stand(x: number, z: number, heading: number, held: Club) {
-      wood.visible = isWood(held.name);
-      iron.visible = !wood.visible;
+      const used = held === putter ? mallet : isWood(held.name) ? wood : iron;
+      for (const head of heads) head.visible = head === used;
       wood.scale.setScalar(held === driver ? 1 : 0.8);
       stance.position.set(x, height(x, z), z);
       face(heading);

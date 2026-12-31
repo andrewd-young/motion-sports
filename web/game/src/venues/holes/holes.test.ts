@@ -89,3 +89,22 @@ void test('every tee, green and stop on the way is dry and in bounds', () => {
       assert.ok(venue.height(x, z) > (venue.waterline?.(x, z) ?? -Infinity), `${name}: ${x}, ${z}`);
     }
 });
+
+void test('landmarks have room outside play or over open water', () => {
+  for (const { name, venue, landmark } of holes) {
+    if (!landmark) continue;
+    const {
+      at: [x, z],
+      kind,
+    } = landmark;
+    if (kind === 'sailboat') {
+      assert.ok(venue.height(x, z) < venue.water!.level - 2, name);
+    } else {
+      assert.ok(venue.surfaces(x, z)[3] < -6, name);
+      assert.ok(
+        venue.trees.every((tree) => Math.hypot(x - tree.x, z - tree.z) > tree.radius + 5),
+        name,
+      );
+    }
+  }
+});

@@ -107,9 +107,10 @@ play.tour();
 // Clear the screen for the menu while the scenery loads.
 game.frame(0, phoneHere);
 const scenery = await environment(renderer, scene, camera, hole.venue, {
-  time: 8 * 60 + 30,
+  time: hole.time ?? 8 * 60 + 30,
   haze: hole.haze ?? usualHaze,
-  clouds: 0.2,
+  clouds: hole.clouds ?? 0.2,
+  cloudBase: hole.cloudBase,
 });
 const { draw } = scenery;
 splash = scenery.splash;
@@ -214,6 +215,7 @@ window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey, target }) =
   // How well the phone is getting through, and what the last swing measured.
   if (key === 'i') readings.hidden = shot.hidden = !readings.hidden;
   if (!import.meta.env.DEV) return;
+  if (key === '[' || key === ']') menu.step(key === '[' ? -1 : 1);
   // Views on keys 1 to 5. Key 6 returns to the ball, and 0 shows off the hole.
   const view = hole.views[Number(key) - 1];
   if (view) play.look(...view);

@@ -1,4 +1,10 @@
-// Edges are the fairway and tees, the green, the bunkers, and the open ground
+// Bunkers are cut into the turf and raked. Beaches, dunes and the beds of water are neither.
+float bunkerAt(vec2 p){
+  for(int i=0;i<RAKED.length();i++)if(distance(p,RAKED[i].xy)<RAKED[i].z)return 1.;
+  return 0.;
+}
+float raked,thatch;
+// Edges are the fairway and tees, the green, the sand, and the open ground
 // between the trees (negative in the woods). See surfaces in golfHole.ts.
 void layTurf(vec4 edges,vec2 p){
   float ragged=noiseAt(p*2.3)-.5,loose=noiseAt(p*.35)-.5;
@@ -7,18 +13,23 @@ void layTurf(vec4 edges,vec2 p){
   lay(ROUGH,1.);
   lay(MOSS,.8*(1.-smoothstep(-7.,2.,edges.a+8.*loose)));
   lay(CUT,1.-smoothstep(2.1,2.6,mown+.5*ragged));
-  lay(CUT,1.-smoothstep(.8,1.1,edges.b+.4*ragged));
+  raked=edges.b<2.?bunkerAt(p):0.;
+  lay(CUT,raked*(1.-smoothstep(.8,1.1,edges.b+.4*ragged)));
   lay(LAWN,1.-smoothstep(-.12,.12,mown+.12*ragged));
   lay(FINE,1.-smoothstep(-.04,.04,edges.g+.04*ragged));
-  lay(SAND,1.-smoothstep(-.015,.015,edges.b+.05*ragged));
+  // Bunkers keep a clean lip. Wild sand blows between the tufts, leaving
+  // a straw-coloured fringe that runs further into the rough on dunes.
+  // Bare rock stays visible beneath cascades on steeper slopes.
+  float bank=(1.-raked)*smoothstep(.85,.96,groundUp.y);
+  float drift=(DESERT?1.6:1.)*bank;
+  float edge=edges.b+(.05+.47*drift)*ragged+1.25*drift*loose;
+  float width=.015+.37*drift;
+  // Only the fringe drifts. The midpoint stays on the playable sand boundary.
+  lay(SAND,1.-smoothstep(-width,width,edges.b));
+  thatch=bank*(1.-cover[SAND])*(1.-smoothstep(0.,DESERT?3.8:2.,edge));
 }
 float band(float x){
   return smoothstep(-.18,.18,sin(x))-.5;
-}
-// Bunkers are cut into the turf and raked. Beaches, dunes and the beds of water are neither.
-float bunkerAt(vec2 p){
-  for(int i=0;i<RAKED.length();i++)if(distance(p,RAKED[i].xy)<RAKED[i].z)return 1.;
-  return 0.;
 }
 // Furrows a rake leaves in sand: around the edge, then straight across the floor.
 void rake(inout vec3 color,inout vec2 slope,float edge,float bunker,vec2 p){
@@ -55,10 +66,32 @@ void ripple(inout vec3 color,inout vec2 slope,float bunker,vec2 p){
   color*=1.+wild*(.16*(noiseAt(p*.05+2.)-.5)+.1*(noiseAt(p*vec2(.35,.6))-.5));
 }
 vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
-  // Mowers bend the grass away and back. Greens are cut both ways.
-  color*=1.+.24*cover[LAWN]*band(p.x*.95+p.y*.3);
-  color*=1.+cover[FINE]*(.10*band(p.x*2.4+p.y*1.3)+.10*band(p.y*2.4-p.x*1.3));
-  float bunker=edges.b<.1?bunkerAt(p):0.;
+  float grass=cover[LAWN]+cover[CUT]+cover[ROUGH];
+  if(grass>.004){
+    // Broad warm and cool patches, with buff straw around exposed banks.
+    float dry=noiseAt(p*.047)-.5;
+    color*=vec3(1.06,.97,1.05)+dry*vec3(.47,.09,-.12);
+    color=mix(color,vec3(.25,.17,.066)+.4*color,thatch*grass*(.65+.4*dry));
+  }
+  if(cover[LAWN]>.004){
+    // Passes curve gently with the land. The same bent blades look lighter
+    // from one end of the fairway and darker from the other.
+    vec3 view=normalize(cameraPosition-groundWorld);
+    float stripe=band(p.x*.95+p.y*.3+3.*sin(.032*p.y)+.13*groundWorld.y);
+    float grain=dot(view.xz,vec2(-.30,.95));
+    color*=1.+cover[LAWN]*(stripe*(.06+.19*grain)+.08*(1.-abs(dot(groundUp,view))));
+    slope+=cover[LAWN]*stripe*vec2(-.016,.051);
+    // Old, sand-filled divots left across the teeing area, clear of today's ball.
+    vec2 offset=p-TEE;
+    float d=dot(offset,offset);
+    if(d<6.25){
+      float wear=smoothstep(.16,.56,d)*(1.-smoothstep(2.,6.25,d));
+      float mark=smoothstep(.88,.98,noiseAt(p*vec2(7.,3.5)));
+      color=mix(color,vec3(.24,.17,.074),.55*cover[LAWN]*wear*mark);
+    }
+  }
+  color*=1.+cover[FINE]*(.08*band(p.x*2.4+p.y*1.3)+.08*band(p.y*2.4-p.x*1.3));
+  float bunker=raked;
   // The cut face of the turf: a thin line of thatch and soil, shaded by the
   // grass above. The sand just below it sits in the same shade.
   float cut=(1.-smoothstep(.02,.1,edges.b))*(1.-cover[SAND])*bunker;

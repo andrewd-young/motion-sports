@@ -6,6 +6,7 @@ import { picturesReady } from './picture';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
 import { reflections } from './reflections';
+import { addRocks } from './rocks';
 import { splash } from './splash';
 import { runStreams } from './streams';
 import { plantTrees } from './trees';
@@ -21,6 +22,8 @@ export interface Weather {
   haze: number;
   // 0 is a clear sky and 1 is overcast.
   clouds: number;
+  // A second, shallow bank of cloud between ridges. Metres above the venue datum.
+  cloudBase?: number;
 }
 
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
@@ -30,7 +33,7 @@ export async function environment(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, haze, clouds }: Weather,
+  { time, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -40,13 +43,14 @@ export async function environment(
   const light = daylight(scene, time, haze);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
+  addRocks(scene, venue, turf);
   const water = await fillWater(renderer, scene, camera, venue, light, turf);
   const streams = runStreams(scene, venue, light);
   const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, venue, light);
   const trees = plantTrees(scene, venue, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light);
+  const present = presentation(renderer, scene, camera, light, cloudBase);
   await picturesReady();
 
   const { left, right, far, near } = venue.area;

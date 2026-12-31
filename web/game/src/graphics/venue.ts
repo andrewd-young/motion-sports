@@ -19,10 +19,15 @@ export interface Venue {
   surfaces: (x: number, z: number) => readonly [number, number, number, number];
   // Where the ground has steps too small for the usual grid, such as a cut edge.
   fine?: (x: number, z: number) => boolean;
-  // How thickly 3D tufts grow, from 0 (mown or bare) to 1 (rough).
-  grass: (x: number, z: number) => number;
+  // Density of tall or close-cropped tufts, from 0 (bare) to 1 (full).
+  grass: (x: number, z: number, cropped?: boolean) => number;
   // Bare rock: metres to its edge, negative on it, and which scan it wears.
-  rock?: { edge: (x: number, z: number) => number; scan: 'cliff' | 'sandstone' | 'lava' };
+  rock?: {
+    edge: (x: number, z: number) => number;
+    scan: 'cliff' | 'sandstone' | 'lava';
+    // Metres beyond the usable ground, where decorative outcrops can stand.
+    outside?: (x: number, z: number) => number;
+  };
   // What covers the ground in the woods. Moss unless given.
   woodland?: 'moss' | 'needles';
   // Snow lies on ground above this height, where it is not too steep to hold it.
@@ -39,6 +44,8 @@ export interface Venue {
   streams?: Stream[];
   // Height of the surface of any water here, or -Infinity where there is none.
   waterline?: (x: number, z: number) => number;
+  // Where distant stands of pines may grow beyond the detailed trees.
+  treeLine?: (x: number, z: number) => boolean;
   trees: Tree[];
   plants: Plant[];
   // GLSL that chooses a turf for each surface. See ground.glsl.

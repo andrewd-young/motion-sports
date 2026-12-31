@@ -22,6 +22,9 @@ npm run build    # production build
 npm start        # serve the production build
 ```
 
+Checks started at the same time, in any worktree, take turns. If the files are identical, the later
+one reuses the earlier result (`scripts/share-run.mjs`).
+
 ## How the two sites are served
 
 |            | Dev (Vite)            | Production build (Rust) | Address setting   |
@@ -74,7 +77,7 @@ Next hole, on the phone or the scorecard, goes on through the nine holes and kee
 the ninth comes the total, then a new round. A round starts over at hole 1, and practice does not count.
 
 A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
-`?hole=horseshoe-bay`:
+`?hole=horseshoe-bay`. With `npm run dev`, `[` and `]` open the hole before or after, even during play:
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |

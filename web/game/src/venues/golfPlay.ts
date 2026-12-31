@@ -47,6 +47,25 @@ function plunge({ path }: Shot) {
   return T.MathUtils.clamp(speed / 14, 0.4, 1.7);
 }
 
+// A ricochet may travel past its resting place and come back, even to the tee.
+// Pace the camera by the horizontal distance travelled along the whole path.
+function ricochetProgress({ path }: Shot) {
+  const length = new Float32Array(path.length / 3);
+  for (let i = 1; i < length.length; i++) {
+    const j = i * 3;
+    length[i] = length[i - 1] + Math.hypot(path[j] - path[j - 3], path[j + 2] - path[j - 1]);
+  }
+  const last = length.length - 1;
+  return (seconds: number) => {
+    const at = Math.min(seconds / step, last);
+    const i = Math.floor(at);
+    return (
+      length[last] &&
+      T.MathUtils.lerp(length[i], length[Math.min(i + 1, last)], at - i) / length[last]
+    );
+  };
+}
+
 // The flag comes out for a putt this close to the hole. Further away it shows where
 // the hole is.
 const flagless = 5;
@@ -60,6 +79,9 @@ const swingBack = 4.8,
   // than this for each metre away.
   tallest = 3.4,
   ledge = 0.15;
+// Never less than this above the ball, however far the ground drops away behind it, or the
+// view would look up into the bank.
+const overBall = 1.3;
 // A putt is seen straight down the line to the hole, so aiming moves the line and not
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
@@ -107,6 +129,7 @@ export function golfPlay(
   ball.material.transparent = true;
   ball.renderOrder = 1;
   let shot: Shot | undefined,
+    progress: ((seconds: number) => number) | undefined,
     result: Result = 'lies',
     seconds = 0,
     distance = 0,
@@ -137,8 +160,16 @@ export function golfPlay(
     setFlag(!flagOut);
   }
   // Choose a view from one point at eye height, facing a height above another.
-  function face(x: number, z: number, eye: number, tx: number, tz: number, above = 0.8) {
-    to.set(x, venue.height(x, z) + eye, z);
+  function face(
+    x: number,
+    z: number,
+    eye: number,
+    tx: number,
+    tz: number,
+    above = 0.8,
+    lowest = -Infinity,
+  ) {
+    to.set(x, Math.max(venue.height(x, z) + eye, lowest), z);
     aim.set(tx, venue.height(tx, tz) + above, tz);
     turnTo.setFromRotationMatrix(facing.lookAt(to, aim, camera.up));
     // Keep the sharpest shadows a little way ahead of the player.
@@ -152,14 +183,16 @@ export function golfPlay(
     focus.copy(focusTo);
     walked = walk;
   }
+  function clearGround() {
+    const floor = venue.height(camera.position.x, camera.position.z) + 1;
+    camera.position.y = Math.max(camera.position.y, floor);
+  }
   // Walk on toward the next shot.
   function stroll(delta: number) {
     walked += delta;
     const t = T.MathUtils.smootherstep(walked, 0, walk);
     camera.position.lerpVectors(from, to, t);
-    // Keep clear of any rise in the ground on the way.
-    const floor = venue.height(camera.position.x, camera.position.z) + 1;
-    camera.position.y = Math.max(camera.position.y, floor);
+    clearGround();
     camera.quaternion.slerpQuaternions(turnFrom, turnTo, t);
     focus.lerpVectors(focusFrom, focusTo, t);
   }
@@ -183,6 +216,7 @@ export function golfPlay(
   // Stand right behind the ball, close enough to watch the club, so that straight up the
   // page is the way the shot goes.
   function faceBall() {
+    const lowest = at.y + overBall;
     if (round.stance().club === putter) {
       const x = pin[0] - at.x,
         z = pin[1] - at.z,
@@ -200,6 +234,7 @@ export function golfPlay(
         at.x + ahead * dx,
         at.z + ahead * dz,
         0,
+        lowest,
       );
       return;
     }
@@ -209,7 +244,7 @@ export function golfPlay(
       z = at.z - swingBack * dz,
       eye = eyeOver(x, z, dx, dz);
     // Tip up by some of the rise, to keep both the ball and the target in view.
-    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye));
+    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye), lowest);
   }
   function holdClub() {
     club.stand(at.x, at.z, faced, round.stance().club);
@@ -296,9 +331,9 @@ export function golfPlay(
       if (!shot) goToBall();
     },
     // Look from somewhere else until the next shot.
-    look([x, z]: Point, eye: number, [tx, tz]: Point) {
+    look([x, z]: Point, eye: number, [tx, tz]: Point, above?: number) {
       following = touring = false;
-      face(x, z, eye, tx, tz);
+      face(x, z, eye, tx, tz, above);
       cut();
     },
     // Show off the hole until the next shot.
@@ -328,16 +363,19 @@ export function golfPlay(
       peg.visible = false;
       ballAt(shot, Infinity, rest);
       trail.start(shot, hard);
+      progress = shot.struckTree === undefined ? undefined : ricochetProgress(shot);
 
       // Finish behind the ball on the line of play, further back after a longer
       // shot but close to a splash.
       aim.copy(rest).sub(at).setY(0);
       distance = aim.length();
       line.copy(aim.normalize());
+      // Back away if the ball comes back past the player, keeping it in front.
+      if (progress && line.dot(aim.set(Math.sin(faced), 0, -Math.cos(faced))) <= 0) line.copy(aim);
       side.set(line.z, 0, -line.x);
       start.copy(at);
       const back = T.MathUtils.clamp(0.12 * distance, 3.6, shot.wet ? 9 : 13);
-      to.copy(rest).addScaledVector(aim, -back);
+      to.copy(rest).addScaledVector(line, -back);
       to.y = Math.max(venue.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
       from.copy(camera.position);
       focusFrom.copy(focus);
@@ -369,14 +407,17 @@ export function golfPlay(
           // at its own pace falls behind the ball while it is fast, then overtakes it
           // as it slows, which makes the ball seem to speed up in the air.
           const caught = T.MathUtils.smoothstep(seconds, leaves, arrives);
-          ballAt(shot, caught * (Math.hypot(seconds, trailing) - trailing), aim);
-          const t = distance && aim.sub(start).dot(line) / distance;
+          const behind = caught * (Math.hypot(seconds, trailing) - trailing);
+          const t = progress
+            ? progress(behind)
+            : distance && ballAt(shot, behind, aim).sub(start).dot(line) / distance;
           camera.position.lerpVectors(from, to, t);
           const up = 4 * rise * t * (1 - t);
           camera.position.y += up;
           // Stay in line while the ball climbs, to show any curve, then swing out to
           // the left. From straight behind, its drop is only an upright line.
           camera.position.addScaledVector(side, 0.7 * up * t);
+          if (progress) clearGround();
           focus.lerpVectors(focusFrom, rest, t);
           // Look between the ball and where it will stop, so both stay in view. When they
           // are too far apart for that, as in a long drop, keep the ball.
