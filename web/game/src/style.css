@@ -440,6 +440,19 @@ h2 {
   padding: 0.875rem 1rem 0.75rem;
 }
 
+/* Leave time to read the strike, then clear the landing area. */
+#gauge.struck {
+  animation: clear-gauge 250ms ease 1.2s forwards;
+  pointer-events: none;
+}
+
+@keyframes clear-gauge {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 #map[hidden] + #gauge {
   right: 1.5rem;
 }

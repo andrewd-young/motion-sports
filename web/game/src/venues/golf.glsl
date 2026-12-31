@@ -72,21 +72,39 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
     float dry=noiseAt(p*.047)-.5;
     color*=vec3(1.06,.97,1.05)+dry*vec3(.47,.09,-.12);
     color=mix(color,vec3(.25,.17,.066)+.4*color,thatch*grass*(.65+.4*dry));
+    // Exposed desert fringes dry out, while the forest edge keeps its moisture.
+    float edge=smoothstep(-4.,2.,edges.r+dry*3.);
+    if(DESERT)color*=1.+vec3(.22,.015,-.16)*edge*grass;
+    if(NEEDLES)color*=1.-vec3(.18,.08,.02)*grass*(1.-smoothstep(0.,13.,edges.a));
   }
   if(cover[LAWN]>.004){
-    // Passes curve gently with the land. The same bent blades look lighter
-    // from one end of the fairway and darker from the other.
+    // Carry the mower passes around doglegs by blending signed distances
+    // to successive legs at the bisector of each turn.
+    vec2 run=normalize(ROUTE[1]-ROUTE[0]);
+    vec2 local=p-ROUTE[0];
+    float across=dot(local,vec2(-run.y,run.x));
+    vec2 grainDir=run;
+    for(int i=1;i<ROUTE.length()-1;i++){
+      vec2 next=normalize(ROUTE[i+1]-ROUTE[i]);
+      vec2 offset=p-ROUTE[i];
+      float turn=smoothstep(-36.,36.,dot(offset,run+next));
+      across=mix(across,dot(offset,vec2(-next.y,next.x)),turn);
+      grainDir=mix(grainDir,next,turn);
+      run=next;
+    }
     vec3 view=normalize(cameraPosition-groundWorld);
-    float stripe=band(p.x*.95+p.y*.3+3.*sin(.032*p.y)+.13*groundWorld.y);
-    float grain=dot(view.xz,vec2(-.30,.95));
-    color*=1.+cover[LAWN]*(stripe*(.06+.19*grain)+.08*(1.-abs(dot(groundUp,view))));
-    slope+=cover[LAWN]*stripe*vec2(-.016,.051);
+    float stripe=band(across*PASS_RATE+.10*groundWorld.y+1.5*noiseAt(p*.024));
+    float grain=dot(view.xz,grainDir);
+    // Softer at the turnaround strip and in the worn centre of a tee.
+    float strength=mix(.3,1.,smoothstep(.25,4.,-edges.r))*mix(.38,1.,smoothstep(3.,9.,length(local)));
+    stripe*=strength;
+    color*=1.+cover[LAWN]*(stripe*(.035-CONTRAST*grain)+.08*(1.-abs(dot(groundUp,view))));
+    slope-=cover[LAWN]*stripe*grainDir*.043;
     // Old, sand-filled divots left across the teeing area, clear of today's ball.
-    vec2 offset=p-TEE;
-    float d=dot(offset,offset);
+    float d=dot(local,local);
     if(d<6.25){
       float wear=smoothstep(.16,.56,d)*(1.-smoothstep(2.,6.25,d));
-      float mark=smoothstep(.88,.98,noiseAt(p*vec2(7.,3.5)));
+      float mark=smoothstep(.88,.98,noiseAt(vec2(across,dot(local,grainDir))*vec2(8.,3.7)+ROUTE[0]));
       color=mix(color,vec3(.24,.17,.074),.55*cover[LAWN]*wear*mark);
     }
   }

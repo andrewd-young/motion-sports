@@ -17,7 +17,7 @@ const taperAt = (i: number) => 1 - 0.54 * (i / (limbs - 1)) ** 5;
 export function skeleton({ x, z, radius }: Tree, habit: Broadleaf, ground: number) {
   const rand = random(`${x},${z}`);
   const upright = habit === 'fastigiate';
-  const width = upright ? 0.43 : habit === 'column' ? 0.71 : 1;
+  const width = upright ? 0.5 : habit === 'column' ? 0.82 : 1.1;
   const spread = upright
     ? Math.min(5.5, radius * (1.42 + rand() * 0.29))
     : radius * (1.47 + rand() * 0.62);
@@ -36,7 +36,7 @@ export function skeleton({ x, z, radius }: Tree, habit: Broadleaf, ground: numbe
       column: 0.51 - 0.35 * t ** 3,
       round: Math.sqrt(1 - (i / limbs) ** 2) * 0.79,
     }[habit];
-    const reach = spread * (outline + (upright ? 0.05 : 0.18) * rand());
+    const reach = 1.24 * spread * (outline + (upright ? 0.05 : 0.18) * rand());
     const rise = upright ? 0.13 + 0.86 * t + rand() * 0.055 : 0.29 + i * 0.084 + rand() * 0.31;
     return fork
       .clone()

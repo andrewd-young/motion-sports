@@ -17,7 +17,7 @@ void test('both giants stop a direct drive, with a clear lane between', () => {
   } = gate;
   const from = [x, venue.height(x, z) + 0.04 + radius, z] as const;
   const drive = launch({ backswing: 240, speed: 700, aim: 0, curve: 0 }, driver);
-  const giants = venue.trees.filter((tree) => tree.height === 40);
+  const giants = venue.trees.filter((tree) => tree.height !== undefined);
   assert.equal(giants.length, 2);
   for (const tree of giants) {
     const heading = Math.atan2(tree.x - x, z - tree.z);
@@ -31,10 +31,40 @@ void test('both giants stop a direct drive, with a clear lane between', () => {
   }
   const [tx, tz] = gate.routes![0].via[0],
     heading = Math.atan2(tx - x, z - tz);
-  assert.deepEqual(
-    fly(venue, from, drive, heading),
-    fly({ ...venue, trees: [] }, from, drive, heading),
-  );
+  const open = { ...venue, trees: [] };
+  assert.deepEqual(fly(venue, from, drive, heading), fly(open, from, drive, heading));
+  // A few degrees either side of the route should catch the overhanging
+  // boughs, well before the shot reaches either trunk.
+  for (const degrees of [-4, 3]) {
+    const line = heading + (degrees * Math.PI) / 180;
+    const clipped = fly(venue, from, drive, line);
+    const clear = fly(open, from, drive, line);
+    const carry = (shot: typeof clipped) => {
+      const i = 3 * Math.round(shot.landed / step);
+      return Math.hypot(shot.path[i] - x, shot.path[i + 2] - z);
+    };
+    assert.ok(carry(clipped) < carry(clear) - 5);
+  }
+});
+
+void test('the usual crosswind takes a straight drive into the right pine, with room to aim left', () => {
+  const {
+    venue,
+    tee: [x, z],
+    pin,
+    routes,
+  } = gate;
+  const tee = [x, venue.height(x, z) + 0.04 + radius, z] as const;
+  const wind = () => [3.2, -1.85] as const;
+  const swing = { backswing: 240, speed: 700, aim: 0, curve: 0 };
+  const round = golfRound(venue, tee, pin, routes, wind);
+  const { shot } = round.play(swing);
+  assert.ok(shot.struckTree && shot.struckTree < shot.landed);
+  const aimed = golfRound(venue, tee, pin, routes, wind);
+  aimed.aim({ turn: -3 });
+  const clear = golfRound({ ...venue, trees: [] }, tee, pin, routes, wind);
+  clear.aim({ turn: -3 });
+  assert.deepEqual(aimed.play(swing).shot, clear.play(swing).shot);
 });
 
 void test('a drive sweeps through the entire step, with less speed lost on a graze', () => {
@@ -65,26 +95,26 @@ void test('wood deflects, leaves slow the ball gradually, and a shot above stays
   const sweep = treeContact(oak.trees!, flat.height, radius);
   let branch = false;
   for (let z = 6; z > -6; z -= 0.25) {
-    const hit = sweep(1, 4, z, 0, 0, -0.25);
+    const hit = sweep(1.5, 4, z, 0, 0, -0.25);
     if (hit && hit.at < 1) {
       branch = hit.branch;
       break;
     }
   }
   assert.ok(branch);
-  const middle = fly(oak, [1, 7, 5], fast),
-    edge = fly(oak, [4, 7, 5], fast);
+  const middle = fly(oak, [1.5, 7, 5], fast),
+    edge = fly(oak, [5, 7, 5], fast);
   assert.equal(middle.struckTree, undefined);
   assert.equal(edge.struckTree, undefined);
   assert.ok(
     middle.path.at(-1)! > edge.path.at(-1)! &&
-      edge.path.at(-1)! > fly(flat, [4, 7, 5], fast).path.at(-1)!,
+      edge.path.at(-1)! > fly(flat, [5, 7, 5], fast).path.at(-1)!,
   );
   assert.deepEqual(fly(oak, [0, 12, 5], fast), fly(flat, [0, 12, 5], fast));
 });
 
 void test('a slow shot drops through the branches instead of hanging in midair', () => {
-  const shot = fly(field('round'), [-0.18, 6, 5], { ...fast, speed: 10 });
+  const shot = fly(field('round'), [-0.1, 6, 5], { ...fast, speed: 10 });
   assert.ok(shot.struckTree && shot.stopped < 10);
   assert.ok(Math.abs(shot.path.at(-2)! - radius) < 0.00001);
 });

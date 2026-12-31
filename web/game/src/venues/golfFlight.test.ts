@@ -145,6 +145,43 @@ void test('the ball runs furthest on the green, then fairway, rough and sand', (
   }
 });
 
+void test('backspin checks an approach on the first bounce up to the grip limit', () => {
+  // Start one step off the green so spin changes the bounce with almost no
+  // time for aerodynamic lift or drag to change the incoming speed.
+  const approach = (spin: number) =>
+    fly(field('green'), [0, radius + 0.01, 0], {
+      speed: 20,
+      loft: -Math.atan2(16, 12),
+      spin,
+      tilt: 0,
+    });
+  const plain = approach(0),
+    spun = approach(800),
+    extra = approach(1200);
+  const forward = (shot: Shot) =>
+    (landing(shot).z - ballAt(shot, shot.landed + step, new Vector3()).z) / step;
+  for (const shot of [plain, spun, extra]) {
+    assert.equal(shot.landed, step);
+    assert.ok(shot.impactSpeed && Math.abs(shot.impactSpeed - 16) < 0.1);
+  }
+  assert.ok(forward(spun) < forward(plain) - 2);
+  assert.ok(Math.abs(forward(spun) - forward(extra)) < 0.05);
+  assert.ok(rest(spun).z > rest(plain).z + 2);
+});
+
+void test('a full lob wedge runs less than a pitching wedge on the green', () => {
+  const runs = (name: string) => {
+    const club = clubs.find((c) => c.name === name)!;
+    const ball = launch({ backswing: 240, speed: 700, aim: 0, curve: 0 }, club);
+    const shot = fly(field('green'), [0, radius, 0], ball);
+    return landing(shot).z - rest(shot).z;
+  };
+  const lob = runs('Lob wedge'),
+    pitch = runs('Pitching wedge');
+  assert.ok(lob > 0 && lob < pitch && pitch < 4, `lob ${lob} m, pitch ${pitch} m`);
+  assert.equal(hit(60, 250).impactSpeed, undefined);
+});
+
 void test('slopes steer the ball', () => {
   const putt = (height: Ground['height']) => rest(hit(70, 300, 0, field('green', height)));
   const level = putt(() => 0),

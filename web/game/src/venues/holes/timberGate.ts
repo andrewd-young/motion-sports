@@ -3,7 +3,7 @@ import { golfHole } from '../golfHole.ts';
 import { curve, ellipse, join, mix, path, smooth, wobble } from '../shapes.ts';
 import type { Ellipse, Point, Shape } from '../shapes';
 
-// A par 4 through a conifer forest. The drive goes between two giant trees, 35 m apart
+// A par 4 through a conifer forest. The drive goes between two giant trees, 26 m apart
 // and most of the way to where it lands. A middle iron then carries the river.
 // Coarse enough to be quick to measure from, and still smooth at this size.
 const bend = (points: readonly Point[]) => curve(points, 3);
@@ -170,8 +170,8 @@ export default golfHole({
     [45, -291],
   ],
   giants: [
-    { x: 10.5, z: -92.4, radius: 9, height: 40, habit: 'pine' },
-    { x: -17.5, z: -71.4, radius: 9, height: 40, habit: 'pine' },
+    { x: 2.3, z: -88.8, radius: 7.2, height: 39, habit: 'pine' },
+    { x: -17.5, z: -71.4, radius: 7.6, height: 40, habit: 'pine' },
   ],
   habits: ['pine'],
   spacing: 5.4,

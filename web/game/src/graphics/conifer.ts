@@ -6,7 +6,7 @@ import type { Tree } from './trees';
 import type { Venue } from './venue';
 
 const { clamp, lerp, smoothstep } = T.MathUtils;
-// Half the length of a spray, in metres. Taller trees grow more of them, not bigger ones.
+// Half the length of a spray before it fans out with the bough, in metres.
 const sprayReach = 1.02;
 
 // A tall evergreen: a tapered trunk set with boughs that rise near the top and droop
@@ -30,8 +30,12 @@ export function conifer(
     open = smoothstep(1 - form, 0.56, 0.92) * smoothstep(tall, 8, 16),
     exposure = rand() ** 2 * (1 - old),
     lee = 0.52 + 2.4 * (rand() - 0.5);
+  // Let mature trees spread out sideways. Keep the number of sprays and
+  // the positions of the branch joints along each bough unchanged.
+  const spread = lerp(1.24, 1.5, old);
   const reach = radius * lerp(0.82 - 0.22 * spire, 0.86, old);
-  const trunk = Math.max(0.12, 0.26 * (tall / 17) ** 2.25);
+  // The old trees gain height faster than girth once above the canopy.
+  const trunk = Math.max(0.12, 0.26 * (Math.min(tall, 21) / 17) ** 2.25 * Math.max(1, tall / 21));
 
   // The trunk leans a little and tapers to the leader. Old ones flare into buttresses.
   const lean = new T.Vector3(Math.cos(lee), 0, Math.sin(lee)).multiplyScalar(
@@ -64,9 +68,9 @@ export function conifer(
     crown = tall - clear;
   if (!spray) {
     // Overlapping lower and upper skirts approximate the narrowing crown.
-    const width = reach * (0.74 + 0.18 * old);
-    wood.leaves(at((clear + 0.28 * crown) / tall), width, 0.36 * crown, width);
-    wood.leaves(at((clear + 0.7 * crown) / tall), width * 0.56, 0.31 * crown, width * 0.56);
+    const width = spread * reach * (0.77 + 0.18 * old);
+    wood.leaves(at((clear + 0.33 * crown) / tall), width, 0.37 * crown, width);
+    wood.leaves(at((clear + 0.66 * crown) / tall), width * 0.63, 0.34 * crown, width * 0.63);
   }
   const color = new T.Color(),
     along = new T.Vector3(),
@@ -128,9 +132,12 @@ export function conifer(
     const point = (s: number) =>
       base
         .clone()
-        .addScaledVector(along, s * length)
+        .addScaledVector(along, s * length * spread)
         .setY(base.y + length * (rise * s - sag * s * s + 0.6 * sag * s ** 5));
-    const thickness = Math.min(thick((clear + crown * t) / tall) * 0.5, 0.012 + 0.0125 * length);
+    const thickness = Math.min(
+      thick((clear + crown * t) / tall) * 0.5,
+      0.012 + 0.0125 * length * spread,
+    );
     wood.tube([point(0), point(0.45), point(0.93)], [thickness, thickness * 0.65, 0.008]);
 
     const size = Math.min(sprayReach, 0.42 + 0.5 * length);
@@ -151,7 +158,7 @@ export function conifer(
           twist = hand * 0.3 + (rand() - 0.5) * 0.7,
           lift = (rand() - 0.6) * 0.16,
           lit = (0.3 + 0.7 * s) * (0.55 + 0.45 * t) * (0.7 + 0.6 * rand()),
-          scale = size * (0.88 + 0.26 * rand());
+          scale = size * spread * (0.88 + 0.26 * rand());
         if (!spray || !center || !slope) continue;
         const out = slope
           .clone()
@@ -163,7 +170,7 @@ export function conifer(
         q.multiply(roll.setFromAxisAngle(forward, twist));
         const where = center
           .clone()
-          .addScaledVector(out, hand ? size * 0.35 : 0)
+          .addScaledVector(out, hand ? size * spread * 0.35 : 0)
           .add(new T.Vector3(0, lift, 0));
         spray('needle', where, q, scale, paint(lit));
       }

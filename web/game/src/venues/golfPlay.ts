@@ -3,6 +3,7 @@ import * as T from 'three';
 import { flyover } from '../graphics/flyover';
 import type { golfClub } from './golfClub';
 import { ballAt, green, putter, radius, step, type Shot } from './golfFlight';
+import { golfImpacts } from './golfImpacts';
 import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
 import { golfRound, type Result, type Round } from './golfRound';
@@ -14,8 +15,8 @@ import type { Point } from './shapes';
 
 // Radius to draw a ball this far away. A real one vanishes within 20 m, so it
 // shrinks more slowly than it should, but still shrinks, to show it going away. It
-// stays at least 3 pixels wide.
-const drawn = (away: number) => Math.max(radius, 0.0074 * Math.sqrt(away), 0.0012 * away);
+// stays about four pixels wide at 720p, just wider than the tracer.
+const drawn = (away: number) => Math.max(radius, 0.0074 * Math.sqrt(away), 0.0023 * away);
 // Seconds to take in a shot before moving on, and to walk around to the next.
 const pause = 2,
   walk = 1.6;
@@ -125,6 +126,7 @@ export function golfPlay(
     nowhere: T.Vector3[] = [];
   // A white ball is lost against a bright sky, so it leaves a line.
   const trail = golfTrail(scene);
+  const impacts = golfImpacts(scene, venue);
   // Draw the ball after the line, so the line never covers it.
   ball.material.transparent = true;
   ball.renderOrder = 1;
@@ -271,6 +273,7 @@ export function golfPlay(
     const stance = round.stance();
     shot = undefined;
     trail.hide();
+    impacts.hide();
     at.set(...stance.at);
     ball.visible = true;
     peg.visible = stance.teed;
@@ -363,6 +366,7 @@ export function golfPlay(
       peg.visible = false;
       ballAt(shot, Infinity, rest);
       trail.start(shot, hard);
+      impacts.start(shot);
       progress = shot.struckTree === undefined ? undefined : ricochetProgress(shot);
 
       // Finish behind the ball on the line of play, further back after a longer
@@ -375,7 +379,25 @@ export function golfPlay(
       side.set(line.z, 0, -line.x);
       start.copy(at);
       const back = T.MathUtils.clamp(0.12 * distance, 3.6, shot.wet ? 9 : 13);
-      to.copy(rest).addScaledVector(line, -back);
+      // If the ball drops behind a trunk, watch the descent from the open
+      // side. Pick it once, so the camera never switches sides mid-flight.
+      let blocked = false;
+      if (progress) {
+        let closest = 5;
+        for (const tree of venue.trees) {
+          const x = tree.x - rest.x,
+            z = tree.z - rest.z;
+          const behind = -x * line.x - z * line.z;
+          if (behind < 0 || behind > 2 * back) continue;
+          const offset = x * side.x + z * side.z;
+          if (Math.abs(offset) >= closest) continue;
+          closest = Math.abs(offset);
+          blocked = true;
+          if (offset > 0) side.negate();
+        }
+      }
+      to.copy(rest).addScaledVector(line, blocked ? -0.8 * back : -back);
+      if (blocked) to.addScaledVector(side, 0.6 * back);
       to.y = Math.max(venue.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
       from.copy(camera.position);
       focusFrom.copy(focus);
@@ -402,6 +424,7 @@ export function golfPlay(
         if (shot.wet && before < shot.stopped && seconds >= shot.stopped)
           splash?.(at.x, at.z, plunge(shot));
         trail.update(seconds);
+        impacts.update(shot, seconds);
         if (following) {
           // Repeat the ball's own progress a little later. A camera that eases along
           // at its own pace falls behind the ball while it is fast, then overtakes it

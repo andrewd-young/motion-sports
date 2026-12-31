@@ -68,6 +68,7 @@ allow for the slope. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
 hole. If there is no room there, it is dropped further back in line with the hole. One out of bounds, or
 with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
+Trunks and branches can deflect the ball, and leaves slow it down.
 Only right-handed play is supported so far.
 
 Until someone plays, the camera shows off the hole behind a panel with its map and details. The

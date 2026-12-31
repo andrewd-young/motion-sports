@@ -1,3 +1,4 @@
+import { random } from '../../graphics/random';
 import type { Venue } from '../../graphics/venue';
 import paint from '../golf.glsl?raw';
 import { cup } from '../golfFlight';
@@ -25,13 +26,19 @@ export async function loadHole(id: string): Promise<Hole> {
   const { default: hole } = await holes[id]();
   const { venue, pin, raked, desert } = hole;
   const circle = (at: readonly number[]) => `vec3(${at.map((n) => n.toFixed(4)).join()})`;
+  const mowing = random(hole.name + ' mowing');
+  const route = [hole.tee, ...(hole.routes?.[0].via ?? []), pin];
+  const points = route.map((at) => 'vec2(' + at.map((n) => n.toFixed(4)).join() + ')');
   // Circles are x, z and radius. GLSL has no empty lists, so without bunkers there is one of no size.
   return {
     ...hole,
     venue: {
       ...venue,
       paint: `const vec3 HOLE=${circle([...pin, cup])};
-const vec2 TEE=vec2(${hole.tee.map((n) => n.toFixed(4)).join()});
+const vec2 ROUTE[]=vec2[](${points.join()});
+const float PASS_RATE=${(0.84 + 0.34 * mowing()).toFixed(4)};
+const float CONTRAST=${(0.115 + 0.07 * mowing()).toFixed(4)};
+const bool NEEDLES=${venue.woodland === 'needles'};
 const vec3 RAKED[]=vec3[](${(raked.length ? raked : [[0, 0, 0]]).map(circle).join()});
 const bool DESERT=${desert};
 ${paint}`,

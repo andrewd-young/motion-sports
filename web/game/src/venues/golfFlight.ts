@@ -82,14 +82,23 @@ export interface Surface {
   // Share of a normal turf bounce, and of the forward speed kept in a hard one.
   bounce: number;
   keep: number;
+  // Limit on the impulse from grip, as a share of the normal impulse.
+  grip: number;
   // Slowing while rolling, in m/s².
   drag: number;
 }
-export const green: Surface = { name: 'Green', power: 1, bounce: 1, keep: 0.55, drag: 0.6 };
-const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag: 1.2 },
-  rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
-  rock: Surface = { name: 'Rock', power: 0.8, bounce: 1.3, keep: 0.75, drag: 2 },
-  sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
+export const green: Surface = {
+  name: 'Green',
+  power: 1,
+  bounce: 1,
+  keep: 0.55,
+  grip: 0.45,
+  drag: 0.6,
+};
+const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, grip: 0.43, drag: 1.2 },
+  rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, grip: 0.27, drag: 3.5 },
+  rock: Surface = { name: 'Rock', power: 0.8, bounce: 1.3, keep: 0.75, grip: 0.15, drag: 2 },
+  sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, grip: 0.12, drag: 12 };
 
 // Radius and depth of the hole.
 export const cup = 0.054,
@@ -146,6 +155,8 @@ export interface Shot {
   // Seconds until it first touches the ground, or 0 for a putt, and until it stops.
   landed: number;
   stopped: number;
+  // Speed into the surface at first ground contact, in m/s.
+  impactSpeed?: number;
   holed: boolean;
   // Whether it ended in water.
   wet: boolean;
@@ -171,6 +182,7 @@ export function fly(
   let vx = speed * Math.cos(loft) * Math.sin(heading),
     vy = speed * Math.sin(loft),
     vz = -speed * Math.cos(loft) * Math.cos(heading);
+  let impactSpeed: number | undefined;
   // A putt rolls from the start. Dropping off the peg would take half its speed.
   let landed = 0,
     rolling = loft === 0,
@@ -257,18 +269,32 @@ export function fly(
         const into = -(vy - vx * slopeX - vz * slopeZ) / n;
         // Already leaving the ground, as when it clips the top of a rise.
         if (into > 0) {
-          const { bounce, keep } = surfaceAt(ground, x, z);
+          if (loft) impactSpeed ??= into;
+          const { bounce, keep, grip } = surfaceAt(ground, x, z);
           // Hard landings dent the turf and bounce less. Fitted by A. R. Penner.
           const hard = Math.min(into, 20);
           const out = bounce * (0.51 - 0.0375 * hard + 0.0009 * hard * hard) * into;
-          const kept = mix(1, keep, Math.min(1, into));
-          turning *= kept;
-          // Take away the speed into the ground, slow the rest, then add the bounce.
           rolling = out < 0.3;
           const push = rolling ? 0 : out;
-          vx = kept * (vx - (into * slopeX) / n) - (push * slopeX) / n;
-          vy = kept * (vy + into / n) + push / n;
-          vz = kept * (vz - (into * slopeZ) / n) - (push * slopeZ) / n;
+          // Resolve the velocity along the landing surface.
+          vx -= (into * slopeX) / n;
+          vy += into / n;
+          vz -= (into * slopeZ) / n;
+          let kept = mix(1, keep, Math.min(1, into));
+          if (turning > 0) {
+            // Backspin adds to the slip at the contact point. For a solid sphere
+            // friction takes 2/7 of that slip out of translation and 5/7 out of
+            // rotation. Apply only braking beyond the usual loss to the turf.
+            const along = Math.hypot(vx, vy, vz);
+            const slip = along + turning * Math.max(0, Math.cos(tilt));
+            // Limit the bite to the available grip and stop short of reversing the roll.
+            const brake = Math.min((2 / 7) * slip, grip * (into + push), along);
+            if (along > 0) kept = Math.min(kept, 1 - brake / along);
+            turning = Math.max(0, turning - 2.5 * brake);
+          }
+          vx = kept * vx - (push * slopeX) / n;
+          vy = kept * vy + push / n;
+          vz = kept * vz - (push * slopeZ) / n;
         }
       }
     } else {
@@ -364,6 +390,7 @@ export function fly(
     stopped: (path.length / 3 - 1) * step,
     holed,
     wet,
+    ...(impactSpeed !== undefined && { impactSpeed }),
     ...(struckTree !== undefined && { struckTree }),
   };
 }

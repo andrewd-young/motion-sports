@@ -238,8 +238,8 @@ export function golfHud() {
     const measured = result ?? played;
     if (measured) setSpeed(share(measured));
     if (played) dial.back(played.backswing);
-    gauge.hidden = !swinging && !played;
-
+    gauge.hidden = !swinging && !moving;
+    gauge.classList.toggle('struck', moving);
     const holed = phase === 'holed';
     scorecard.hidden = !holed;
     banner.hidden = !holed && !penalty;
@@ -264,8 +264,8 @@ export function golfHud() {
 
   // What the player should do now, in a few words.
   function nextStep({ connected, back }: Live, settling: boolean) {
-    if (!connected) return hadPhone ? '' : 'Waiting for a phone';
     if (state?.phase !== 'ready') return '';
+    if (!connected) return hadPhone ? '' : 'Waiting for a phone';
     if (state.mode === 'choose') return 'Set up on your phone, then tap Play shot';
     if (settling) return 'Hold still';
     // Out of the way once the swing starts.
