@@ -45,8 +45,19 @@ const phoneLink: Plugin = {
   },
 };
 
+// The build writes its own script tag, without the page's request to run before painting.
+const runFirst: Plugin = {
+  name: 'run-first',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html) => html.replace('<script type="module"', '$& blocking="render"'),
+  },
+};
+
 export default defineConfig({
-  plugins: [recordings, phoneLink],
+  plugins: [recordings, phoneLink, runFirst],
+  worker: { format: 'es' },
   server: {
     port: 5180,
     strictPort: true,

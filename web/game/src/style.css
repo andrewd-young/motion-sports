@@ -7,6 +7,8 @@
 body {
   margin: 0;
   overflow: hidden;
+  /* Sky over grass, if all else is missing. */
+  background: linear-gradient(#a9c6de, #dfe8ec 48%, #7d9a68 52%, #4f7440);
   color: #16324f;
   font-family: ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif;
   font-weight: 800;
@@ -15,6 +17,69 @@ body {
 
 #scene {
   display: block;
+  opacity: 0;
+  transition: opacity 0.8s;
+}
+
+#scene.ready {
+  opacity: 1;
+}
+
+#loading {
+  bottom: 2.25rem;
+  left: 50%;
+  padding: 0.375rem 1.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  translate: -50%;
+  /* Only once the wait is long enough to notice. */
+  animation: appear 0.3s 1s backwards;
+}
+
+#scene.ready + #loading {
+  display: none;
+}
+
+/* Drifts on, so the wait does not look stuck. It keeps moving while the page is busy. */
+#cover {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: drift 12s cubic-bezier(0.2, 0.5, 0.5, 1) both;
+}
+
+#scene.ready ~ #cover {
+  visibility: hidden;
+  transition: visibility 0s 0.8s;
+}
+
+@keyframes drift {
+  to {
+    scale: 1.1;
+  }
+}
+
+/* Nothing about the shot shows without the scenery. */
+#scene ~ :is(#prompt, #lost, #banner, #scorecard) {
+  transition: opacity 0.3s;
+}
+
+#scene:not(.ready) ~ :is(#prompt, #lost, #banner, #scorecard) {
+  opacity: 0;
+}
+
+/* Those carried over from the last hole stay where they were. */
+:is(#holes, #join):not(.carried) {
+  animation: appear 0.3s;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 [hidden] {
@@ -120,11 +185,153 @@ h2 {
 }
 
 #join {
-  bottom: 6.25rem;
-  left: 50%;
+  right: 1.5rem;
+  bottom: 1.875rem;
   /* The white edge is part of the code. */
-  padding: 1.25rem;
-  translate: -50%;
+  padding: 1.25rem 1.25rem 0.75rem;
+  text-align: center;
+}
+
+#join p {
+  margin-top: 0.625rem;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+}
+
+/* The code already says what to do. */
+#join:not([hidden]) ~ #prompt {
+  display: none;
+}
+
+#holes {
+  bottom: 1.875rem;
+  left: 1.5rem;
+  width: 20rem;
+}
+
+#holes button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+#holes button:focus-visible {
+  outline: 0.1875rem solid #ffd24a;
+}
+
+#holes h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.375rem 0.5rem;
+}
+
+#holes h2 button {
+  width: 2.5rem;
+  height: 2rem;
+  border-radius: 1rem;
+}
+
+#holes h2 button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+#holes h2 svg {
+  display: block;
+  width: 1.375rem;
+  margin: auto;
+  fill: none;
+  stroke: white;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#holes .body {
+  padding: 0.625rem 1rem 0.875rem;
+}
+
+#holes .name {
+  min-height: 2rem;
+  font-size: 1.625rem;
+  line-height: 2rem;
+}
+
+#holes .facts {
+  min-height: 1.3125rem;
+}
+
+#holes .facts,
+#holes .round {
+  color: #4f657a;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+
+#holes .map {
+  display: block;
+  width: 100%;
+  height: 20rem;
+  margin: 0.625rem 0 0.5rem;
+  border-radius: 0.875rem;
+}
+
+.map path {
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map .pole {
+  stroke: #14264a;
+}
+
+.map .flag {
+  fill: #e23b3b;
+  stroke-width: 0.75;
+}
+
+.map rect {
+  fill: #93c866;
+  stroke: white;
+  stroke-width: 1.75;
+}
+
+/* As tall without a score, so the panel stays the same height. */
+#holes .round {
+  min-height: 1.3125rem;
+}
+
+#holes nav {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.625rem -0.25rem 0;
+}
+
+#holes nav button {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  color: #4f657a;
+  font-size: 0.9375rem;
+}
+
+#holes nav button:hover {
+  background: #e6eef5;
+}
+
+#holes nav [aria-current] {
+  color: white;
+  background: #1b6fd0;
+}
+
+#holes.waiting :is(.name, .facts, .map) {
+  opacity: 0.35;
 }
 
 #join svg {
@@ -285,6 +492,18 @@ h2 {
   line-height: 2.125rem;
 }
 
+#round {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 0.125rem solid #e6eef5;
+}
+
+#scorecard #round span:first-child {
+  font-size: inherit;
+}
+
+#holes .play,
+#next,
 #again {
   width: 100%;
   height: 2.875rem;
@@ -299,11 +518,22 @@ h2 {
   cursor: pointer;
 }
 
-#again:active {
+#holes .play {
+  margin-top: 0.625rem;
+}
+
+#holes .play:active,
+#scorecard button:active {
   translate: 0 0.1875rem;
 }
 
-#again:focus-visible {
+#again {
+  margin-top: 0.625rem;
+  color: #16324f;
+  background: #e6eef5;
+}
+
+#scorecard button:focus-visible {
   outline: 0.25rem solid #ffd24a;
   outline-offset: 0.125rem;
 }

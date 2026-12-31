@@ -18,9 +18,12 @@ import {
   isPenalty,
   isWood,
   missedBy,
+  nextName,
   practiceKey,
+  roundScore,
   scoreName,
   swingName,
+  toPar,
   turnName,
   windSpeed,
 } from 'shared/golf/words';
@@ -50,6 +53,8 @@ const clubMark = (name: string) =>
 const trust = 1000;
 // Milliseconds between turns sent while a button is held. The game smooths over them.
 const often = 50;
+// Milliseconds to believe that the game is only loading a hole.
+const loadsWithin = 30_000;
 
 export type Choice = Partial<Pick<ShotState, 'club' | 'goal' | 'turn'>>;
 
@@ -66,7 +71,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     // Strokes when the last result was dealt with, and whether one is waiting to be read.
     counted: number | undefined,
     landed = false,
-    shown: string | undefined;
+    shown: string | undefined,
+    // When the game left for another hole, until it is back.
+    left = -Infinity;
   const lift = liftDetector(),
     dial = golfDial(find('#dial')),
     setSpeed = speedBar(find('#speed')),
@@ -97,8 +104,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     send({ do: 'mode', mode });
   };
 
+  const loading = () => performance.now() - left < loadsWithin;
   function name(): string | undefined {
-    if (!sent || !hole) return;
+    if (!sent || !hole || loading()) return;
     if (sent.phase === 'holed') return 'finished';
     if (sent.phase === 'moving') return 'grip';
     if (landed) return 'result';
@@ -193,9 +201,14 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       write('#swing-size', swingName(size));
       write('#shape', curveName(curve));
     },
-    finished({ strokes, par }) {
+    finished({ strokes, par, round }) {
       write('#finished h1', `${scoreName(strokes, par)}!`);
-      write('#finished p', `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}`);
+      write(
+        '#finished p',
+        `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'} · ${toPar(strokes, par)}`,
+      );
+      write('#round', round ? roundScore(round).join(' · ') : '');
+      write('#next-hole', nextName(round));
     },
   };
 
@@ -273,6 +286,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     landed = false;
     changed();
   });
+  press('#next-hole', () => {
+    send({ do: 'next' });
+  });
   press('#play-again', () => {
     send({ do: 'restart' });
   });
@@ -288,12 +304,15 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       choice = {};
     },
     state(state: unknown) {
-      const { map: seenHole, shot } = state as State;
+      const { map: seenHole, shot, loading } = state as State;
+      if (loading) left = performance.now();
       if (seenHole) {
         hole = seenHole;
         map.hole(hole);
       }
       if (!shot) return;
+      // The page that is leaving may have more to say, but nothing it said is kept.
+      if (!sent) left = -Infinity;
       const before = sent;
       sent = shot;
       // Choices made for one shot mean nothing to the next.
@@ -318,6 +337,8 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       if (shown !== 'grip' || sent?.phase !== 'ready') return;
       if (lift.read(orientation, time)) mode('choose');
     },
+    // Whether the game has gone only to load another hole.
+    loading,
     // The screen to show, or none until the game has sent everything.
     screen: name,
     // Bring that screen up to date once it is on the page.

@@ -17,7 +17,8 @@ const patchSize = 8,
   range = new T.Vector2(26, 42),
   // Nearer than this, tufts have every blade.
   detail = 12,
-  // Patches built per frame once the first view is ready.
+  // Patches built per frame around the camera once the first view is ready. Those for later
+  // are built one at a time.
   budget = 2;
 
 // Narrow ribbons curl out from a shared crown, with a shaded sheath and sunlit tips.
@@ -75,7 +76,8 @@ function bladeMaterial(light: Daylight) {
   return material;
 }
 
-// Grow 3D grass around the camera. Returns an update to run once per frame.
+// Grow 3D grass around the camera, then around the places it may cut to next. Returns an
+// update to run once per frame.
 export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
   const near = tuft(8, 3),
     far = tuft(4, 2),
@@ -143,40 +145,49 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
     }
   }
 
-  const reach = Math.ceil(range.y / patchSize);
+  const reach = Math.ceil(range.y / patchSize),
+    side = Array.from({ length: 2 * reach + 1 }, (_, i) => i - reach);
+  // Nearest first, so that a cut to a new place fills in from the camera outward.
+  const around = side
+    .flatMap((i) => side.map((j) => [i, j] as const))
+    .sort(([a, b], [c, d]) => a * a + b * b - c * c - d * d);
   let last = '',
     first = true;
-  function stream() {
-    const a = Math.floor(viewer.x / patchSize),
-      b = Math.floor(viewer.z / patchSize);
-    const here = `${a},${b}`;
+  const cell = (metres: number) => Math.floor(metres / patchSize);
+  function stream(next: readonly T.Vector3[]) {
+    let here = `${cell(viewer.x)},${cell(viewer.z)}`;
+    for (const { x, z } of next) here += ` ${cell(x)},${cell(z)}`;
     if (here === last) return;
     const keep = new Set<string>();
     let built = 0,
       waiting = false;
-    for (let i = a - reach; i <= a + reach; i++)
-      for (let j = b - reach; j <= b + reach; j++) {
-        const key = `${i},${j}`;
+    // Around the camera before anywhere it may cut to.
+    for (const place of [viewer, ...next]) {
+      for (const [right, back] of around) {
+        const i = cell(place.x) + right,
+          j = cell(place.z) + back,
+          key = `${i},${j}`;
         keep.add(key);
         if (live.has(key)) continue;
-        if (!first && built === budget) {
+        if (!first && built >= (place === viewer ? budget : 1)) {
           waiting = true;
           continue;
         }
         live.set(key, patch(i * patchSize, j * patchSize));
         built++;
       }
+      first = false;
+    }
     for (const [key, entry] of live)
       if (!keep.has(key)) {
         entry?.mesh.removeFromParent();
         entry?.mesh.dispose();
         live.delete(key);
       }
-    first = false;
     if (!waiting) last = here;
   }
-  return () => {
-    stream();
+  return (next: readonly T.Vector3[]) => {
+    stream(next);
     simplify();
   };
 }

@@ -4,8 +4,9 @@ import { cup } from '../golfFlight';
 import type { GolfHole } from '../golfHole';
 
 // Every hole, by its name in the address: ?hole=horseshoe-bay. Only the one being
-// played is downloaded.
-const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
+// played is downloaded for play. The first is for practice, and the rest are the course
+// in order.
+export const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
   valley: () => import('./valley'),
   'horseshoe-bay': () => import('./horseshoeBay'),
   'lone-island': () => import('./loneIsland'),
@@ -20,8 +21,8 @@ const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
 
 export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue };
 
-export async function loadHole(id: string | null): Promise<Hole> {
-  const { default: hole } = await (holes[id ?? ''] ?? holes.valley)();
+export async function loadHole(id: string): Promise<Hole> {
+  const { default: hole } = await holes[id]();
   const { venue, pin, raked, desert } = hole;
   const circle = (at: readonly number[]) => `vec3(${at.map((n) => n.toFixed(4)).join()})`;
   // Circles are x, z and radius. GLSL has no empty lists, so without bunkers there is one of no size.

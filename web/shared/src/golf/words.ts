@@ -1,4 +1,10 @@
-import { sizeNames, type Practice, type ShotState, type Size } from './messages.ts';
+import {
+  sizeNames,
+  type Practice,
+  type RoundTotal,
+  type ShotState,
+  type Size,
+} from './messages.ts';
 
 // The short words and numbers both golf pages use.
 
@@ -62,3 +68,16 @@ export function scoreName(strokes: number, par: number) {
   if (strokes === 1) return 'Hole in one';
   return scores[strokes - par + 3] ?? `${strokes - par} over par`;
 }
+export function toPar(strokes: number, par: number) {
+  const over = strokes - par;
+  return over ? `${over > 0 ? '+' : '−'}${Math.abs(over)}` : 'Even';
+}
+// What to call the score so far, and the score.
+export function roundScore({ holes, strokes, par, done }: RoundTotal) {
+  const over = toPar(strokes, par);
+  return done
+    ? [holes < 9 ? `Total for ${holes}` : 'Final total', `${strokes} · ${over}`]
+    : [`After ${holes} ${holes === 1 ? 'hole' : 'holes'}`, over];
+}
+// The button for going on. After the last hole that is back to the first.
+export const nextName = (round?: RoundTotal) => (round?.done ? 'New round' : 'Next hole');

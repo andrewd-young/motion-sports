@@ -67,7 +67,8 @@ export interface Plan {
   haze?: number;
   // Where the ground has steps too small for the usual grid, besides the bunkers.
   fine?: Venue['fine'];
-  // Views to try on the number keys: a point to stand at, eye height and a point to face.
+  // A point to stand at, eye height and a point to face: the view from the tee, three from
+  // along the way, then the whole hole. All but the first are shown off before play.
   views: [from: Point, eye: number, to: Point][];
 }
 export type GolfHole = ReturnType<typeof golfHole>;

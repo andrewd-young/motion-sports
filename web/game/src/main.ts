@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { usualHaze } from './graphics/daylight';
 import { environment } from './graphics/environment';
 import { joinCode } from './join';
+import { keep, take } from './keep';
 import { phone } from './phone';
 import { recorder } from './recorder';
 import { putter } from './venues/golfFlight';
+import { golfCourse } from './venues/golfCourse';
 import { golfGame } from './venues/golfGame';
 import type { Strike } from './venues/golfSwing';
-import { loadHole } from './venues/holes';
+import { golfMenu } from './venues/golfMenu';
+import { holes, loadHole } from './venues/holes';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
@@ -27,10 +30,63 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-const hole = await loadHole(new URLSearchParams(location.search).get('hole'));
-const focus = new THREE.Vector3();
+const address = new URL(location.href),
+  asked = address.searchParams.get('hole') ?? '',
+  playing = Object.hasOwn(holes, asked) ? asked : Object.keys(holes)[0];
+// The last frame of the page before, to look at while this one loads.
+const cover = document.querySelector<HTMLImageElement>('#cover')!,
+  still = take('still');
+if (typeof still === 'string') cover.src = still;
+// Whether a phone is here, or was as the last page closed.
+let phoneHere = take('phone here') === true;
+window.addEventListener('pagehide', () => {
+  keep('phone here', phoneHere);
+  keep('still', snapshot());
+});
+// Set once there is a frame to take.
+let snapshot = () => still;
 // Set once the scenery is ready. Nothing is sent or splashed before then.
 let send: ReturnType<typeof phone>['show'] = () => undefined;
+// Whether to go on to the tee after a short look at the hole, as between holes of a round.
+// Otherwise the camera shows it off until someone plays.
+let goingOn = take('going on') === true;
+// Every hole starts from a fresh page, which frees all that the last one used.
+const openHole = (id: string, going: boolean) => {
+  send({ loading: true });
+  keep('going on', going);
+  address.searchParams.set('hole', id);
+  location.replace(address);
+};
+const course = golfCourse(Object.keys(holes), playing),
+  menu = golfMenu(
+    playing,
+    openHole,
+    () => {
+      startPlay();
+    },
+    course.total(),
+  );
+const nextHole = () => {
+  menu.open(course.next, true);
+};
+// Every way of leaving the tour for the tee comes through here. Until the scenery is
+// ready, it only asks to go on.
+let startPlay = () => {
+  goingOn = true;
+};
+document.querySelector('#next')!.addEventListener('click', nextHole);
+// A phone that was here needs no code. It is back once the scenery is ready.
+const showCode = joinCode(document.querySelector('#join')!);
+showCode(!phoneHere);
+// Building a hole holds the page up, so let this much be painted first.
+await new Promise((resolve) => {
+  const paint = () => requestAnimationFrame(() => setTimeout(resolve));
+  cover.decode().then(paint, paint);
+  // There are no frames in a tab out of sight.
+  setTimeout(resolve, 1500);
+});
+const hole = await loadHole(playing);
+const focus = new THREE.Vector3();
 let splash: Awaited<ReturnType<typeof environment>>['splash'] = undefined;
 const game = golfGame(
   scene,
@@ -43,9 +99,13 @@ const game = golfGame(
   (...where) => {
     splash?.(...where);
   },
+  course,
+  nextHole,
 );
 const { play, club } = game;
-play.look(...hole.views[0]);
+play.tour();
+// Clear the screen for the menu while the scenery loads.
+game.frame(0, phoneHere);
 const scenery = await environment(renderer, scene, camera, hole.venue, {
   time: 8 * 60 + 30,
   haze: hole.haze ?? usualHaze,
@@ -56,13 +116,21 @@ splash = scenery.splash;
 
 const shot = document.querySelector<HTMLElement>('#shot')!,
   readings = document.querySelector<HTMLElement>('#phone')!;
-const joined = joinCode(document.querySelector('#join')!);
+startPlay = () => {
+  if (play.touring()) play.goToBall();
+};
+// Seconds to show off the hole before going on, and how many of them are left.
+let intro = 10;
 const { pose, predict, connected, show } = phone(readings, {
   connect() {
-    joined();
-    play.goToBall();
+    phoneHere = true;
+    showCode(false);
+    // More may be joining, so leave the tour until someone plays.
+    if (!play.touring()) play.goToBall();
   },
   disconnect() {
+    phoneHere = false;
+    showCode(true);
     game.setMode('choose');
   },
   // Line up a new phone however it is held, but wait for it to settle.
@@ -72,6 +140,8 @@ const { pose, predict, connected, show } = phone(readings, {
     swings.calibrated();
   },
   action(action) {
+    // Every phone says hello by itself. Anything else is someone playing.
+    if ((action as Action).do !== 'hello') startPlay();
     game.act(action as Action);
   },
   motion(motion, late) {
@@ -90,7 +160,7 @@ const swings = recorder([
 ]);
 
 function hit(strike: Strike, late = 0) {
-  joined();
+  showCode(false);
   if (!game.strike(strike, late)) return;
   const { aim, curve, speed, backswing } = strike;
   const name = (value: number, right: string, left: string) =>
@@ -115,42 +185,74 @@ function sample() {
   else hit(samples[nextSample++ % samples.length]);
 }
 
+// Playing without a phone, so clear the view of the ball.
+function takeOver() {
+  showCode(false);
+  startPlay();
+}
 const steps: Record<string, Parameters<typeof game.step>> = {
   w: ['club', -1],
   s: ['club', 1],
   a: ['turn', -1],
   d: ['turn', 1],
 };
-window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
+window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey, target }) => {
   if (metaKey || ctrlKey) return;
   // Choices without a phone. Hold a key to keep going.
   if (key in steps) {
-    // Playing without a phone, so clear the view of the ball.
-    joined();
+    takeOver();
     game.step(...steps[key]);
   }
   if (repeat) return;
-  // Demo views on keys 1 to 5. Key 6 returns to the ball.
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const by = key === 'ArrowLeft' ? -1 : 1;
+    if (play.touring()) menu.step(by);
+    else game.route(by);
+  }
+  // On a button, Space presses it.
+  if (key === ' ' && play.finished() && !(target instanceof HTMLButtonElement)) game.restart();
+  // How well the phone is getting through, and what the last swing measured.
+  if (key === 'i') readings.hidden = shot.hidden = !readings.hidden;
+  if (!import.meta.env.DEV) return;
+  // Views on keys 1 to 5. Key 6 returns to the ball, and 0 shows off the hole.
   const view = hole.views[Number(key) - 1];
   if (view) play.look(...view);
   if (key === '6') play.goToBall();
-  if (key === 'ArrowLeft') game.route(-1);
-  if (key === 'ArrowRight') game.route(1);
-  if (key === ' ' && play.finished()) game.restart();
-  // How well the phone is getting through, and what the last swing measured.
-  if (key === 'i') readings.hidden = shot.hidden = !readings.hidden;
-  if (import.meta.env.DEV && key === 'p') game.setMode('practice');
-  if (import.meta.env.DEV && key === 'r') swings.toggle();
-  if (import.meta.env.DEV && key === 't') sample();
+  if (key === '0') {
+    goingOn = false;
+    play.tour();
+  }
+  if (key === 'p') game.setMode('practice');
+  if (key === 'r') swings.toggle();
+  if (key === 't') sample();
 });
 
-let previous = performance.now();
+// The first frames are slow and still finding their light, so hold still and show nothing.
+let unseen = 3,
+  previous = performance.now();
 renderer.setAnimationLoop((time) => {
-  const delta = Math.max(0, time - previous) / 1000;
+  const delta = unseen ? 0 : Math.max(0, time - previous) / 1000;
   previous = time;
   const likely = predict(time);
   if (likely) club.draw(likely, delta);
+  intro -= delta;
+  if (goingOn && intro <= 0 && !menu.choosing()) startPlay();
   play.update(delta);
-  game.frame(delta, connected());
-  draw(time, focus, club.hands);
+  game.frame(delta, phoneHere);
+  menu.show(play.touring());
+  draw(time, focus, club.hands, play.next());
+  if (unseen && !--unseen) {
+    canvas.classList.add('ready');
+    // The phone may not come back, and then another can take its place.
+    setTimeout(() => {
+      if (!phoneHere || connected()) return;
+      phoneHere = false;
+      showCode(true);
+    }, 3000);
+    snapshot = () => {
+      // The canvas is empty between frames.
+      draw(performance.now(), focus, club.hands, play.next());
+      return canvas.toDataURL('image/jpeg', 0.85);
+    };
+  }
 });

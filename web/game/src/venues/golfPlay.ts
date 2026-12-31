@@ -1,11 +1,13 @@
 import type { Choice } from 'shared/golf/messages';
 import * as T from 'three';
+import { flyover } from '../graphics/flyover';
 import type { golfClub } from './golfClub';
 import { ballAt, green, putter, radius, step, type Shot } from './golfFlight';
 import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
 import { golfRound, type Result, type Round } from './golfRound';
 import { wrap, type Strike } from './golfSwing';
+import { golfTour } from './golfTour';
 import { golfTrail } from './golfTrail';
 import { spring } from './spring';
 import type { Point } from './shapes';
@@ -66,7 +68,7 @@ const puttSide = 0.25;
 // then sets up the next shot from where it stopped.
 export function golfPlay(
   scene: T.Scene,
-  { venue, pin, routes }: Hole,
+  hole: Hole,
   { ball, peg, setFlag }: ReturnType<typeof golfProps>,
   club: ReturnType<typeof golfClub>,
   camera: T.PerspectiveCamera,
@@ -77,6 +79,7 @@ export function golfPlay(
   // The spray goes about 1.5 m up at size 1.
   splash?: (x: number, z: number, size: number) => void,
 ) {
+  const { venue, pin, routes } = hole;
   const { x, y, z } = ball.position;
   const round = golfRound(venue, [x, y, z], pin, routes, wind);
   const at = ball.position.clone(),
@@ -95,6 +98,9 @@ export function golfPlay(
     toRest = new T.Vector3(),
     facing = new T.Matrix4();
   const turning = spring(pull);
+  const tour = flyover(camera, focus, venue, golfTour(hole)),
+    cuts = [to, tour.next],
+    nowhere: T.Vector3[] = [];
   // A white ball is lost against a bright sky, so it leaves a line.
   const trail = golfTrail(scene);
   // Draw the ball after the line, so the line never covers it.
@@ -113,6 +119,8 @@ export function golfPlay(
     faced = 0,
     // Whether the camera goes with the player, or stays at a view they chose.
     following = false,
+    // Whether the camera is showing off the hole by itself.
+    touring = false,
     onGreen = false,
     flagOut = false;
 
@@ -248,6 +256,7 @@ export function golfPlay(
   }
   function goToBall() {
     following = true;
+    touring = false;
     faceTarget();
     club.face(faced);
     faceBall();
@@ -288,10 +297,20 @@ export function golfPlay(
     },
     // Look from somewhere else until the next shot.
     look([x, z]: Point, eye: number, [tx, tz]: Point) {
-      following = false;
+      following = touring = false;
       face(x, z, eye, tx, tz);
       cut();
     },
+    // Show off the hole until the next shot.
+    tour() {
+      following = false;
+      touring = true;
+      walked = walk;
+      tour.start();
+    },
+    touring: () => touring,
+    // Where the camera may cut to next: another view of the hole, or back to the ball.
+    next: () => (touring ? cuts : nowhere),
     restart() {
       round.restart();
       following = false;
@@ -383,6 +402,7 @@ export function golfPlay(
         swivel(delta);
         if (walked < walk) stroll(delta);
       }
+      if (touring) tour.frame(delta);
       show();
     },
   };

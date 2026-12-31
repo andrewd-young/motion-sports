@@ -8,9 +8,12 @@ import {
   distance,
   isPenalty,
   missedBy,
+  nextName,
   practiceKey,
+  roundScore,
   scoreName,
   slopeName,
+  toPar,
   turnName,
   windSpeed,
 } from 'shared/golf/words';
@@ -31,6 +34,8 @@ export interface Live {
   waiting: boolean;
   settled: number;
   connected: boolean;
+  // Whether the camera is showing off the hole.
+  touring: boolean;
 }
 
 const endings: Record<string, string> = {
@@ -76,6 +81,7 @@ export function golfHud() {
     returned = false,
     hadPhone = false,
     connected: boolean | undefined,
+    touring = false,
     progress = -1;
 
   function fill(heading: string, big: string, pin: boolean, middle: string, small: string) {
@@ -141,8 +147,18 @@ export function golfHud() {
     });
   }
 
+  // Nothing about the shot, to leave the view clear.
+  function clear() {
+    card.hidden = wind.hidden = gauge.hidden = banner.hidden = scorecard.hidden = true;
+    mapBox.toggleAttribute('hidden', true);
+  }
+
   function paint() {
     if (!state) return;
+    if (touring) {
+      clear();
+      return;
+    }
     const now = state,
       { phase, mode, putting, last } = now,
       playing = phase === 'ready',
@@ -223,7 +239,16 @@ export function golfHud() {
     if (holed) {
       write(banner, `${scoreName(now.strokes, now.par)}!`);
       write(scorecard.querySelector('h2')!, `${now.hole} · Par ${now.par}`);
-      write(scorecard.querySelector('span')!, `${now.strokes}`);
+      write(find('#strokes'), `${now.strokes}`);
+      write(find('#to-par'), toPar(now.strokes, now.par));
+      const total = find('#round');
+      total.hidden = !now.round;
+      if (now.round) {
+        const [name, score] = roundScore(now.round);
+        write(total.querySelector('span')!, name);
+        write(total.querySelector('span + span')!, score);
+      }
+      write(find('#next'), nextName(now.round));
     }
   }
 
@@ -267,10 +292,15 @@ export function golfHud() {
     },
     // Call every frame. Touches the page only when what it shows has changed.
     frame(live: Live) {
-      if (live.connected !== connected) {
+      if (live.connected !== connected || live.touring !== touring) {
         connected = live.connected;
         hadPhone ||= connected;
-        lost.hidden = connected || !hadPhone;
+        // Before play there is nothing for it to interrupt.
+        lost.hidden = connected || !hadPhone || live.touring;
+      }
+      if (live.touring !== touring) {
+        touring = live.touring;
+        paint();
       }
       const swinging = state?.phase === 'ready' && state.mode !== 'choose';
       const settling = swinging && live.waiting && live.connected,

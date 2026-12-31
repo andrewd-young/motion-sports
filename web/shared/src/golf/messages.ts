@@ -34,7 +34,9 @@ export type Action =
   // Take the last shot back and play it again.
   | { do: 'redo' }
   // Play the hole again from the tee.
-  | { do: 'restart' };
+  | { do: 'restart' }
+  // Go on to the next hole, once this one is finished.
+  | { do: 'next' };
 
 // How the club was swung.
 export interface Swing {
@@ -65,6 +67,15 @@ export interface Last extends Stroke {
   toPin: number;
   // Where it ended: 'Fairway', 'In the water', 'Holed' and so on.
   ended: string;
+}
+
+// The score over every hole of the course played so far.
+export interface RoundTotal {
+  holes: number;
+  strokes: number;
+  par: number;
+  // Whether that was the last hole.
+  done: boolean;
 }
 
 // Everything about the shot in hand. Sent whole whenever any of it changes, so a lost
@@ -107,6 +118,8 @@ export interface ShotState {
   // The stroke that set the ball moving, until it stops.
   stroke?: Stroke;
   last?: Last;
+  // Once the hole is finished, unless it was only practice.
+  round?: RoundTotal;
 }
 
 // The hole seen from above, in metres, with x to the right and z down the page.
@@ -123,8 +136,10 @@ export interface HoleMap {
   trees: readonly number[];
 }
 
-// The `state` of a state message. Either part can come alone.
+// The `state` of a state message. Any part can come alone.
 export interface State {
   map?: HoleMap;
   shot?: ShotState;
+  // The game is about to leave for another hole, and will be back.
+  loading?: boolean;
 }

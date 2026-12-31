@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { picture } from './picture';
 import barkShader from './shaders/bark.glsl?raw';
 import cedar from './textures/cedar-bark.webp';
 import cedarNormal from './textures/cedar-bark-normal.webp';
@@ -15,10 +16,9 @@ export type Bark = keyof typeof scans | 'oak';
 
 export function barkMaterial(bark: Bark) {
   if (bark !== 'oak') {
-    const loader = new T.TextureLoader(),
-      { scan, relief, tint } = scans[bark];
+    const { scan, relief, tint } = scans[bark];
     const [map, normalMap] = [scan, relief].map((url) => {
-      const texture = loader.load(url);
+      const texture = picture(url);
       texture.wrapS = texture.wrapT = T.RepeatWrapping;
       texture.anisotropy = 8;
       return texture;

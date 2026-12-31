@@ -12,6 +12,7 @@ import type * as T from 'three';
 import { breeze } from '../graphics/wind';
 import { golfAimLine } from './golfAimLine';
 import { golfClub } from './golfClub';
+import type { Course } from './golfCourse';
 import { putter } from './golfFlight';
 import { golfHud } from './golfHud';
 import { holeMap } from './golfMap';
@@ -48,6 +49,8 @@ export function golfGame(
   focus: T.Vector3,
   send: (state: State) => void,
   splash: (x: number, z: number, size: number) => void,
+  course: Course,
+  nextHole: () => void,
 ) {
   const map = holeMap(hole),
     club = golfClub(scene, hole.venue),
@@ -97,6 +100,7 @@ export function golfGame(
       return;
     }
     phase = now === 'holed' ? 'holed' : 'stopped';
+    if (now === 'holed') course.finish(round.strokes(), hole.par);
     if (!struck) return;
     const { from, stroke } = struck,
       { x, z } = props.ball.position;
@@ -130,7 +134,16 @@ export function golfGame(
     }
     const strokes = round.strokes();
     if (phase === 'holed')
-      return { ...shown, phase, mode, waiting: false, strokes, toPin: 0, last };
+      return {
+        ...shown,
+        phase,
+        mode,
+        waiting: false,
+        strokes,
+        toPin: 0,
+        last,
+        round: course.total(),
+      };
     const stance = round.stance(),
       [x, z] = wind();
     return {
@@ -224,7 +237,14 @@ export function golfGame(
   // back at the top or readings come late. The gauge can lag a little, so it is steadied.
   const steady = spring(18);
   // Filled in again every frame.
-  const live = { back: 0, pace: 0, waiting: false, settled: 0, connected: false };
+  const live = {
+    back: 0,
+    pace: 0,
+    waiting: false,
+    settled: 0,
+    connected: false,
+    touring: false,
+  };
 
   setMode('choose');
   play.restart();
@@ -273,6 +293,9 @@ export function golfGame(
         case 'restart':
           restart();
           break;
+        case 'next':
+          if (phase === 'holed') nextHole();
+          break;
       }
     },
     // The club met the ball this many seconds ago. Returns whether it counted.
@@ -315,7 +338,14 @@ export function golfGame(
       if (shown.putting && phase === 'ready') live.pace = club.speed() / round.stance().full;
       live.settled = club.settled();
       live.connected = connected;
+      live.touring = play.touring();
       hud.frame(live);
+      if (live.touring) {
+        // Laid again afterward.
+        aimLine.hide();
+        laid = NaN;
+        return;
+      }
       const faced = play.faced();
       if (line && faced !== laid) {
         laid = faced;

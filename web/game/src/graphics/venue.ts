@@ -44,3 +44,10 @@ export interface Venue {
   // GLSL that chooses a turf for each surface. See ground.glsl.
   paint: string;
 }
+
+// Height of the ground, or of the water over it.
+export const surface = (
+  { height, waterline }: Pick<Venue, 'height' | 'waterline'>,
+  x: number,
+  z: number,
+) => Math.max(height(x, z), waterline?.(x, z) ?? -Infinity);

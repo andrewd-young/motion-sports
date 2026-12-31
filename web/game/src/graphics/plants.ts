@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { sunVisibility, transmitSun } from './crown';
 import type { Daylight } from './daylight';
+import { picture } from './picture';
 import { random } from './random';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
@@ -286,7 +287,7 @@ function plant(kind: Kind) {
 }
 
 function foliageMaterial(light: Daylight) {
-  const map = new T.TextureLoader().load(atlasUrl);
+  const map = picture(atlasUrl);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new T.MeshStandardMaterial({

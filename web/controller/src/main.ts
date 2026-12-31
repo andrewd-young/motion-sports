@@ -37,9 +37,11 @@ function start() {
   function update() {
     const [title, more] = !online
       ? ['Reconnecting', '']
-      : !games
-        ? ['Open the game', 'on your computer']
-        : ['Connecting', ''];
+      : sport.loading()
+        ? ['Loading', 'the next hole']
+        : !games
+          ? ['Open the game', 'on your computer']
+          : ['Connecting', ''];
     element('#wait h1').textContent = title!;
     element('#wait p').textContent = more!;
     const playing = online && games > 0 && sport.screen();
