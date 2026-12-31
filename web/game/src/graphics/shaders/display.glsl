@@ -20,6 +20,38 @@ vec3 upsample(float depth,vec3 fallback){
   // Thin silhouettes can miss every tap. Use analytic air there.
   return total>.001?sum/total:fallback;
 }
+#ifdef RIDGE_CLOUDS
+uniform highp sampler3D shape;
+uniform float bankBase,coverage;
+// The sky atlas is behind all geometry. Trace only the part of this low bank
+// between the eye and the first visible surface, using the same drifting volume.
+vec3 ridgeClouds(vec3 color,vec3 ray,float range,float lobe){
+  vec3 eye=cameraWorld[3].xyz;
+  float slope=abs(ray.y)<.0001?.0001:ray.y;
+  vec2 crossing=(bankBase+vec2(0.,68.)-eye.y)/slope;
+  float start=max(35.,min(crossing.x,crossing.y));
+  float end=min(min(range,980.),max(crossing.x,crossing.y));
+  if(end<=start||coverage<=0.)return color;
+  eye.xz-=cloudTravel*.32;
+  // Interleave steps to avoid shelves along long, nearly horizontal rays.
+  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float stride=(end-start)/10.;
+  float mass=0., light=0.;
+  for(int i=0;i<10;i++){
+    float t=start+(float(i)+mix(.5,jitter,.63))*stride;
+    vec3 p=eye+ray*t;
+    float h=(p.y-bankBase)/68.;
+    vec3 uv=p*vec3(.00165,.004,.00165);
+    float body=textureLod(shape,uv,0.).r;
+    float d=smoothstep(.49,.76,body+.5*(coverage-.2))*smoothstep(0.,.24,h)
+        *(1.-smoothstep(.5,1.,h))*(1.-smoothstep(680.,980.,t));
+    mass+=d;
+    light+=d*h;
+  }
+  vec3 lit=horizon*.57+sunlight*(.16+.42*light/max(.001,mass)+.22*lobe)*directSun();
+  return mix(color,lit,1.-exp(-.008*stride*mass));
+}
+#endif
 void main(){
   vec3 color=texture2D(radiance,vUv).rgb;
   float depth=texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r;
@@ -43,6 +75,9 @@ void main(){
     vec3 fog=upsample(sky?skyMarker:path,(1.-transmission)*diffuseAir(lobe));
     color=max(vec3(0.),fog+transmission*color);
   }
+  #ifdef RIDGE_CLOUDS
+  color=ridgeClouds(color,ray,range,lobe);
+  #endif
   gl_FragColor=vec4(color,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

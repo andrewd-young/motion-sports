@@ -162,6 +162,10 @@ export default golfHole({
       ? ['palm']
       : ['round', 'vase', 'round', 'column', 'round'],
   water: { level: 0, edge: water, look: 'sea' },
+  time: 10 * 60,
+  haze: 0.00065,
+  clouds: 0.16,
+  landmark: { kind: 'sailboat', at: [-55, 12], yaw: -1.22 },
   views: [
     [[-184, 5.5], 2.1, pin],
     [bend, 1.8, pin],

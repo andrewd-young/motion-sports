@@ -43,13 +43,16 @@ export function palm(
     basis = new T.Matrix4(),
     q = new T.Quaternion();
   const bright = 0.88 + 0.26 * rand(),
-    fronds = 27 + Math.floor(rand() * 8);
+    fronds = 24 + Math.floor(rand() * 12),
+    spread = 0.88 + 0.28 * rand(),
+    lift = 0.32 * (rand() - 0.5);
   for (let i = 0; i < fronds; i++) {
     // The youngest stand upright in the middle. The oldest hang, and the last are dry.
     const age = (i + 0.7 * rand()) / fronds,
       angle = i * 2.4 + rand() * 0.5,
-      pitch = 1.32 - 1.95 * age ** 0.9 + (rand() - 0.5) * 0.18;
+      pitch = 1.32 - 1.95 * age ** 0.9 + lift + (rand() - 0.5) * 0.24;
     const size =
+      spread *
       (1.75 + 0.1 * tall ** 0.7) *
       (0.72 + 0.38 * Math.sin(0.5 + 2.2 * age)) *
       (0.92 + 0.16 * rand());

@@ -41,6 +41,27 @@ interface Form {
   flowers?: number;
 }
 const forms = {
+  // Salt-tolerant rosettes and dry bunchgrass reuse the same atlas and wind.
+  rosette: {
+    tile: 'leaf',
+    sprays: 11,
+    reach: 0.79,
+    height: 0.93,
+    bow: 0.72,
+    width: 0.17,
+    color: 0xa1cf70,
+    wind: [0.38, 0.53, 0.64],
+  },
+  tussock: {
+    tile: 'sedge',
+    sprays: 6,
+    reach: 0.55,
+    height: 0.64,
+    bow: 0.73,
+    width: 0.24,
+    color: 0xffd392,
+    wind: [0.63, 0.4, 0.55],
+  },
   sedge: {
     tile: 'sedge',
     sprays: 4,
@@ -252,7 +273,7 @@ function plant(kind: Kind) {
     if (form.seedHead || form.flowers) for (let i = 0; i < 3; i++) stalk(form, i);
   } else {
     tint.setHex(0xbce0b4);
-    const count = 46;
+    const count = 38;
     for (let i = 0; i < count; i++) {
       const a = i * 2.4 + rand() * 0.32,
         t = (i + 0.5) / count;
@@ -340,7 +361,8 @@ export function plantGarden(scene: T.Scene, venue: Venue, light: Daylight) {
         .setPosition(x, venue.height(x, z) - 0.02, z);
       mesh.setMatrixAt(i, matrix);
       const rand = random(`tint:${x},${z}`);
-      mesh.setColorAt(i, new T.Color(rand() < 0.4 ? 0xe2edc1 : 0xd5f6ca));
+      const tint = new T.Color(rand() < 0.4 ? 0xffe6ae : 0xc9f1d4);
+      mesh.setColorAt(i, tint.multiplyScalar(0.71 + rand() * 0.47));
     });
     mesh.computeBoundingSphere();
     mesh.boundingSphere!.radius += 1;

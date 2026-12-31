@@ -10,11 +10,8 @@ import { breeze } from './wind';
 import wind from './shaders/wind.glsl?raw';
 import bend from './shaders/blades.glsl?raw';
 
-const patchSize = 8,
-  // Tufts tried per patch where the venue asks for full cover.
-  attempts = 3000,
-  // Metres over which tufts shrink into the ground texture.
-  range = new T.Vector2(26, 42),
+// Tufts tried per patch where the venue asks for full cover.
+const attempts = 3000,
   // Nearer than this, tufts have every blade.
   detail = 12,
   // Patches built per frame once the first view is ready.
@@ -49,7 +46,7 @@ function tuft(blades: number, segments: number) {
   return geometry;
 }
 
-function bladeMaterial(light: Daylight) {
+function bladeMaterial(light: Daylight, range: T.Vector2) {
   const material = new T.MeshLambertMaterial({ side: T.DoubleSide, vertexColors: true });
   material.onBeforeCompile = (shader) => {
     sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
@@ -75,11 +72,13 @@ function bladeMaterial(light: Daylight) {
   return material;
 }
 
-// Grow 3D grass around the camera. Returns an update to run once per frame.
-export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
-  const near = tuft(8, 3),
-    far = tuft(4, 2),
-    material = bladeMaterial(light);
+// The short blades need only a single segment and disappear into the scan within six metres.
+function layer(scene: T.Scene, venue: Venue, light: Daylight, cropped: boolean) {
+  const patchSize = cropped ? 6 : 8,
+    range = cropped ? new T.Vector2(3, 6) : new T.Vector2(26, 42),
+    far = tuft(4, cropped ? 1 : 2),
+    near = cropped ? far : tuft(8, 3),
+    material = bladeMaterial(light, range);
   const live = new Map<string, { mesh: T.InstancedMesh; box: T.Box3; count: number } | null>();
   const transforms = new Float32Array(attempts * 16),
     colors = new Float32Array(attempts * 3);
@@ -95,18 +94,21 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
     for (let i = 0; i < attempts; i++) {
       const x = left + rand() * patchSize,
         z = back + rand() * patchSize;
-      const cover = venue.grass(x, z);
+      const cover = venue.grass(x, z, cropped);
       if (cover <= 0) continue;
       const density = cover * (0.62 + 0.38 * noise(x * 0.9, z * 0.9));
       if (density + rand() * 0.6 < 0.73) continue;
       const clump = noise(x * 2.6, z * 2.6),
         dry = noise(x * 0.11 + 7, z * 0.11);
-      const h = (0.075 + rand() * 0.08 + clump * clump * 0.16) * (0.44 + 0.63 * density);
+      const h = cropped
+        ? 0.016 + clump * 0.008
+        : (0.075 + rand() * 0.08 + clump * clump * 0.16) * (0.44 + 0.63 * density);
+      const width = h * (cropped ? 1.45 : 0.95);
       root.set(x, venue.height(x, z) - 0.006, z);
       box.expandByPoint(root);
       matrix
         .makeRotationY(rand() * 6.28)
-        .scale(scale.set(h * 0.95, h, h * 0.95))
+        .scale(scale.set(width, h, width))
         .setPosition(root)
         .toArray(transforms, count * 16);
       color
@@ -146,20 +148,24 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
   const reach = Math.ceil(range.y / patchSize);
   let last = '',
     first = true;
-  function stream() {
+  function stream(available: number) {
     const a = Math.floor(viewer.x / patchSize),
       b = Math.floor(viewer.z / patchSize);
     const here = `${a},${b}`;
-    if (here === last) return;
+    if (here === last) return available;
     const keep = new Set<string>();
     let built = 0,
       waiting = false;
     for (let i = a - reach; i <= a + reach; i++)
       for (let j = b - reach; j <= b + reach; j++) {
+        // Skip corners outside the fade even from the nearest edge of the camera's cell.
+        const dx = Math.max(0, Math.abs(i - a) - 1),
+          dz = Math.max(0, Math.abs(j - b) - 1);
+        if (dx * dx + dz * dz >= (range.y / patchSize) ** 2) continue;
         const key = `${i},${j}`;
         keep.add(key);
         if (live.has(key)) continue;
-        if (!first && built === budget) {
+        if (!first && built === available) {
           waiting = true;
           continue;
         }
@@ -172,11 +178,22 @@ export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
         entry?.mesh.dispose();
         live.delete(key);
       }
+    const remaining = first ? available : available - built;
     first = false;
-    if (!waiting) last = here;
+    // A partial move may already have evicted patches from the last complete cell.
+    last = waiting ? '' : here;
+    return remaining;
   }
-  return () => {
-    stream();
-    simplify();
+  return (available: number) => {
+    const remaining = stream(available);
+    if (!cropped) simplify();
+    return remaining;
   };
+}
+
+// Share the streaming budget, filling the foreground first.
+export function meadow(scene: T.Scene, venue: Venue, light: Daylight) {
+  const short = layer(scene, venue, light, true),
+    tall = layer(scene, venue, light, false);
+  return () => tall(short(budget));
 }

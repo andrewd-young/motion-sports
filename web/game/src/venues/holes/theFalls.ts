@@ -326,6 +326,9 @@ export default golfHole({
   },
   snow: 125,
   haze: 0.0005,
+  time: 9 * 60,
+  cloudBase: 115,
+  landmark: { kind: 'lookout', at: [37, -426], yaw: -0.3 },
   views: [
     [[tee[0] + 0.5, 97], 2.1, first],
     [first, 1.8, second],

@@ -241,8 +241,12 @@ export default golfHole({
   },
   rock: { edge: lava, steep: 1.1, scan: 'lava' },
   haze: 0.0007,
+  time: 15 * 60 + 40,
+  clouds: 0.31,
+  cloudBase: 88,
+  landmark: { kind: 'lookout', at: [141, -281], yaw: -0.4 },
   views: [
-    [[0, 64], 2.2, pin],
+    [[0, 64], 5, pin, 9],
     [[-91, -145], 1.8, pin],
     [[91, -145], 1.8, pin],
     [[8, -190], 1.8, [0, -330]],

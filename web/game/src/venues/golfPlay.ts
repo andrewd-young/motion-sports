@@ -300,9 +300,9 @@ export function golfPlay(
       if (!shot) goToBall();
     },
     // Look from somewhere else until the next shot.
-    look([x, z]: Point, eye: number, [tx, tz]: Point) {
+    look([x, z]: Point, eye: number, [tx, tz]: Point, above?: number) {
       following = false;
-      face(x, z, eye, tx, tz);
+      face(x, z, eye, tx, tz, above);
       cut();
     },
     restart() {

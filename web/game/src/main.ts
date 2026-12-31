@@ -48,9 +48,10 @@ const game = golfGame(
 const { play, club } = game;
 play.look(...hole.views[0]);
 const scenery = await environment(renderer, scene, camera, hole.venue, {
-  time: 8 * 60 + 30,
+  time: hole.time ?? 8 * 60 + 30,
   haze: hole.haze ?? usualHaze,
-  clouds: 0.2,
+  clouds: hole.clouds ?? 0.2,
+  cloudBase: hole.cloudBase,
 });
 const { draw } = scenery;
 splash = scenery.splash;
