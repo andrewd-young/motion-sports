@@ -58,6 +58,9 @@ const swingBack = 4.8,
   // than this for each metre away.
   tallest = 3.4,
   ledge = 0.15;
+// Never less than this above the ball, however far the ground drops away behind it, or the
+// view would look up into the bank.
+const overBall = 1.3;
 // A putt is seen straight down the line to the hole, so aiming moves the line and not
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
@@ -129,8 +132,16 @@ export function golfPlay(
     setFlag(!flagOut);
   }
   // Choose a view from one point at eye height, facing a height above another.
-  function face(x: number, z: number, eye: number, tx: number, tz: number, above = 0.8) {
-    to.set(x, venue.height(x, z) + eye, z);
+  function face(
+    x: number,
+    z: number,
+    eye: number,
+    tx: number,
+    tz: number,
+    above = 0.8,
+    lowest = -Infinity,
+  ) {
+    to.set(x, Math.max(venue.height(x, z) + eye, lowest), z);
     aim.set(tx, venue.height(tx, tz) + above, tz);
     turnTo.setFromRotationMatrix(facing.lookAt(to, aim, camera.up));
     // Keep the sharpest shadows a little way ahead of the player.
@@ -175,6 +186,7 @@ export function golfPlay(
   // Stand right behind the ball, close enough to watch the club, so that straight up the
   // page is the way the shot goes.
   function faceBall() {
+    const lowest = at.y + overBall;
     if (round.stance().club === putter) {
       const x = pin[0] - at.x,
         z = pin[1] - at.z,
@@ -192,6 +204,7 @@ export function golfPlay(
         at.x + ahead * dx,
         at.z + ahead * dz,
         0,
+        lowest,
       );
       return;
     }
@@ -201,7 +214,7 @@ export function golfPlay(
       z = at.z - swingBack * dz,
       eye = eyeOver(x, z, dx, dz);
     // Tip up by some of the rise, to keep both the ball and the target in view.
-    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye));
+    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye), lowest);
   }
   function holdClub() {
     club.stand(at.x, at.z, faced, round.stance().club);
