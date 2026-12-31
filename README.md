@@ -22,6 +22,9 @@ npm run build    # production build
 npm start        # serve the production build
 ```
 
+Checks started at the same time, in any worktree, take turns. If the files are identical, the later
+one reuses the earlier result (`scripts/share-run.mjs`).
+
 ## How the two sites are served
 
 |            | Dev (Vite)            | Production build (Rust) | Address setting   |
