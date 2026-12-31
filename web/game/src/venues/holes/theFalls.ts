@@ -83,22 +83,33 @@ const river: Stream = {
     [120, 2.6, 300, 36],
   ],
 };
-// Each fall leaves the lake over the edge of the cliff and lands beside the pool.
-const fall = (top: number, foot: number): Stream => {
-  const x = (t: number) => mix(top, foot, t);
-  return {
-    course: [
-      [x(0), lakeLevel, -366, 11],
-      [x(0.2), lakeLevel, -355, 11],
-      [x(0.3), lakeLevel - 0.35, -350.5, 11],
-      [x(0.35), lakeLevel - 1.6, -348.6, 11],
-      [x(0.5), poolLevel + 0.5, -343.6, 12],
-      [x(0.6), poolLevel + 0.15, -341, 13],
-      [x(1), poolLevel, -320, 24],
-    ],
-  };
+// The west outlet crosses a shelf before dropping again. The wider east
+// outlet cuts straight through the rim, further back in the cliff.
+const west: Stream = {
+  course: [
+    [-70, lakeLevel, -366, 11],
+    [-69, lakeLevel, -354, 9],
+    [-68, 39.6, -348, 8],
+    [-67, 32.8, -345, 8.5],
+    [-66, 32.1, -342, 10],
+    [-65, 31.6, -339, 9],
+    [-64, 24.9, -336, 10],
+    [-63, 24.6, -333, 13],
+    [-62, poolLevel, -320, 24],
+  ],
 };
-const streams = [river, fall(-70, -62), fall(-14, -20)];
+const east: Stream = {
+  course: [
+    [-14, lakeLevel, -366, 12],
+    [-15, lakeLevel, -356, 12],
+    [-16, 39.6, -352, 11],
+    [-16.5, 38.1, -350, 11.5],
+    [-18, 25, -345, 13],
+    [-18.5, 24.65, -342, 14],
+    [-20, poolLevel, -320, 24],
+  ],
+};
+const streams = [river, west, east];
 // Metres to its bank: near it, for the turf, and further off, for the mountains.
 const bank = streamShape(river, 48),
   farBank = streamShape(river, 104);
@@ -135,15 +146,39 @@ const fairway: Shape = (x, z) =>
   Math.max(lane(x, z) + 8.4 * wobble(x, -z, 0.042), 6 - bank(x, z).edge);
 const bounds: Shape = (x, z) => path(x, z, middle) - 72 + 16.8 * wobble(x, -z, 0.025);
 
+// Two offset beds of rock. The lower one runs out into the plunge pool,
+// while the upper one breaks into separate spurs along the skyline.
+const escarpment: Shape = (x, z) => {
+  const winds = 26 * wobble(x, -z, 0.021) * smooth(42, 90, Math.abs(x + 42));
+  const depth = -z + winds + 2.4 * wobble(x, -z, 0.09);
+  const local = smooth(73, 49, Math.abs(x + 42)) * smooth(318, 333, -z) * smooth(366, 352, -z);
+  const face = smooth(343, 350, depth);
+  if (!local) return face;
+
+  const u = x + 0.24 * (z + 345) + 3 * wobble(x, z, 0.16);
+  const spur = (at: number, width: number) => smooth(width, 0, Math.abs(u - at));
+  const toe = 14 * spur(-83, 23) + 17 * spur(-40, 23) + 10 * spur(4, 19);
+  const crown = 11 * spur(-90, 19) + 7 * spur(-53, 10) + 13 * spur(-37, 13) + 9 * spur(-1, 12);
+  const lower = smooth(339, 345, depth + toe + 4 * wobble(x, z, 0.13));
+  const upper = smooth(347, 352, depth + crown);
+  // Let the shelf pinch out on the flanks and climb into the central spur.
+  const split =
+    0.39 +
+    0.28 * spur(-35, 10) +
+    0.2 * spur(-91, 8) -
+    0.23 * spur(6, 12) +
+    0.26 * wobble(x, z, 0.1);
+  const crest = 0.3 * spur(-85, 14) + 0.39 * spur(-39, 8) + 0.21 * spur(-5, 9);
+  return mix(face, split * lower + (1 - split + crest) * upper, local);
+};
+
 // Cliffs stand between the terraces, except where a fairway climbs one.
 const valley: Shape = (x, z) => {
   const along = -z + 12 * wobble(x, -z, 0.03) + 5 * wobble(x, -z, 0.11),
     open = smooth(24, 2, lane(x, z));
   const climb = (at: number, half: number) => smooth(at - half, at + half, along);
-  // The top one is straight where the falls drop, and winds away on either side.
-  const winds = 26 * wobble(x, -z, 0.021) * smooth(42, 90, Math.abs(x + 42));
   const beside = smooth(4, 48, bank(x, z).edge);
-  const cliff = smooth(343, 350, -z + winds + 2.4 * wobble(x, -z, 0.09));
+  const cliff = escarpment(x, z);
   return (
     terraces[0] +
     (terraces[1] - terraces[0]) * climb(57, mix(6, 15, open)) +
@@ -264,7 +299,7 @@ export default golfHole({
     [51.0, -297.0],
     [59.0, -300.0],
     [47.0, -319.0],
-    [-46.0, -336.0],
+    [-48, -338],
     [50.0, -366.0],
     [29.0, -383.0],
     [43.0, -383.0],

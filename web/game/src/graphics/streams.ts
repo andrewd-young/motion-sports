@@ -7,9 +7,8 @@ import type { Stream, Venue } from './venue';
 import { windField } from './wind';
 import streamShader from './shaders/stream.glsl?raw';
 
-// Strips from bank to bank, metres the mesh runs on under each, and metres between rows.
-const strips = 12,
-  margin = 1,
+// Metres under each bank and between rows.
+const margin = 1,
   spacing = 1.2;
 
 // Tileable noise: a slope in red and green, a lace of bubbles in blue and clouds in alpha.
@@ -145,21 +144,30 @@ function rowsOf({ course }: Stream, melts: Ends) {
   return rows;
 }
 
-// Where falling water lands: the last steep row of each drop.
+// Where falling water lands: the first row of the pool below each drop.
 function feetOf(rows: Row[]) {
   const feet: Foot[] = [];
   let top = 0;
   rows.forEach(({ at, width, steep, along }, i) => {
     if (steep < 0.5) return;
     if (!(rows[i - 1]?.steep >= 0.5)) top = at.y;
-    if (!(rows[i + 1]?.steep >= 0.5) && top - at.y > 2)
-      feet.push({ at, width, drop: top - at.y, out: along.clone().setY(0).normalize() });
+    if (!(rows[i + 1]?.steep >= 0.5) && top - at.y > 2) {
+      const pool = rows[i + 1] ?? rows[i];
+      feet.push({
+        at: pool.at,
+        width,
+        drop: top - pool.at.y,
+        out: along.clone().setY(0).normalize(),
+      });
+    }
   });
   return feet;
 }
 
 function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height']) {
+  const strips = rows.some((row) => row.steep > 0) ? 18 : 12;
   const position: number[] = [],
+    fall: number[] = [],
     flow: number[] = [],
     bed: number[] = [],
     across: number[] = [],
@@ -168,9 +176,15 @@ function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height
   const length = rows[rows.length - 1].far,
     out = new T.Vector3(),
     p = new T.Vector3();
-  let lip = 0;
+  let lip = 0,
+    span = 0;
   rows.forEach((row, i) => {
-    if (!row.steep) lip = row.at.y;
+    if (!row.steep || !i) {
+      lip = row.at.y;
+      span = row.width / 2;
+    }
+    const drop = Math.max(0, lip - row.at.y);
+    const arc = Math.min(1, drop / 10);
     const half = row.width / 2 + margin;
     out.crossVectors(row.across, row.along);
     const ends = T.MathUtils.smoothstep(
@@ -182,27 +196,42 @@ function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height
       const side = (2 * k) / strips - 1;
       p.copy(row.at).addScaledVector(row.across, side * half);
       const depth = p.y - height(p.x, p.z);
-      // Falling water springs clear of the rock.
-      p.addScaledVector(out, 0.5 * row.steep * (1 - side * side));
+      // Carry the same folds over the rounded crest as the sheet fans out.
+      const x = side * span + rows[0].at.x;
+      const ridge = 0.2 * Math.sin(2.3 * x) + 0.11 * Math.sin(3.1 * x);
+      p.addScaledVector(
+        out,
+        (0.47 + 3.2 * arc * (1 - arc) + ridge) * row.steep * (1 - side * side),
+      );
       position.push(...p);
       // Water boils where a fall comes down on it, from this stream or another.
       const boil = feet.reduce((most, foot) => {
-        const away = Math.max(0, foot.at.distanceTo(p) - foot.width / 2);
-        return Math.max(most, Math.exp((-3 * away) / (3 + foot.drop)));
+        // The spray spreads across the plunge pool and fades downstream.
+        const dx = p.x - foot.at.x,
+          dz = p.z - foot.at.z;
+        const along = (dx * foot.out.x + dz * foot.out.z) / (2 + 0.32 * foot.drop);
+        const side = (dx * foot.out.z - dz * foot.out.x) / (0.56 * foot.width);
+        const rise = (p.y - foot.at.y) / 3;
+        return Math.max(most, Math.exp(-0.78 * (side * side + along * along + rise * rise)));
       }, 0);
-      flow.push(side * half, row.travel, row.speed, Math.max(row.churn, boil));
+      fall.push(x, drop, boil);
+      flow.push(side * half, row.travel, row.speed, row.churn);
       bed.push(depth, row.steep, ends, side);
       across.push(...row.across);
       if (i && k) {
         const b = i * (strips + 1) + k,
           a = b - strips - 1;
         index.push(a - 1, a, b - 1, a, b, b - 1);
-        if (row.steep > 0 && lip - row.at.y < 4) brink.push(...index.slice(-6));
+        // Only the dense core can hide the sky. Depth at the wispy
+        // edges would draw a hard outline over the rock behind them.
+        if (row.steep > 0 && drop < 4 && Math.abs(side - 1 / strips) < 0.68)
+          brink.push(...index.slice(-6));
       }
     }
   });
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('fall', new T.Float32BufferAttribute(fall, 3));
   geometry.setAttribute('flow', new T.Float32BufferAttribute(flow, 4));
   geometry.setAttribute('bed', new T.Float32BufferAttribute(bed, 4));
   geometry.setAttribute('across', new T.Float32BufferAttribute(across, 3));
@@ -236,6 +265,10 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
   };
   const material = new T.MeshLambertMaterial({
     transparent: true,
+    // Leave the fraction of background still visible in alpha for ambient occlusion.
+    blending: T.CustomBlending,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneMinusSrcAlphaFactor,
     // Shade in corners is worked out from depth, and would outline its frayed sides.
     depthWrite: false,
     // Where two waters meet, the one drawn later wins cleanly.
@@ -246,17 +279,17 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      `attribute vec4 flow,bed; attribute vec3 across;
+      `attribute vec4 flow,bed; attribute vec3 across,fall;
       uniform sampler2D streamNoise; uniform float streamTime;
-      varying vec4 streamFlow,streamBed;
+      varying vec4 streamFlow,streamBed; varying vec3 streamFall;
       varying vec3 streamWorld,streamNormal,streamAcross;\n` +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        streamFlow=flow; streamBed=bed; streamNormal=normal; streamAcross=across;
+        streamFall=fall; streamFlow=flow; streamBed=bed; streamNormal=normal; streamAcross=across;
         // White water heaps up, and falls in clots.
         float heap=textureLod(streamNoise,vec2(flow.x,(flow.y-streamTime)*1.4)/5.3,2.).a-.4;
-        transformed+=normal*heap*flow.w*.45*(1.-bed.w*bed.w)*bed.z;
+        transformed+=normal*heap*max(flow.w,fall.z)*.45*(1.-bed.w*bed.w)*bed.z;
         streamWorld=transformed;`,
       );
     shader.fragmentShader =

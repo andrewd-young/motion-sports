@@ -110,5 +110,9 @@ vec3 resolveDetail(vec3 color,vec3 p,float ao){
 }
 void main(){
   vec3 p=pointAt(gl_FragCoord.xy);
-  gl_FragColor=vec4(resolveDetail(texture2D(radiance,vUv).rgb,p,visibility(p)),-p.z);
+  // Depth belongs to the rock behind transparent water and spray.
+  // Attenuate its occlusion as the water hides it.
+  vec4 scene=texture2D(radiance,vUv);
+  float ao=mix(1.,visibility(p),clamp(scene.a,0.,1.));
+  gl_FragColor=vec4(resolveDetail(scene.rgb,p,ao),-p.z);
 }
