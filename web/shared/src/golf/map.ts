@@ -48,6 +48,8 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
         'font-size': 33,
         'stroke-width': 7,
         'paint-order': 'stroke',
+        fill: '#fff',
+        stroke: ground,
       });
     name.textContent = sizeNames[size];
     return { size, group, arc, name };
@@ -94,15 +96,13 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
     }
   }
   // Lines across the way, each as far as its size of swing goes.
-  function markSwings({ ball, target, distances, size: chosen, phase }: ShotState) {
+  function markSwings({ ball, target, distances, phase }: ShotState) {
     for (const { size, group, arc, name } of lines) {
       const distance = distances[sizes.indexOf(size)];
       group.toggleAttribute('hidden', !distance || phase !== 'ready');
       if (!distance) continue;
-      const color = size === chosen ? '#FFD24A' : '#fff';
       arc.setAttribute('d', ringAt(ball, target, distance));
-      arc.setAttribute('stroke', color);
-      arc.setAttribute('stroke-width', `${(size === chosen ? 7 : 3.5) * scale}`);
+      arc.setAttribute('stroke-width', `${3.5 * scale}`);
       const { x, y } = (arc as SVGPathElement).getPointAtLength(0);
       place(name, [x, y], scale);
       // Outside its end of the line, whichever way the shot faces.
@@ -112,8 +112,6 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
           (distance * (target[0] - ball[0])) / Math.hypot(target[0] - ball[0], target[1] - ball[1]);
       name.setAttribute('x', outside ? '-10' : '10');
       name.setAttribute('text-anchor', outside ? 'end' : 'start');
-      name.setAttribute('fill', color);
-      name.setAttribute('stroke', ground);
     }
     fillBack();
   }

@@ -62,7 +62,13 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
   const head = new T.Vector3(),
     hands = new T.Vector3();
   let last = 0,
+    speed = 0,
     resting = false;
+  function face(heading: number) {
+    stance.rotation.y = -heading;
+    stance.updateMatrixWorld();
+    stance.localToWorld(hands.copy(club.position));
+  }
   return {
     hands,
     // Move to a ball at this point, facing this many radians from -z toward +x, to
@@ -72,12 +78,12 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
       iron.visible = !wood.visible;
       wood.scale.setScalar(held === driver ? 1 : 0.8);
       stance.position.set(x, height(x, z), z);
-      stance.rotation.y = -heading;
-      stance.updateMatrixWorld();
-      stance.localToWorld(hands.copy(club.position));
+      face(heading);
       swing.putt(held === putter);
       swing.wait();
     },
+    // Turn around the ball without starting the swing over.
+    face,
     // Take no swing until the player next holds still.
     wait() {
       swing.wait();
@@ -88,6 +94,8 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
     settled: swing.settled,
     // Degrees the club is back from the ball now, or 0 at or past it.
     back: swing.back,
+    // Degrees a second it was turning at the last reading.
+    speed: () => speed,
     // While resting the club moves but hits nothing. Afterward it waits for the
     // player to hold still, so a swing already under way does not count.
     rest(on: boolean) {
@@ -101,11 +109,8 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
     // Call for every reading. Returns the strike when the club hits the ball,
     // unless it is resting.
     read(phone: T.Quaternion, { time, rotationRate }: Motion) {
-      const strike = swing.read(
-        phone,
-        Math.hypot(...rotationRate),
-        T.MathUtils.clamp((time - last) / 1000, 0, 0.1),
-      );
+      speed = Math.hypot(...rotationRate);
+      const strike = swing.read(phone, speed, T.MathUtils.clamp((time - last) / 1000, 0, 0.1));
       last = time;
       return resting ? undefined : strike;
     },

@@ -48,23 +48,23 @@ mkcert -cert-file certs/dev.pem -key-file certs/dev-key.pem localhost "$(ipconfi
 ```
 
 The phone must also trust the root certificate, `rootCA.pem`, found in the folder printed by
-`mkcert -CAROOT`. Never share `rootCA-key.pem` from that folder. Restart `npm run dev`, then open
-`https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
+`mkcert -CAROOT`. Never share `rootCA-key.pem` from that folder. Restart `npm run dev`, then scan
+the QR code on the game page, or open `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
 
-To try it, open the game on the computer and tap Turn on motion on the phone. The game picks a club, a
-swing and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
-Swing, grip the phone like a handle and hold still as if over the ball. The club lines itself up, then
+To try it, open the game on the computer, scan its QR code with the phone and tap Turn on motion. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
+Play shot, grip the phone like a handle and hold still as if over the ball. Swings do not count before that. The club lines itself up, then
 follows the phone. Lift the phone to change the shot.
 
-The box in the corner shows how far back the club is, and the map beside it how far that size of swing
-usually goes. Speed matters too, so tap Practice to have a swing measured without playing the ball.
+The ball goes as far as you swing. The box in the corner shows how far back the club is, and the map beside it how far each size of swing usually goes. For a putt it shows the speed instead. How fast you swing matters too, so tap Practice to have a swing measured without playing the ball.
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
-the ball, and the game does not allow for it. A putt starts aimed straight at the hole, so turn it to
+the ball, and the game does not allow for it. A dotted line runs from the ball the way it is aimed, to a
+yellow mark where a good shot should finish. The ball leaves a yellow line in the air and along the ground,
+or a red one if it was hit too hard for the target. A putt starts aimed straight at the hole, so turn it to
 allow for the slope. The bar shows how firmly to hit it. A ball lost in the woods or the water costs a stroke and is played again from the same place.
 Only right-handed play is supported so far.
 
-Without a phone, W and S change the club, A and D the direction, and Q and E the size of the swing. Press
+Without a phone, W and S change the club, and A and D the direction. Press
 1 to 6 to change the view, and I to show the sensor rate, delay and last swing.
 
 The par 3 opens by default. Add `?hole=horseshoe-bay` to the game's address for the par 4, where the

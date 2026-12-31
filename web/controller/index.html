@@ -150,15 +150,7 @@
           </button>
         </div>
         <p id="club-name" aria-live="polite"></p>
-        <div id="sizes" role="group" aria-label="Swing">
-          <h2>Swing</h2>
-          <div class="sizes">
-            <button type="button" class="dark" data-size="0.25"><b>¼</b><span></span></button
-            ><button type="button" class="dark" data-size="0.5"><b>½</b><span></span></button
-            ><button type="button" class="dark" data-size="0.75"><b>¾</b><span></span></button
-            ><button type="button" class="dark" data-size="1"><b>Full</b><span></span></button>
-          </div>
-        </div>
+        <p id="reach"></p>
         <h2 class="aim-title">Aim</h2>
         <div class="row">
           <button id="left" type="button" class="arrow" aria-label="Turn left">
@@ -184,7 +176,7 @@
         <button id="straight" type="button" class="dark round-end">Reset aim</button>
         <div class="pair foot">
           <button id="practise" type="button">Practice</button>
-          <button id="swing" type="button" class="yellow">Swing</button>
+          <button id="swing" type="button" class="yellow">Play shot</button>
         </div>
       </section>
 
@@ -236,10 +228,10 @@
 
       <section id="grip" hidden>
         <h1 role="status"></h1>
-        <p id="hold-on">Hold on tight</p>
+        <p id="hold-on"></p>
         <p id="grip-shot"></p>
         <button id="switch" type="button"></button>
-        <button id="leave" type="button" class="plain">Lift to change shot</button>
+        <button id="leave" type="button" class="plain">Lift or tap to change shot</button>
       </section>
 
       <section id="practised" hidden>
@@ -250,16 +242,16 @@
         <div class="sheet">
           <svg id="dial" role="img"></svg>
           <div class="row">
-            <span>Speed</span>
+            <span>Power</span>
             <div class="speed">
               <svg id="speed" role="img"></svg>
-              <p class="ends"><span>Slow</span><span>Fast</span></p>
+              <p class="ends"><span>Soft</span><span>Hard</span></p>
             </div>
           </div>
         </div>
         <div class="stack foot">
           <button id="practise-again" type="button">Practice again</button>
-          <button id="for-real" type="button" class="yellow">Swing for real</button>
+          <button id="for-real" type="button" class="yellow">Play shot</button>
         </div>
       </section>
 
@@ -269,13 +261,8 @@
         <div class="sheet">
           <svg aria-hidden="true" viewBox="0 0 302 130">
             <g fill="none" stroke-width="9" stroke-linecap="round">
-              <path d="M70 117A52 52 0 1 1 87.8 16.1" stroke="#D3DEE8" />
-              <path
-                id="went-back"
-                d="M70 117A52 52 0 1 1 87.8 16.1"
-                pathLength="1"
-                stroke="#1B6FD0"
-              />
+              <path d="M70 117A52 52 0 1 1 115 39" stroke="#D3DEE8" />
+              <path id="went-back" d="M70 117A52 52 0 1 1 115 39" pathLength="1" stroke="#1B6FD0" />
             </g>
             <path
               d="M226 112V14"

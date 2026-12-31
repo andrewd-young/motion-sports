@@ -1,24 +1,26 @@
 import {
-  sizes,
   type Action,
   type Choice,
   type Last,
   type Mode,
   type ShotState,
   type State,
+  type Stroke,
 } from 'shared/golf/messages';
+import { overhit, share } from 'shared/golf/dial';
 import type * as T from 'three';
 import { breeze } from '../graphics/wind';
+import { golfAimLine } from './golfAimLine';
 import { golfClub } from './golfClub';
 import { putter } from './golfFlight';
 import { golfHud } from './golfHud';
 import { holeMap } from './golfMap';
 import { golfPlay } from './golfPlay';
-import { golfPuttLine } from './golfPuttLine';
 import { golfProps } from './golfProps';
 import type { Result } from './golfRound';
-import type { Strike } from './golfSwing';
+import { wrap, type Strike } from './golfSwing';
 import type { Hole } from './holes';
+import { spring } from './spring';
 
 const modes: readonly Mode[] = ['choose', 'practice', 'swing'];
 // Seconds between sending the shot again, in case a message was lost and because the
@@ -26,10 +28,10 @@ const modes: readonly Mode[] = ['choose', 'practice', 'swing'];
 const refresh = 1,
   counting = 0.1;
 
-// Metres of line in front of a putt. Enough to show the aim, and not the break.
+// Metres of line in front of a putt: enough to show the aim, and not the break. Other
+// shots show the whole way.
 const aimed = 2;
 
-const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 // The breeze that sways the trees also moves the ball. Its own map runs the other way
 // along z.
 function wind() {
@@ -50,18 +52,23 @@ export function golfGame(
   const map = holeMap(hole),
     club = golfClub(scene, hole.venue),
     hud = golfHud(),
-    puttLine = golfPuttLine(scene, hole.venue.height);
+    aimLine = golfAimLine(scene, hole.venue);
   let mode: Mode = 'choose',
     phase: ShotState['phase'] = 'ready',
     practice: ShotState['practice'],
     last: Last | undefined,
     // What the ball was hit with and from where, until it stops.
-    struck: (Pick<Last, 'backswing' | 'curve' | 'putt'> & { from: ShotState['ball'] }) | undefined,
+    struck: { stroke: Stroke; from: ShotState['ball'] } | undefined,
     // Whether anything has changed since it was last shown, and seconds since then.
     stale = true,
     age = 0,
     waiting: Choice | undefined,
-    shown: ShotState;
+    shown: ShotState,
+    // The line from the ball for the shot in hand, and the heading it was last laid at.
+    line: { x: number; z: number; length: number; mark?: number } | undefined,
+    laid = NaN,
+    // Whether a swing would have to wait, as last shown.
+    waited = false;
 
   const props = golfProps(scene, hole);
   const play = golfPlay(scene, hole, props, club, camera, focus, changed, wind, splash);
@@ -74,6 +81,9 @@ export function golfGame(
     club.rest(mode === 'choose');
     stale = true;
   }
+
+  // Whether a swing would not count yet.
+  const holding = () => mode !== 'choose' && (club.waiting() || !play.ready());
 
   function changed(now: 'ready' | 'hit' | Result) {
     stale = true;
@@ -88,10 +98,10 @@ export function golfGame(
     }
     phase = now === 'holed' ? 'holed' : 'stopped';
     if (!struck) return;
-    const { from, ...hit } = struck,
+    const { from, stroke } = struck,
       { x, z } = props.ball.position;
     last = {
-      ...hit,
+      ...stroke,
       distance: Math.hypot(x - from[0], z - from[1]),
       toPin: now === 'holed' ? 0 : round.stance().toPin,
       ended:
@@ -110,14 +120,17 @@ export function golfGame(
         ...shown,
         phase,
         mode,
+        waiting: false,
         practice,
+        stroke: struck?.stroke,
         last,
         ball: [x, z],
         toPin: Math.hypot(pinX - x, pinZ - z),
       };
     }
     const strokes = round.strokes();
-    if (phase === 'holed') return { ...shown, phase, mode, strokes, toPin: 0, last };
+    if (phase === 'holed')
+      return { ...shown, phase, mode, waiting: false, strokes, toPin: 0, last };
     const stance = round.stance(),
       [x, z] = wind();
     return {
@@ -126,13 +139,14 @@ export function golfGame(
       strokes,
       phase,
       mode,
+      waiting: holding(),
       toPin: stance.toPin,
       lie: stance.teed ? 'Tee' : stance.lie.name,
       share: stance.share,
       clubs: stance.bag.map(({ name }) => name),
       club: stance.clubIndex,
       putting: stance.club === putter,
-      size: stance.size,
+      goal: stance.toTarget,
       distances: stance.distances,
       meant: stance.meant,
       turn: stance.turn,
@@ -152,25 +166,36 @@ export function golfGame(
     // Ask about the next shot only once the ball is still. Reading a putt takes long
     // enough to drop frames.
     if (phase === 'ready') {
-      const { route, turn, club, at, heading, toPin } = round.stance();
+      const { route, turn, club, at, heading, target, toPin } = round.stance(),
+        [x, , z] = at;
       // A player who has turned may no longer be going that way.
       hud.show(shown, turn ? undefined : route);
-      if (club === putter) puttLine.show(at[0], at[2], heading, Math.min(aimed, toPin / 2));
-      else puttLine.hide();
+      line =
+        club === putter
+          ? { x, z, length: Math.min(aimed, toPin / 2) }
+          : {
+              x,
+              z,
+              length: Math.hypot(target[0] - x, target[1] - z),
+              // A slope can carry the ball to one side of the way it is aimed.
+              mark: wrap(Math.atan2(target[0] - x, z - target[1]) - heading),
+            };
+      laid = NaN;
     } else {
       hud.show(shown);
-      puttLine.hide();
+      line = undefined;
+      aimLine.hide();
     }
     send({ shot: shown });
   }
 
   function choose(change: () => void) {
     if (phase !== 'ready') return;
-    const { clubIndex, size } = round.stance();
+    const { clubIndex, toTarget } = round.stance();
     change();
     const now = round.stance();
-    // A practice only says something about the same club and size.
-    if (now.clubIndex !== clubIndex || now.size !== size) practice = undefined;
+    // A practice only says something about the same club and distance.
+    if (now.clubIndex !== clubIndex || now.toTarget !== toTarget) practice = undefined;
     stale = true;
   }
   // Working out where a shot will land takes milliseconds and a dragged map asks many
@@ -179,6 +204,12 @@ export function golfGame(
     if (!waiting) return;
     const choice = waiting;
     waiting = undefined;
+    // The round is already on the next shot, though the last is still on show.
+    if (phase === 'stopped') {
+      round.aim(choice);
+      stale = true;
+      return;
+    }
     choose(() => {
       play.aim(choice);
     });
@@ -189,8 +220,11 @@ export function golfGame(
     play.restart();
   }
 
+  // The club is drawn where the phone is likely to be, which jumps about when it turns
+  // back at the top or readings come late. The gauge can lag a little, so it is steadied.
+  const steady = spring(18);
   // Filled in again every frame.
-  const live = { back: 0, waiting: false, settled: 0, connected: false };
+  const live = { back: 0, pace: 0, waiting: false, settled: 0, connected: false };
 
   setMode('choose');
   play.restart();
@@ -207,14 +241,12 @@ export function golfGame(
         play.turn(by);
       });
     },
-    // Change the club or the swing by a step, from the keyboard.
-    step(what: 'club' | 'size' | 'turn', by: 1 | -1) {
+    // Change the club or the direction by a step, from the keyboard.
+    step(what: 'club' | 'turn', by: 1 | -1) {
       settle();
-      const { bag, clubIndex, size, turn } = round.stance();
+      const { bag, clubIndex, turn } = round.stance();
       if (what === 'turn') waiting = { turn: turn + by };
-      else if (what === 'club')
-        waiting = { club: Math.min(bag.length - 1, Math.max(0, clubIndex + by)) };
-      else waiting = { size: sizes[sizes.indexOf(size) + by] ?? size };
+      else waiting = { club: Math.min(bag.length - 1, Math.max(0, clubIndex + by)) };
       settle();
     },
     // A choice made on the phone. It comes from the network, so expect anything.
@@ -254,13 +286,16 @@ export function golfGame(
         club.wait();
         return true;
       }
-      struck = {
-        backswing: strike.backswing,
-        curve: strike.curve,
-        putt: round.stance().club === putter,
-        from: shown.ball,
-      };
-      play.hit(strike, late);
+      const { backswing, speed, expected } = round.practice(strike),
+        stroke = {
+          backswing,
+          speed,
+          expected,
+          curve: strike.curve,
+          putt: round.stance().club === putter,
+        };
+      struck = { stroke, from: shown.ball };
+      play.hit(strike, late, overhit(share(stroke)));
       setMode('choose');
       return true;
     },
@@ -268,13 +303,25 @@ export function golfGame(
     frame(delta: number, connected: boolean) {
       settle();
       age += delta;
+      live.waiting = holding();
+      if (live.waiting !== waited) {
+        waited = live.waiting;
+        stale = true;
+      }
       if (stale || age > (phase === 'moving' ? counting : refresh)) show();
-      live.back = club.back();
-      live.waiting = mode !== 'choose' && play.ready() && club.waiting();
+      steady.off = live.back - club.back();
+      steady.step(delta);
+      live.back = Math.max(0, club.back() + steady.off);
+      if (shown.putting && phase === 'ready') live.pace = club.speed() / round.stance().full;
       live.settled = club.settled();
       live.connected = connected;
       hud.frame(live);
-      puttLine.frame(camera, innerWidth, innerHeight);
+      const faced = play.faced();
+      if (line && faced !== laid) {
+        laid = faced;
+        aimLine.show(line.x, line.z, faced, line.length, line.mark);
+      }
+      aimLine.frame(camera, innerWidth, innerHeight);
     },
   };
 }

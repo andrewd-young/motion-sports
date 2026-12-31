@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scoreName } from 'shared/golf/words';
+import { about, distance, scoreName } from 'shared/golf/words';
 import { clubs, driver, putter, radius, type Ground } from './golfFlight.ts';
 import { golfRound } from './golfRound.ts';
 
@@ -123,6 +123,17 @@ void test('the ball starts the way the club was swung', () => {
   assert.equal(putt(8, 4), 'lies');
 });
 
+void test('distances read in yards, and putts in feet and inches', () => {
+  assert.deepEqual(
+    [distance(137.16), about(137.16), about(9.144)],
+    ['150 yd', '~150 yd', '~10 yd'],
+  );
+  assert.deepEqual(
+    [3.048, 0.3048, 0.1524].map((metres) => distance(metres, true)),
+    ['10 ft', '1 ft', '6 in'],
+  );
+});
+
 void test('scores have their names', () => {
   assert.deepEqual(
     [1, 2, 3, 4, 5, 8].map((strokes) => scoreName(strokes, 3)),
@@ -166,50 +177,55 @@ void test('a route is followed from point to point, and can be changed', () => {
   assert.equal(round.stance().route, undefined);
 });
 
-void test('a shorter shot suggests a smaller swing', () => {
-  const sizeFrom = (distance: number) => from(-1, distance).stance().size;
-  assert.deepEqual([147, 40, 21].map(sizeFrom), [1, 0.75, 0.5]);
+void test('a short shot is meant for the pin, and a long one for as far as the club goes', () => {
+  const distant = from(-1, 300);
+  distant.aim({ club: 5 });
+  assert.equal(distant.stance().meant, distant.stance().full);
+  // With the pin out of reach, no swing is too fast.
+  assert.equal(distant.practice({ ...full, speed: 850 }).expected, 850);
   const { distances, meant, full: far, club, clubIndex } = from(-1, 40).stance();
   assert.equal(club, clubs[clubIndex]);
-  assert.equal(meant, distances[2]);
+  assert.ok(Math.abs(meant - 40) < 0.5, `${meant}`);
   assert.equal(far, distances[3]);
-  for (let i = 1; i < 4; i++) assert.ok(distances[i] > distances[i - 1] * 1.3);
+  for (let i = 1; i < 4; i++) assert.ok(distances[i] > distances[i - 1] * 1.15);
 });
 
-void test('the player can choose the club, size and direction', () => {
+void test('the player can choose the club and direction', () => {
   const round = from(-1, 140),
     { heading } = round.stance();
-  round.aim({ club: 3, size: 0.5 });
+  round.aim({ club: 3 });
+  round.aim({ goal: round.stance().distances[1] });
   round.aim({ turn: 90 });
-  const { club, clubIndex, size, turn, distances, meant, target, ...stance } = round.stance();
+  const { club, clubIndex, turn, distances, meant, target, ...stance } = round.stance();
   assert.equal(club, clubs[3]);
-  assert.deepEqual([clubIndex, size, turn], [3, 0.5, 90]);
-  assert.equal(meant, distances[1]);
+  assert.deepEqual([clubIndex, turn], [3, 90]);
+  assert.ok(Math.abs(meant - distances[1]) < 1e-9);
   assert.ok(Math.abs(stance.heading - heading - Math.PI / 2) < 1e-9);
   // This way is all rough, which stops the ball a little sooner.
   assert.ok(Math.abs(target[0] - meant + 1) < 5 && Math.abs(target[1] - 140) < 1, target.join());
-  const { shot } = round.play({ ...full, backswing: 100, speed: 460 });
+  const { shot } = round.play({ ...full, backswing: 120, speed: 700 * 0.5 ** 0.45 });
   assert.ok(Math.hypot(shot.path.at(-3)! - target[0], shot.path.at(-1)! - target[1]) < 0.5);
 });
 
-void test('a place on the map picks the direction, club and size', () => {
+void test('a place on the map picks the direction, club and distance', () => {
   const round = from(-1, 140);
   const picked = (x: number, z: number) => {
     round.aim({ to: [x, z] });
-    const { clubIndex, size, turn } = round.stance();
-    return [clubIndex, size, turn];
+    const { clubIndex, turn } = round.stance();
+    return [clubIndex, turn];
   };
   const at = (name: string) => clubs.findIndex((club) => club.name === name);
-  round.aim({ club: at('9 iron'), size: 0.75 });
+  round.aim({ club: at('9 iron') });
   const { distances } = round.stance();
-  assert.deepEqual(
-    picked(-1, 140 - distances[2]).slice(0, 2),
-    [at('9 iron'), 0.75],
-    'keeps the club',
-  );
-  assert.deepEqual(picked(-1, 140 - 148).slice(0, 2), [at('7 iron'), 1], 'a longer club');
-  assert.deepEqual(picked(-1, 140 - 57).slice(0, 2), [at('Lob wedge'), 1], 'a shorter one');
-  assert.ok(Math.abs(picked(99, 140)[2] - 90) < 1);
+  assert.equal(picked(-1, 140 - distances[3] + 3)[0], at('9 iron'), 'keeps the club');
+  assert.deepEqual(picked(-1, 140 - 148)[0], at('7 iron'), 'a longer club');
+  assert.deepEqual(picked(-1, 140 - 63)[0], at('Lob wedge'), 'a shorter one');
+  assert.ok(Math.abs(picked(99, 140)[1] - 90) < 1);
+  // Another club is played for the same place.
+  round.aim({ to: [-1, 80] });
+  round.aim({ club: at('5 iron') });
+  assert.ok(Math.abs(round.stance().meant - 60) < 1e-9);
+  assert.equal(round.stance().toTarget, 60);
   const before = round.stance();
   round.aim({ to: [NaN, 0] });
   assert.deepEqual(round.stance(), before);
@@ -222,10 +238,10 @@ void test('turns wrap, and nonsense is ignored', () => {
     return round.stance().turn;
   };
   assert.deepEqual([190, -190, 730, 180, -180].map(turned), [-170, 170, 10, 180, -180]);
-  round.aim({ club: 2, size: 0.75, turn: 5 });
+  round.aim({ club: 2, goal: 100, turn: 5 });
   const before = round.stance();
   for (const club of [NaN, -1, 1.5, clubs.length, '1']) round.aim({ club: club as number });
-  for (const size of [NaN, 0.3, '1']) round.aim({ size: size as 1 });
+  for (const goal of [NaN, -5, 0, '1', null]) round.aim({ goal: goal as number });
   for (const turn of [NaN, Infinity, '9', null]) round.aim({ turn: turn as number });
   assert.deepEqual(round.stance(), before);
 });
@@ -233,7 +249,7 @@ void test('turns wrap, and nonsense is ignored', () => {
 void test('choices last until the ball lies somewhere else', () => {
   const round = from(3, 130);
   const { clubIndex } = round.stance();
-  round.aim({ club: 1, size: 0.75, turn: 4 });
+  round.aim({ club: 1, goal: 100, turn: 4 });
   const chosen = round.stance();
   assert.equal(round.play({ ...full, curve: 30 }).result, 'lost');
   assert.deepEqual(round.stance(), chosen, 'kept after a lost ball');
@@ -252,8 +268,8 @@ void test('a putt is aimed at the hole until the player turns', () => {
       ground((x, z) => 0.03 * x - 0.02 * z),
     ),
     read = round.stance();
-  round.aim({ club: 2, size: 0.5 });
-  assert.deepEqual(round.stance(), read, 'club and size do nothing');
+  round.aim({ club: 2, goal: 3 });
+  assert.deepEqual(round.stance(), read, 'club and distance do nothing');
   assert.equal(read.clubIndex, -1);
   assert.deepEqual(read.distances, []);
   assert.ok(Math.abs(read.heading) < 1e-9);
@@ -284,12 +300,13 @@ void test('practice measures a swing and leaves the ball', () => {
     100,
     ground((_, z) => 0.05 * z),
   );
-  round.aim({ size: 0.5, turn: 30 });
+  round.aim({ goal: round.stance().distances[1], turn: 30 });
   const before = round.stance();
-  const { needed, ...usual } = round.practice({ backswing: 100, speed: 460, aim: 9, curve: 20 });
-  assert.deepEqual(needed, { backswing: 100, speed: 460 });
+  const usual = round.practice({ backswing: 120, speed: 512, aim: 9, curve: 20 });
+  assert.ok(Math.abs(usual.expected / 512 - 1) < 0.02, 'the right speed for this distance');
+  assert.ok(round.practice(full).expected < 400, 'a full swing is far too fast for it');
   assert.equal(usual.meant, before.meant);
-  assert.ok(Math.abs(usual.distance - before.meant) < 1e-9, 'whatever the aim, curve or slope');
+  assert.ok(Math.abs(usual.distance - before.meant) < 0.5, 'whatever the aim, curve or slope');
   assert.ok(round.practice({ ...full, backswing: 50 }).distance < before.distances[3]);
   assert.equal(round.stance(), before);
   assert.equal(round.strokes(), 0);
@@ -304,7 +321,7 @@ void test('a practice putt allows for the slope, like a real one', () => {
       ),
       { full: speed } = round.stance();
     const good = round.practice({ ...full, speed });
-    assert.deepEqual(good.needed, { backswing: 0, speed });
+    assert.equal(good.expected, speed);
     assert.ok(
       Math.abs(good.distance - good.meant) < 1e-9,
       'the right pace goes the right distance',

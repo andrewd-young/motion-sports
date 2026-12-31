@@ -3,7 +3,6 @@ import {
   sizes,
   type Practice,
   type ShotState,
-  type Size,
   type Choice,
 } from 'shared/golf/messages';
 import {
@@ -35,9 +34,9 @@ type Hole = readonly [x: number, z: number];
 // How fast a swing of each size usually turns, in degrees a second, for judging how far
 // each club goes. In two recorded sessions, 10 full swings averaged 715 (587-829) from
 // 238° back and 10 half swings 537 (438-629) from 128°. That fits a speed of about
-// 700 * size^0.6, with no gain past a full backswing. ¾ lies between the recordings and
-// ¼ below them, so those two are only read off that curve.
-const usual: Record<Size, number> = { 0.25: 305, 0.5: 460, 0.75: 590, 1: 700 };
+// 700 * size^0.45, a full one being 240° back. Swings under a half are below the
+// recordings, so those are only read off that curve.
+const usual = (size: number) => ({ backswing: size * fullBackswing, speed: 700 * size ** 0.45 });
 // The fourth edge a golf venue gives is the open ground between the trees. A
 // ball further into the woods than this is lost.
 const findable = 4;
@@ -58,9 +57,25 @@ const travel = ({ backswing, speed }: Pick<Strike, 'backswing' | 'speed'>, club:
 // The same for a usual swing of each size, kept because working them out is slow.
 const reaches: Record<string, readonly number[]> = {};
 const reach = (club: Club, power: number) =>
-  (reaches[`${club.name} ${power}`] ??= sizes.map((size) =>
-    travel({ backswing: size * fullBackswing, speed: usual[size] }, club, power),
-  ));
+  (reaches[`${club.name} ${power}`] ??= sizes.map((size) => travel(usual(size), club, power)));
+// The usual swing that goes this many metres, or a full one if none does.
+function sizeFor(distance: number, club: Club, power: number) {
+  const distances = reach(club, power);
+  if (distance >= distances.at(-1)!) return 1;
+  // Close in from the two known swings either side.
+  const i = distances.findIndex((each) => each > distance);
+  let [low, near] = i ? [sizes[i - 1] as number, distances[i - 1]] : [0, 0],
+    [high, far] = [sizes[i] as number, distances[i]],
+    size = high;
+  for (let tries = 0; tries < 4; tries++) {
+    size = mix(low, high, (distance - near) / (far - near));
+    const went = travel(usual(size), club, power);
+    if (Math.abs(went - distance) < 0.3) break;
+    if (went < distance) [low, near] = [size, went];
+    else [high, far] = [size, went];
+  }
+  return size;
+}
 const nearest = (distances: readonly number[], to: number) =>
   distances.reduce(
     (best, distance, i) => (Math.abs(distance - to) < Math.abs(distances[best] - to) ? i : best),
@@ -165,9 +180,8 @@ export interface Stance {
   // for the putter.
   bag: readonly Club[];
   clubIndex: number;
-  size: Size;
   lie: Surface;
-  // Metres to the pin, and to the point being aimed for, which may be short of it.
+  // Metres to the pin, and to the place being played for, which may be short of it.
   toPin: number;
   toTarget: number;
   // The way being played, while there is more than one from here.
@@ -188,7 +202,7 @@ export interface Stance {
 // What the game suggests from where the ball lies.
 type Suggestion = Pick<
   Stance,
-  'teed' | 'heading' | 'bag' | 'club' | 'size' | 'lie' | 'toPin' | 'toTarget' | 'route' | 'slope'
+  'teed' | 'heading' | 'bag' | 'club' | 'lie' | 'toPin' | 'toTarget' | 'route' | 'slope'
 > & {
   // Metres per second off the putter.
   pace?: number;
@@ -264,7 +278,6 @@ export function golfRound(
         heading,
         bag,
         club: putter,
-        size: 1,
         lie,
         toPin,
         toTarget: toPin,
@@ -282,7 +295,6 @@ export function golfRound(
       heading: toward(goal[0] - x, goal[1] - z),
       bag,
       club,
-      size: sizes[nearest(reach(club, lie.power), toTarget)],
       lie,
       toPin,
       toTarget,
@@ -316,11 +328,11 @@ export function golfRound(
       };
     }
     const club = choice.club === undefined ? suggestion.club : bag[choice.club],
-      size = choice.size ?? suggestion.size,
+      toTarget = choice.goal ?? suggestion.toTarget,
       distances = reach(club, lie.power),
-      meant = distances[sizes.indexOf(size)],
-      full = distances[sizes.indexOf(1)];
-    const strike = { backswing: size * fullBackswing, speed: usual[size], curve: 0, aim: 0 },
+      full = distances[sizes.indexOf(1)],
+      meant = Math.min(toTarget, full);
+    const strike = { ...usual(sizeFor(meant, club, lie.power)), curve: 0, aim: 0 },
       [x, , z] = fly(sketched, at, launch(strike, club, lie.power), heading, pin).path.subarray(-3);
     return {
       ...suggestion,
@@ -329,7 +341,7 @@ export function golfRound(
       turn,
       club,
       clubIndex: bag.indexOf(club),
-      size,
+      toTarget,
       full,
       share: full / reach(club, 1)[sizes.indexOf(1)],
       distances,
@@ -347,9 +359,8 @@ export function golfRound(
       now.route = (now.route + by + routes.length) % routes.length;
       reconsider();
     },
-    // Change the club, the size of the swing or the direction. Whatever is left out
-    // stays. Choices come from the network, so skip any that make no sense.
-    aim({ club, size, turn, to }: Choice) {
+    // Change the club, the direction or how far to play. Whatever is left out stays. Choices come from the network, so skip any that make no sense.
+    aim({ club, goal, turn, to }: Choice) {
       const choice = { ...now.choice },
         { bag, club: held } = stance(),
         putting = held === putter;
@@ -361,15 +372,16 @@ export function golfRound(
         // Whole degrees, or halves for a putt.
         const fine = putting ? 2 : 1;
         turn = Math.round((fine * (toward(x, z) - suggested().heading) * 180) / Math.PI) / fine;
-        // Keep the club in hand if one of its swings goes about that far.
-        const near = distances[nearest(distances, away)];
+        // Keep the club in hand if a full swing goes about that far.
         club =
-          Math.abs(near - away) < Math.max(4, 0.05 * away) ? clubIndex : clubFor(away, lie, bag);
-        if (!putting) size = sizes[nearest(reach(bag[club], lie.power), away)];
+          Math.abs(distances.at(-1)! - away) < Math.max(4, 0.05 * away)
+            ? clubIndex
+            : clubFor(away, lie, bag);
+        goal = away;
       }
       if (!putting) {
         if (Number.isInteger(club) && bag[club!]) choice.club = club;
-        if (sizes.includes(size!)) choice.size = size;
+        if (Number.isFinite(goal) && goal! > 0) choice.goal = goal;
       }
       if (Number.isFinite(turn)) {
         const around = turn! % 360;
@@ -380,21 +392,16 @@ export function golfRound(
     },
     // Measure a swing without playing the ball.
     practice({ backswing, speed }: Strike): Practice {
-      const { club, lie, size, meant, full } = stance(),
-        putt = club === putter;
-      return {
-        // A putt rolls as far as its speed squared, so this allows for the slope the
-        // suggested pace was worked out on.
-        distance: putt
-          ? meant * (speed / full) ** 2
-          : travel({ backswing, speed }, club, lie.power),
-        meant,
-        backswing,
-        speed,
-        needed: putt
-          ? { backswing: 0, speed: full }
-          : { backswing: size * fullBackswing, speed: usual[size] },
-      };
+      const { club, lie, meant, full, toTarget } = stance();
+      // A putt rolls as far as its speed squared, so this allows for the slope the
+      // suggested pace was worked out on.
+      if (club === putter)
+        return { distance: meant * (speed / full) ** 2, meant, backswing, speed, expected: full };
+      const distance = travel({ backswing, speed }, club, lie.power),
+        // When the club falls short of the target, anything between the two is right.
+        right = Math.min(Math.max(distance, meant), toTarget);
+      // Distance grows about as fast as speed does.
+      return { distance, meant, backswing, speed, expected: (speed * right) / distance };
     },
     // Play a stroke, count it and work out where the next is played from.
     play(strike: Strike): { shot: Shot; result: Result } {

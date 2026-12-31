@@ -1,10 +1,12 @@
 import * as T from 'three';
+import type { Venue } from '../graphics/venue';
 import { detailLayer } from '../graphics/water';
 
 // Sizes are in pixels of a page this tall, so the dots look the same on any screen.
 const page = 720;
 const dotSize = 5,
-  dotGap = 16;
+  dotGap = 16,
+  markSize = 13;
 // Pieces of ground the line is laid over, and the most dots.
 const pieces = 40,
   most = 60;
@@ -27,9 +29,21 @@ void main(){
   gl_FragColor=vec4(vec3(2.5),.9*clamp(edge,0.,1.));
 }`;
 
-// Shows where a putt is aimed, as a short dotted line in front of the ball.
-export function golfPuttLine(scene: T.Scene, height: (x: number, z: number) => number) {
-  const size = { value: dotSize };
+// The target as on the map: yellow with a white edge.
+const markShader = `
+uniform float size;
+void main(){
+  float edge=(.5-length(gl_PointCoord-.5))*size;
+  gl_FragColor=vec4(mix(vec3(2.5),vec3(2.,.8,0.),smoothstep(.13,.2,edge/size)),clamp(edge,0.,1.));
+}`;
+
+// Shows where a shot is aimed, as a dotted line along the ground from the ball, with a
+// mark where it should finish.
+export function golfAimLine(scene: T.Scene, { height, water }: Pick<Venue, 'height' | 'water'>) {
+  const size = { value: dotSize },
+    markWide = { value: markSize },
+    // Over any water, not along its bed.
+    top = (x: number, z: number) => Math.max(height(x, z), water?.level ?? -Infinity);
   const dots = new T.Points(
     new T.BufferGeometry(),
     new T.ShaderMaterial({
@@ -47,7 +61,22 @@ export function golfPuttLine(scene: T.Scene, height: (x: number, z: number) => n
   // Over the ground, but not in reflections.
   dots.renderOrder = 2;
   dots.layers.set(detailLayer);
-  scene.add(dots);
+  const mark = new T.Points(
+    new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([0, 0, 0], 3)),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      // Seen through a hill or a tree, since the target is often behind one.
+      depthTest: false,
+      vertexShader,
+      fragmentShader: markShader,
+      uniforms: { size: markWide },
+    }),
+  );
+  mark.visible = false;
+  mark.renderOrder = 3;
+  mark.layers.set(detailLayer);
+  scene.add(dots, mark);
 
   // The line, from the ball outward.
   const path = new Float32Array((pieces + 1) * 3);
@@ -93,24 +122,35 @@ export function golfPuttLine(scene: T.Scene, height: (x: number, z: number) => n
   }
 
   dots.onBeforeRender = (renderer) => {
-    size.value = ((dotSize * lastHeight) / page) * renderer.getPixelRatio();
+    const pixels = (lastHeight / page) * renderer.getPixelRatio();
+    size.value = dotSize * pixels;
+    markWide.value = markSize * pixels;
   };
 
   return {
-    // Lay the line this many metres along the ground from the ball.
-    show(x: number, z: number, heading: number, length: number) {
+    // Lay the line this many metres along the ground from the ball. With a mark, show
+    // where the shot should finish: as far away, and this many radians to the right.
+    // Runs every frame while the player turns.
+    show(x: number, z: number, heading: number, length: number, turned?: number) {
       for (let piece = 0; piece <= pieces; piece++) {
-        const along = (length * piece) / pieces,
+        // Shorter pieces up close, where they look longest.
+        const along = length * (piece / pieces) ** 2,
           px = x + along * Math.sin(heading),
           pz = z - along * Math.cos(heading);
         path[3 * piece] = px;
-        path[3 * piece + 1] = height(px, pz) + 0.02;
+        path[3 * piece + 1] = top(px, pz) + 0.02;
         path[3 * piece + 2] = pz;
+      }
+      mark.visible = turned !== undefined;
+      if (turned !== undefined) {
+        const endX = x + length * Math.sin(heading + turned),
+          endZ = z - length * Math.cos(heading + turned);
+        mark.position.set(endX, top(endX, endZ) + 0.02, endZ);
       }
       dots.visible = changed = true;
     },
     hide() {
-      dots.visible = false;
+      dots.visible = mark.visible = false;
     },
     // Call once per frame, after the camera has moved. Sizes are the page's own.
     frame(camera: T.PerspectiveCamera, width: number, height: number) {

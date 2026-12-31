@@ -38,12 +38,15 @@ async fn main() -> io::Result<()> {
             let _ = stream.set_nodelay(true);
         })
     });
+    // Shown on the game page as a code to scan.
+    let phone_page = setting("PHONE_URL", "");
     let (games, phones) = (Side::new(), Side::new());
     let game_site = site(
         setting("GAME_DIR", "web/game/dist"),
         games.clone(),
         phones.clone(),
-    );
+    )
+    .route("/api/phone", get(|| async { phone_page }));
     let controller_site = site(
         setting("CONTROLLER_DIR", "web/controller/dist"),
         phones,

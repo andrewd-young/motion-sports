@@ -5,8 +5,9 @@ import { ballAt, green, putter, radius, step, type Shot } from './golfFlight';
 import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
 import { golfRound, type Result, type Round } from './golfRound';
-import type { Strike } from './golfSwing';
+import { wrap, type Strike } from './golfSwing';
 import { golfTrail } from './golfTrail';
+import { spring } from './spring';
 import type { Point } from './shapes';
 
 // Radius to draw a ball this far away. A real one vanishes within 20 m, so it
@@ -18,11 +19,16 @@ const pause = 2,
   walk = 1.6;
 // Further than this the camera cuts to the next shot instead.
 const walkable = 40;
-// Seconds the camera takes to close most of the way to a new heading. Short enough to
-// feel tied to a held button, and long enough to smooth its steps.
-const swivel = 0.07;
+// How firmly the view is pulled around to a new heading, which hides the steps the turns
+// arrive in.
+const pull = 14;
 // Seconds the camera trails the ball by, once it is up to speed.
 const trailing = 1.5;
+// Before that it stays with the player and only turns to watch, as on television: for
+// this share of the way to the landing, up to this many seconds. Then it makes up the
+// ground, to be there when the ball comes down.
+const watching = 0.4,
+  longest = 2.5;
 // Seconds a splash plays before the card says what it cost, and how fast the ball sinks.
 const splashing = 1.4,
   sinking = 0.7;
@@ -43,6 +49,9 @@ const flagless = 5;
 // How far behind the ball a putt is seen from, and how high.
 const puttBack = 3.4,
   puttEye = 1.5;
+// The same for any other shot. High enough to see the ground the ball will cross.
+const swingBack = 4.8,
+  swingEye = 2;
 // A putt is seen straight down the line to the hole, so aiming moves the line and not
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
@@ -79,7 +88,8 @@ export function golfPlay(
     side = new T.Vector3(),
     toRest = new T.Vector3(),
     facing = new T.Matrix4();
-  // A white ball is lost against a bright sky, so its flight leaves a line.
+  const turning = spring(pull);
+  // A white ball is lost against a bright sky, so it leaves a line.
   const trail = golfTrail(scene);
   // Draw the ball after the line, so the line never covers it.
   ball.material.transparent = true;
@@ -89,12 +99,14 @@ export function golfPlay(
     seconds = 0,
     distance = 0,
     rise = 0,
+    // Seconds into the shot the camera sets off, and has caught up.
+    leaves = 0,
+    arrives = 0,
     walked = walk,
-    // The heading the camera looks along, which catches up with the player's.
+    // The heading the camera and club face, which catches up with the player's.
     faced = 0,
     // Whether the camera goes with the player, or stays at a view they chose.
     following = false,
-    traced = false,
     onGreen = false,
     flagOut = false;
 
@@ -126,15 +138,25 @@ export function golfPlay(
     focus.copy(focusTo);
     walked = walk;
   }
-  // Stand behind the ball. For a full swing, stand a little to its left and close
-  // enough to watch the club.
-  function faceBall(heading = round.stance().heading) {
-    faced = heading;
+  // Walk on toward the next shot.
+  function stroll(delta: number) {
+    walked += delta;
+    const t = T.MathUtils.smootherstep(walked, 0, walk);
+    camera.position.lerpVectors(from, to, t);
+    // Keep clear of any rise in the ground on the way.
+    const floor = venue.height(camera.position.x, camera.position.z) + 1;
+    camera.position.y = Math.max(camera.position.y, floor);
+    camera.quaternion.slerpQuaternions(turnFrom, turnTo, t);
+    focus.lerpVectors(focusFrom, focusTo, t);
+  }
+  // Stand right behind the ball, close enough to watch the club, so that straight up the
+  // page is the way the shot goes.
+  function faceBall() {
     if (round.stance().club === putter) {
       const x = pin[0] - at.x,
         z = pin[1] - at.z,
         toPin = Math.atan2(x, -z),
-        off = Math.atan2(Math.sin(heading - toPin), Math.cos(heading - toPin)),
+        off = wrap(faced - toPin),
         along = toPin + off - T.MathUtils.clamp(off, -puttSide, puttSide),
         dx = Math.sin(along),
         dz = -Math.cos(along);
@@ -150,15 +172,30 @@ export function golfPlay(
       );
       return;
     }
-    const dx = Math.sin(heading),
-      dz = -Math.cos(heading),
-      x = at.x + 0.4 * dz,
-      z = at.z - 0.4 * dx;
-    face(x - 4.6 * dx, z - 4.6 * dz, 1.7, x, z);
+    const dx = Math.sin(faced),
+      dz = -Math.cos(faced);
+    face(at.x - swingBack * dx, at.z - swingBack * dz, swingEye, at.x, at.z);
   }
   function holdClub() {
-    const { heading, club: held } = round.stance();
-    club.stand(at.x, at.z, heading, held);
+    club.stand(at.x, at.z, faced, round.stance().club);
+  }
+  function faceTarget() {
+    faced = round.stance().heading;
+    turning.off = turning.speed = 0;
+  }
+  // Bring the view and the club around the ball to the player's heading, the short way.
+  function swivel(delta: number) {
+    const { heading } = round.stance();
+    if (faced === heading) return;
+    turning.off = wrap(faced - heading);
+    turning.step(delta);
+    if (Math.abs(turning.off) < 1e-4 && Math.abs(turning.speed) < 1e-3) faceTarget();
+    else faced = heading + turning.off;
+    club.face(faced);
+    if (!following) return;
+    faceBall();
+    // A walk already under way ends at the new heading.
+    if (walked >= walk) cut();
   }
   function address() {
     const stance = round.stance();
@@ -170,6 +207,7 @@ export function golfPlay(
     onGreen = stance.lie === green;
     flagOut = false;
     tendFlag();
+    faceTarget();
     holdClub();
     if (following) {
       faceBall();
@@ -183,6 +221,8 @@ export function golfPlay(
   }
   function goToBall() {
     following = true;
+    faceTarget();
+    club.face(faced);
     faceBall();
     cut();
   }
@@ -190,6 +230,8 @@ export function golfPlay(
   return {
     round,
     ready: () => !shot && walked >= walk,
+    // The heading the view and the club have reached.
+    faced: () => faced,
     // Whether the ball has dropped. The round knows it will as soon as it is hit.
     finished: () => !!shot && result === 'holed' && seconds >= shot.stopped,
     // Aim along another way to the pin.
@@ -198,14 +240,13 @@ export function golfPlay(
       round.turn(by);
       address();
     },
-    // Change the club, swing or direction for the shot waiting to be played.
+    // Change the club, distance or direction for the shot waiting to be played.
     aim(choice: Choice) {
       if (shot) return;
       round.aim(choice);
-      holdClub();
+      // Otherwise update() turns.
       if (!following) goToBall();
-      // A walk already under way ends at the new heading. Otherwise update() turns.
-      else if (walked < walk) faceBall();
+      holdClub();
       changed('ready', round);
     },
     // Take back the last shot, even one still moving. Returns whether there was one.
@@ -231,18 +272,16 @@ export function golfPlay(
       goToBall();
     },
     // Play a strike that happened this many seconds ago. The ball starts that far
-    // into its flight, so late news of a hit does not hold it back.
-    hit(strike: Strike, late: number) {
+    // into its flight, so late news of a hit does not hold it back. The line shows when it
+    // was hit too hard.
+    hit(strike: Strike, late: number, hard: boolean) {
       if (!following) goToBall();
-      const { club } = round.stance();
       ({ shot, result } = round.play(strike));
       // Leave some of the shot to see, even a short putt.
       seconds = Math.min(late, shot.stopped / 2);
       peg.visible = false;
       ballAt(shot, Infinity, rest);
-      trail.start(shot);
-      // Putts need no line, even one that hops off the edge of the green.
-      traced = club.loft > 0;
+      trail.start(shot, hard);
 
       // Finish behind the ball on the line of play, further back after a longer
       // shot but close to a splash.
@@ -256,6 +295,9 @@ export function golfPlay(
       to.y = Math.max(venue.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
       from.copy(camera.position);
       focusFrom.copy(focus);
+      // A shot that mostly rolls has longer.
+      arrives = Math.max(shot.landed, shot.stopped / 2);
+      leaves = Math.min(longest, watching * arrives);
       // Climb to about half the height the ball does.
       rise = 0;
       for (let i = 1; i < shot.path.length; i += 3)
@@ -273,12 +315,13 @@ export function golfPlay(
         tendFlag();
         if (shot.wet && before < shot.stopped && seconds >= shot.stopped)
           splash?.(at.x, at.z, plunge(shot));
-        if (traced) trail.update(seconds);
+        trail.update(seconds);
         if (following) {
           // Repeat the ball's own progress a little later. A camera that eases along
           // at its own pace falls behind the ball while it is fast, then overtakes it
           // as it slows, which makes the ball seem to speed up in the air.
-          ballAt(shot, Math.hypot(seconds, trailing) - trailing, aim);
+          const caught = T.MathUtils.smoothstep(seconds, leaves, arrives);
+          ballAt(shot, caught * (Math.hypot(seconds, trailing) - trailing), aim);
           const t = distance && aim.sub(start).dot(line) / distance;
           camera.position.lerpVectors(from, to, t);
           const up = 4 * rise * t * (1 - t);
@@ -302,22 +345,9 @@ export function golfPlay(
           changed(result, round);
         }
         if (result !== 'holed' && seconds >= told + (following ? trailing : 0) + pause) address();
-      } else if (walked < walk) {
-        walked += delta;
-        const t = T.MathUtils.smootherstep(walked, 0, walk);
-        camera.position.lerpVectors(from, to, t);
-        // Keep clear of any rise in the ground on the way.
-        const floor = venue.height(camera.position.x, camera.position.z) + 1;
-        camera.position.y = Math.max(camera.position.y, floor);
-        camera.quaternion.slerpQuaternions(turnFrom, turnTo, t);
-        focus.lerpVectors(focusFrom, focusTo, t);
-      } else if (following && faced !== round.stance().heading) {
-        // Swing around the ball, the short way.
-        const { heading } = round.stance(),
-          off = heading - faced,
-          left = Math.atan2(Math.sin(off), Math.cos(off)) * Math.exp(-delta / swivel);
-        faceBall(Math.abs(left) < 1e-4 ? heading : heading - left);
-        cut();
+      } else {
+        swivel(delta);
+        if (walked < walk) stroll(delta);
       }
       show();
     },

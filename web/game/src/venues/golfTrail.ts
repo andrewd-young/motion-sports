@@ -4,14 +4,16 @@ import { step, type Shot } from './golfFlight';
 const vertexShader = `
 attribute vec3 along;
 attribute float side;
-uniform float now;
+uniform float now,landed;
 varying float across,fresh;
 void main(){
   // Two vertices per step of the flight.
-  float age=now-float(gl_VertexID/2)*${step};
+  float at=float(gl_VertexID/2)*${step},age=now-at;
   fresh=clamp(1.-age/2.2,0.,1.);
   across=side;
   vec4 p=modelViewMatrix*vec4(position,1.);
+  // Along the ground, come forward out of the turf without moving on the page.
+  if(at>=landed)p.xyz*=1.-min(.06,.01-.0015*p.z);
   // Face the camera. The line narrows into the distance like a real ribbon, which
   // shows how far away the ball is, but never gets too thin or thick to look at.
   vec3 edge=cross(mat3(modelViewMatrix)*along,p.xyz);
@@ -29,13 +31,19 @@ void main(){
   gl_FragColor=vec4(1.4*color,opacity*cover*mix(.6,1.,fresh));
 }`;
 
-// The line a ball leaves in the air, like a broadcast shot tracer: brightest at the
-// ball, fainter where it is older but never lost, and gone soon after landing.
+// Yellow like the good part of the speed bar, and red like the part past it.
+const good = new T.Color(0xffc21a),
+  tooHard = new T.Color(0xff1622);
+
+// The line a ball leaves in the air and along the ground, like a broadcast shot tracer:
+// brightest at the ball, fainter where it is older but never lost, and gone soon after
+// it stops.
 export function golfTrail(scene: T.Scene) {
   const uniforms = {
     now: { value: 0 },
+    landed: { value: 0 },
     opacity: { value: 1 },
-    color: { value: new T.Color(0xff1622) },
+    color: { value: good },
   };
   const line = new T.Mesh(
     new T.BufferGeometry(),
@@ -50,15 +58,17 @@ export function golfTrail(scene: T.Scene) {
   );
   line.visible = false;
   scene.add(line);
-  let landed = 0,
-    // Seconds after landing until the line has gone. It would hide a splash.
+  let stopped = 0,
+    // Seconds after stopping until the line has gone. It would hide a splash.
     fade = 0;
   return {
-    start(shot: Shot) {
-      landed = shot.landed;
+    start(shot: Shot, hard: boolean) {
+      stopped = shot.stopped;
+      uniforms.landed.value = shot.landed;
+      uniforms.color.value = hard ? tooHard : good;
       fade = shot.wet ? 0.35 : 1.6;
       const { path } = shot;
-      const count = Math.max(2, Math.round(landed / step));
+      const count = path.length / 3;
       const positions = new Float32Array(count * 6),
         along = new Float32Array(count * 6),
         side = new Float32Array(count * 2),
@@ -87,8 +97,8 @@ export function golfTrail(scene: T.Scene) {
     update(seconds: number) {
       uniforms.now.value = seconds;
       uniforms.opacity.value =
-        1 - T.MathUtils.smoothstep(seconds, landed + 0.12 * fade, landed + fade);
-      line.geometry.setDrawRange(0, 6 * Math.floor(Math.min(seconds, landed) / step));
+        1 - T.MathUtils.smoothstep(seconds, stopped + 0.12 * fade, stopped + fade);
+      line.geometry.setDrawRange(0, 6 * Math.floor(Math.min(seconds, stopped) / step));
       line.visible = uniforms.opacity.value > 0;
     },
     hide() {

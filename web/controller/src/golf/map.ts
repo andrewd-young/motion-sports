@@ -1,7 +1,7 @@
 import { svgElement } from 'shared/golf/dial';
 import { golfMap, ringAt } from 'shared/golf/map';
 import { sizeNames, sizes, type HoleMap, type ShotState } from 'shared/golf/messages';
-import { about, metres } from 'shared/golf/words';
+import { about, distance as measure } from 'shared/golf/words';
 import type { Choice } from './golf';
 
 type Point = readonly [x: number, z: number];
@@ -119,7 +119,7 @@ export function aimMap(aim: (place: Point) => void) {
           now.ball[0] + share * (now.target[0] - now.ball[0]),
           now.ball[1] + share * (now.target[1] - now.ball[1]),
         ]);
-      put(tried, `Practice ${metres(now.practice.distance)}`, x + 20, y + 4);
+      put(tried, `Practice ${measure(now.practice.distance, now.putting)}`, x + 20, y + 4);
     }
   }
 
@@ -153,8 +153,8 @@ export function aimMap(aim: (place: Point) => void) {
       pinAt = hole.pin;
       map.hole(hole);
     },
-    open({ putting, club, size, turn }: ShotState) {
-      before = putting ? { turn } : { club, size, turn };
+    open({ putting, club, goal, turn }: ShotState) {
+      before = putting ? { turn } : { club, goal, turn };
       framed = false;
     },
     // The aim when the map opened, for changing one's mind.

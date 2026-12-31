@@ -1,5 +1,5 @@
 import type { Quaternion } from 'shared/motion';
-import { golfDial, speedBar } from 'shared/golf/dial';
+import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import {
   fullBackswing,
   sizes,
@@ -8,20 +8,21 @@ import {
   type Mode,
   type Practice,
   type ShotState,
-  type Size,
   type State,
 } from 'shared/golf/messages';
 import {
   about,
   clubName,
   curveName,
+  distance,
   isPenalty,
   isWood,
-  metres,
   missedBy,
   practiceKey,
   scoreName,
   swingName,
+  turnName,
+  windSpeed,
 } from 'shared/golf/words';
 import { finish } from './aim';
 import { liftDetector } from './lift';
@@ -37,12 +38,6 @@ const press = (selector: string, action: () => void) => {
   find(selector).addEventListener('click', action);
 };
 
-const sizeWords: Record<Size, string> = {
-  0.25: 'Quarter',
-  0.5: 'Half',
-  0.75: 'Three-quarter',
-  1: 'Full',
-};
 // The number on an iron or a wood, or the initials of any other club.
 const clubMark = (name: string) =>
   /^\d+/.exec(name)?.[0] ??
@@ -53,8 +48,10 @@ const clubMark = (name: string) =>
 
 // How long the player's own choice stands before the game's word is taken for it.
 const trust = 1000;
+// Milliseconds between turns sent while a button is held. The game smooths over them.
+const often = 50;
 
-export type Choice = Partial<Pick<ShotState, 'club' | 'size' | 'turn'>>;
+export type Choice = Partial<Pick<ShotState, 'club' | 'goal' | 'turn'>>;
 
 // Golf's screens. The game keeps the state of play, and these show it and ask for changes.
 export function golf(send: (action: Action) => void, changed: () => void) {
@@ -80,20 +77,20 @@ export function golf(send: (action: Action) => void, changed: () => void) {
 
   function current(): ShotState | undefined {
     if (!sent) return;
-    const { club = sent.club, size = sent.size, turn = sent.turn } = choice;
-    const meant = (!sent.putting && sent.distances[sizes.indexOf(size)]) || sent.meant;
+    const { club = sent.club, turn = sent.turn } = choice;
     // Another club's distances are not known until the game sends them.
     const distances = club === sent.club ? sent.distances : [];
-    return { ...sent, club, size, turn, meant, distances, target: finish(sent, turn, meant) };
+    return { ...sent, club, turn, distances, target: finish(sent, turn, sent.meant) };
   }
-  function aim(change: Choice) {
+  // Show a choice at once, and send it unless a newer one is about to follow.
+  function aim(change: Choice, sending = true) {
     choice = { ...choice, ...change };
     clearTimeout(settle);
     settle = window.setTimeout(() => {
       choice = {};
       changed();
     }, trust);
-    send({ do: 'aim', ...change });
+    if (sending) send({ do: 'aim', ...change });
     changed();
   }
   const mode = (mode: Mode) => {
@@ -117,7 +114,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   }
   const paint: Record<string, (now: ShotState) => void> = {
     choose(now) {
-      write('#to-pin', `${metres(now.toPin)} to pin`);
+      write('#to-pin', `${distance(now.toPin, now.putting)} to pin`);
       write('#club-name', clubName(now));
       drawClub(find('#choose .club'), now);
       const longer = find<HTMLButtonElement>('#longer'),
@@ -125,31 +122,24 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       longer.style.visibility = shorter.style.visibility = now.putting ? 'hidden' : '';
       longer.disabled = now.club <= 0;
       shorter.disabled = now.club >= now.clubs.length - 1;
-      find('#sizes').hidden = now.putting;
-      sizes.forEach((size, i) => {
-        const button = find(`[data-size="${size}"]`),
-          distance = sent!.distances[i] ?? 0;
-        button.setAttribute('aria-pressed', `${size === now.size}`);
-        button.setAttribute(
-          'aria-label',
-          `${sizeWords[size]} swing, ${about(distance).replace('~', 'about ').replace(' m', ' metres')}`,
-        );
-        button.querySelector('span')!.textContent = about(distance);
-      });
-      const side = now.turn > 0 ? 'right' : 'left',
-        turn = now.turn ? `${+Math.abs(now.turn).toFixed(1)}° ${side}` : 'Straight';
+      find('#reach').hidden = now.putting;
+      // Until the game sends another club's distances, leave the last one's.
+      const full = now.distances.at(-1);
+      if (full) write('#reach', `Full swing ${about(full)}`);
+      const turn = turnName(now.turn);
       write('#compass text', turn);
       // Small turns matter most, so the needle leans five times as far.
       find('#compass g').style.rotate = `${Math.max(-60, Math.min(60, 5 * now.turn))}deg`;
       find('#left').setAttribute('aria-description', turn);
       find('#right').setAttribute('aria-description', turn);
+      find('#straight').style.visibility = now.turn ? '' : 'hidden';
     },
     'aim-map'(now) {
-      write('#map-distance', now.putting ? metres(now.meant) : about(now.meant));
-      write('#map-shot', now.putting ? clubName(now) : `${clubName(now)}, ${swingName(now.size)}`);
+      write('#map-distance', now.putting ? distance(now.meant, true) : about(now.meant));
+      write('#map-shot', clubName(now));
       drawClub(find('#aim-map .club'), now);
       find('#wind').hidden = now.wind.speed < 0.5;
-      write('#wind span', `${Math.round(now.wind.speed)} m/s`);
+      write('#wind span', windSpeed(now.wind.speed));
       find('#wind svg').style.rotate = `${now.wind.toward}rad`;
       map.draw(now);
     },
@@ -157,28 +147,37 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       const moving = now.phase === 'moving',
         practising = now.mode === 'practice';
       find('#grip').classList.toggle('moving', moving);
-      write('#grip h1', moving ? 'On its way' : practising ? 'Practice' : 'Swing');
+      write(
+        '#grip h1',
+        moving ? 'On its way' : now.waiting ? 'Hold still' : practising ? 'Practice' : 'Swing',
+      );
+      write('#hold-on', now.waiting ? 'Grip it like a club' : 'Hold on tight');
       write(
         '#grip-shot',
-        `${clubName(now)} · ${now.putting ? metres(now.meant) : swingName(now.size)}`,
+        `${clubName(now)} · ${now.putting ? distance(now.meant, true) : about(now.meant)}`,
       );
-      write('#switch', practising ? 'Swing for real' : 'Practice first');
+      write('#switch', practising ? 'Play shot' : 'Practice first');
     },
     practised(now) {
       if (!practice) return;
-      write('#practised h1', metres(practice.distance));
-      write('#practised p', missedBy(practice));
+      write('#practised h1', distance(practice.distance, now.putting));
+      write('#practised p', missedBy(practice, now.putting));
       // How far back a putt goes does not matter, only its speed.
       find('#dial').toggleAttribute('hidden', now.putting);
-      dial.target(now.size);
       dial.back(practice.backswing);
-      setSpeed(practice);
+      setSpeed(share(practice));
+      find('#speed').setAttribute('aria-label', paceName(practice));
     },
-    result({ last }) {
+    result({ last, putting }) {
       if (!last) return;
       const { toPin, ended, putt, backswing, curve } = last;
-      write('#result h1', metres(toPin));
-      write('#ended', `to pin${isPenalty(ended) ? ` · ${ended}, +1 stroke` : ''}`);
+      // The next shot is a putt from the green.
+      write('#result h1', distance(toPin, putting));
+      const pace = paceName(last);
+      write(
+        '#ended',
+        `to pin${isPenalty(ended) ? ` · ${ended}, +1 stroke` : ''}${pace === 'Good power' ? '' : ` · ${pace}`}`,
+      );
       find('#result .sheet').hidden = putt;
       if (putt) return;
       const size = sizes.reduce((best, size) =>
@@ -206,20 +205,33 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   press('#shorter', () => {
     aim({ club: current()!.club + 1 });
   });
-  for (const size of sizes)
-    press(`[data-size="${size}"]`, () => {
-      aim({ size });
-    });
   press('#straight', () => {
     aim({ turn: 0 });
   });
-  const turnBy = (way: 1 | -1) => () => {
-    const { turn, putting } = current()!,
-      next = turn + way * (putting ? 0.5 : 1);
-    aim({ turn: next > 180 ? next - 360 : next < -180 ? next + 360 : next });
-  };
-  whileHeld(find('#left'), turnBy(-1));
-  whileHeld(find('#right'), turnBy(1));
+  const around = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
+  for (const [button, way] of [
+    ['#left', -1],
+    ['#right', 1],
+  ] as const) {
+    let sentAt = 0;
+    whileHeld(find(button), {
+      // On to the next whole step, which is finer for a putt.
+      step() {
+        const { turn, putting } = current()!,
+          size = putting ? 0.5 : 1;
+        aim({ turn: around(way * size * (Math.floor((way * turn) / size + 1e-6) + 1)) });
+      },
+      // Slowly at first, to stay easy to stop.
+      glide(held, seconds) {
+        const { turn, putting } = current()!,
+          rate = putting ? Math.min(15, 2 + 6 * held) : Math.min(45, 5 + 18 * held),
+          now = performance.now(),
+          sending = now - sentAt >= often;
+        if (sending) sentAt = now;
+        aim({ turn: around(turn + way * rate * seconds) }, sending);
+      },
+    });
+  }
 
   press('#open-map', () => {
     mapping = true;
@@ -285,7 +297,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       const before = sent;
       sent = shot;
       // Choices made for one shot mean nothing to the next.
-      if (before && (before.strokes !== shot.strokes || before.phase !== shot.phase)) {
+      if (before && (before.strokes !== shot.strokes || shot.phase === 'moving')) {
         choice = {};
         mapping = false;
       }
@@ -319,16 +331,20 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   };
 }
 
-// Press once for one step, or hold for more.
-function whileHeld(button: HTMLElement, step: () => void) {
-  let timer = 0;
+// Press once for one step, or hold to glide until let go, which ends on a whole step.
+function whileHeld(
+  button: HTMLElement,
+  { step, glide }: { step: () => void; glide: (held: number, seconds: number) => void },
+) {
+  let timer = 0,
+    frame = 0;
+  // The button may leave the screen under the finger.
+  const shown = () => !!button.offsetParent;
   const stop = () => {
-    clearInterval(timer);
-  };
-  const again = () => {
-    // The button may leave the screen under the finger.
-    if (button.offsetParent) step();
-    else stop();
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    if (frame && shown()) step();
+    frame = 0;
   };
   button.addEventListener('pointerdown', ({ pointerId, button: which }) => {
     if (which) return;
@@ -336,8 +352,20 @@ function whileHeld(button: HTMLElement, step: () => void) {
     stop();
     step();
     timer = window.setTimeout(() => {
-      timer = window.setInterval(again, 80);
-    }, 350);
+      const start = performance.now();
+      let last = start;
+      const again = (now: number) => {
+        if (!shown()) {
+          stop();
+          return;
+        }
+        // Asked for first, since gliding can change the screen.
+        frame = requestAnimationFrame(again);
+        glide((now - start) / 1000, Math.min(0.1, Math.max(0, now - last) / 1000));
+        last = now;
+      };
+      frame = requestAnimationFrame(again);
+    }, 300);
   });
   button.addEventListener('lostpointercapture', stop);
   // From a keyboard or screen reader. A tap was dealt with above.

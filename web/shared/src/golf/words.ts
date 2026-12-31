@@ -2,20 +2,34 @@ import { sizeNames, type Practice, type ShotState, type Size } from './messages.
 
 // The short words and numbers both golf pages use.
 
-export const metres = (length: number) => `${length.toFixed(length < 9.95 ? 1 : 0)} m`;
+const yard = 0.9144,
+  foot = 0.3048,
+  inch = 0.0254;
+// Everything is worked out in metres and shown the way golfers say it: yards, but feet
+// for putts, and inches for the last foot.
+export function distance(metres: number, putting = false) {
+  if (!putting) return `${Math.round(metres / yard)} yd`;
+  return metres < foot ? `${Math.round(metres / inch)} in` : `${Math.round(metres / foot)} ft`;
+}
 // For a distance that is only a guide.
-export const about = (length: number) =>
-  `~${length < 20 ? Math.round(length) : 5 * Math.round(length / 5)} m`;
+export function about(metres: number) {
+  const yards = metres / yard;
+  return `~${yards < 20 ? Math.round(yards) : 5 * Math.round(yards / 5)} yd`;
+}
+export const windSpeed = (metresPerSecond: number) => `${Math.round(metresPerSecond * 2.237)} mph`;
 // The putter is not one of the clubs to choose from.
 export const clubName = ({ putting, clubs, club }: ShotState) =>
   putting ? 'Putter' : (clubs[club] ?? '');
 export const isWood = (name: string) => /driver|wood/i.test(name);
 export const swingName = (size: Size) => `${sizeNames[size]} swing`;
 
-export function missedBy({ distance, meant }: Practice) {
-  const off = Math.abs(distance - meant);
+export const turnName = (turn: number) =>
+  turn ? `${+Math.abs(turn).toFixed(1)}° ${turn > 0 ? 'right' : 'left'}` : 'Straight';
+
+export function missedBy({ distance: went, meant }: Practice, putting: boolean) {
+  const off = Math.abs(went - meant);
   if (off < Math.max(0.2, 0.03 * meant)) return 'Right distance';
-  return `${metres(off)} ${distance < meant ? 'short' : 'long'}`;
+  return `${distance(off, putting)} ${went < meant ? 'short' : 'long'}`;
 }
 
 export function slopeName({ climb, side }: NonNullable<ShotState['slope']>, length: number) {

@@ -1,12 +1,13 @@
 // What golf's phone page and game page tell each other. The server passes it along
 // inside `action` and `state` messages without looking in.
 
-// How far back to swing, as a share of a full backswing.
+// How far back swings go, as shares of a full backswing, to mark on the dial and map.
 export const sizes = [0.25, 0.5, 0.75, 1] as const;
 export type Size = (typeof sizes)[number];
 export const sizeNames: Record<Size, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾', 1: 'Full' };
-// Degrees the club goes back in a full backswing. Going further adds no distance.
-export const fullBackswing = 200;
+// Degrees the club goes back in a full backswing. Recorded full swings averaged 238 and
+// half swings 128.
+export const fullBackswing = 240;
 
 // Choose: picking a club and a direction, so the club does nothing.
 // Practice: a swing is measured, but the ball stays.
@@ -16,10 +17,11 @@ export type Mode = 'choose' | 'practice' | 'swing';
 export interface Choice {
   // An index into `clubs`.
   club?: number;
-  size?: Size;
+  // Metres to the place being played for.
+  goal?: number;
   // Degrees from the line the game suggests, positive right.
   turn?: number;
-  // Somewhere to finish. The game turns that way and picks the club and size.
+  // Somewhere to finish. The game turns that way and picks the club.
   to?: readonly [x: number, z: number];
 }
 
@@ -34,26 +36,35 @@ export type Action =
   // Play the hole again from the tee.
   | { do: 'restart' };
 
-export interface Practice {
+// How the club was swung.
+export interface Swing {
+  // The backswing in degrees and speed in degrees a second. The speed expected is what a
+  // putt needs. For any other swing it is scaled so that speed / expected is the share of
+  // the right distance the ball goes, whether the speed or the backswing was off.
+  backswing: number;
+  speed: number;
+  expected: number;
+}
+
+export interface Practice extends Swing {
   // Metres the ball would have gone, and how many it was meant to.
   distance: number;
   meant: number;
-  // The backswing in degrees and speed in degrees a second, with those it needed.
-  backswing: number;
-  speed: number;
-  needed: { backswing: number; speed: number };
 }
 
-export interface Last {
+// A swing that played the ball.
+export interface Stroke extends Swing {
+  // Degrees of sideways curve. Positive slices.
+  curve: number;
+  putt: boolean;
+}
+
+export interface Last extends Stroke {
   // Metres it went, and is now from the pin.
   distance: number;
   toPin: number;
   // Where it ended: 'Fairway', 'In the water', 'Holed' and so on.
   ended: string;
-  backswing: number;
-  // Degrees of sideways curve. Positive slices.
-  curve: number;
-  putt: boolean;
 }
 
 // Everything about the shot in hand. Sent whole whenever any of it changes, so a lost
@@ -65,6 +76,8 @@ export interface ShotState {
   strokes: number;
   phase: 'ready' | 'moving' | 'stopped' | 'holed';
   mode: Mode;
+  // Whether a swing would not count yet, until the player holds still over the ball.
+  waiting: boolean;
   toPin: number;
   // The surface the ball is on, and the share of its usual distance a shot keeps there.
   lie: string;
@@ -73,11 +86,11 @@ export interface ShotState {
   clubs: readonly string[];
   club: number;
   putting: boolean;
-  size: Size;
+  goal: number;
   // Metres each of `sizes` should go with this club from this lie, at a usual speed
   // for its size. Empty when putting. Only a guide until the player has swung.
   distances: readonly number[];
-  // Metres this shot is meant to go: one of those distances, or a putt's length.
+  // Metres this shot is meant to go: to the goal, or as near as this club gets.
   meant: number;
   turn: number;
   // Metres a putt climbs from the ball to the hole, and the ground's rise per metre to
@@ -89,8 +102,10 @@ export interface ShotState {
   // Metres a second, and the way it blows in radians, 0 along the shot and positive
   // turning right. A tailwind is 0.
   wind: { speed: number; toward: number };
-  // The last practice with this club and size from here.
+  // The last practice with this club and goal from here.
   practice?: Practice;
+  // The stroke that set the ball moving, until it stops.
+  stroke?: Stroke;
   last?: Last;
 }
 

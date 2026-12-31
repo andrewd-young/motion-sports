@@ -1,10 +1,20 @@
 :root {
   /* The design is 844 px tall. Gaps shrink first on a shorter page, which most phones
      have once the browser's own bars are up. */
-  --v: clamp(0.3px, calc((100dvh - 420px) / 424), 1.15px);
+  --v: clamp(0.3px, calc((100dvh - var(--faded) - 420px) / 424), 1.15px);
+  /* How much of the top the browser fades out. See screens.ts. */
+  --faded: 0px;
+  /* What the dimples fade into at the right. */
+  --edge: transparent;
   --side: min(24px, 6.2vw);
   --shadow: 0 4px 0 rgb(22 50 79 / 20%);
   background: #155cb0;
+}
+
+.side-bars {
+  --faded: 48px;
+  /* Safari's bars are plain, so the dimples fade out rather than stop dead. */
+  --edge: #155cb0;
 }
 
 body {
@@ -38,7 +48,7 @@ main > section {
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: max(56 * var(--v), env(safe-area-inset-top) + 12px)
+  padding: calc(var(--faded) + max(56 * var(--v), env(safe-area-inset-top) + 12px))
     max(var(--side), env(safe-area-inset-right), 50vw - 220px)
     max(34 * var(--v), env(safe-area-inset-bottom) + 10px)
     max(var(--side), env(safe-area-inset-left), 50vw - 220px);
@@ -52,6 +62,7 @@ main > section::before {
   inset: 0;
   z-index: -1;
   background:
+    linear-gradient(to right, transparent 75%, var(--edge)),
     radial-gradient(circle, rgb(255 255 255 / 10%) 0 10.2px, transparent 11.4px) 0 0 / 34px 59px,
     radial-gradient(circle, rgb(255 255 255 / 10%) 0 10.2px, transparent 11.4px) 17px 29.4px / 34px
       59px;
@@ -101,10 +112,14 @@ button:focus-visible {
   outline-offset: 3px;
 }
 
-button.yellow,
+/* Yellow is only for the one thing to press next. A choice already made is white. */
+button.yellow {
+  background: #ffd24a;
+}
+
 button[aria-pressed='true'] {
   color: #16324f;
-  background: #ffd24a;
+  background: white;
 }
 
 .dark {
@@ -194,6 +209,10 @@ button[aria-pressed='true'] {
 #setup {
   --top: 73%;
   --tall: 27%;
+}
+
+#setup h1 {
+  text-align: center;
 }
 
 .space {
@@ -308,37 +327,13 @@ button[aria-pressed='true'] {
   text-align: center;
 }
 
-#sizes {
-  margin-top: calc(30 * var(--v));
-}
-
-.sizes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: min(8px, 2vw);
-  margin-top: calc(10 * var(--v));
-}
-
-.sizes button {
-  height: max(54px, 70 * var(--v));
-  border-radius: 18px;
-}
-
-.sizes b,
-.sizes span {
-  display: block;
-  font-size: min(16px, 4.1vw);
-  font-weight: inherit;
-  line-height: 21px;
-}
-
-.sizes b {
-  font-size: 21px;
-  line-height: 27px;
+#reach {
+  margin-top: 2px;
+  text-align: center;
 }
 
 .aim-title {
-  margin: calc(34 * var(--v)) 0 calc(8 * var(--v));
+  margin: calc(64 * var(--v)) 0 calc(8 * var(--v));
 }
 
 #compass {
@@ -408,7 +403,7 @@ button[aria-pressed='true'] {
 
 .over {
   position: absolute;
-  top: max(56 * var(--v), env(safe-area-inset-top) + 12px);
+  top: calc(var(--faded) + max(56 * var(--v), env(safe-area-inset-top) + 12px));
   right: max(var(--side), env(safe-area-inset-right));
   left: max(var(--side), env(safe-area-inset-left));
   pointer-events: none;

@@ -1,4 +1,4 @@
-import { fullBackswing, sizeNames, sizes, type Practice, type Size } from './messages.ts';
+import { fullBackswing, sizeNames, sizes, type Swing } from './messages.ts';
 
 const colors = { track: '#D3DEE8', fill: '#1B6FD0', ink: '#16324F', quiet: '#4F657A' };
 const radius = 84;
@@ -18,9 +18,9 @@ function at(degrees: number, r: number) {
   return { x: -r * Math.sin(angle), y: r * Math.cos(angle) };
 }
 
-// How far back the club is, against how far back to take it.
+// How far back the club is, against the usual sizes of swing.
 export function golfDial(svg: SVGSVGElement) {
-  svg.setAttribute('viewBox', '-124 -122 188 222');
+  svg.setAttribute('viewBox', '-124 -122 248 222');
   const end = at(fullBackswing, radius);
   const arc = {
     d: `M0 ${radius}A${radius} ${radius} 0 1 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}`,
@@ -58,37 +58,22 @@ export function golfDial(svg: SVGSVGElement) {
     const degrees = size * fullBackswing,
       dot = at(degrees, radius),
       label = at(degrees, 108);
-    const circle = svgElement('circle', { cx: dot.x, cy: dot.y }),
-      text = svgElement('text', { x: label.x, y: label.y + 6, 'text-anchor': 'middle' });
+    const circle = svgElement('circle', { cx: dot.x, cy: dot.y, r: 3 }),
+      text = svgElement('text', {
+        x: label.x,
+        y: label.y + 6,
+        'text-anchor': 'middle',
+        'font-size': 18,
+        fill: colors.quiet,
+      });
     text.textContent = sizeNames[size];
     svg.append(circle, text);
-    return { size, degrees, circle, text };
+    return { degrees, circle };
   });
+  svg.setAttribute('aria-label', 'How far back the club is');
 
-  let wanted: Size | undefined,
-    shown = NaN;
-  function paint() {
-    for (const { size, degrees, circle } of marks) {
-      if (size === wanted) continue;
-      circle.setAttribute('fill', shown >= degrees ? '#fff' : '#7F92A3');
-    }
-  }
+  let shown = NaN;
   return {
-    target(size: Size) {
-      if (size === wanted) return;
-      wanted = size;
-      svg.setAttribute('aria-label', `Take the club back to ${sizeNames[size]}`);
-      for (const { size: other, circle, text } of marks) {
-        const chosen = other === size;
-        circle.setAttribute('r', chosen ? '9' : '3');
-        circle.setAttribute('stroke', chosen ? colors.ink : 'none');
-        circle.setAttribute('stroke-width', '3');
-        if (chosen) circle.setAttribute('fill', '#FFD24A');
-        text.setAttribute('font-size', chosen ? '23' : '18');
-        text.setAttribute('fill', chosen ? colors.ink : colors.quiet);
-      }
-      paint();
-    },
     // Runs every frame. Turning through the ball counts as not being back at all.
     back(degrees: number) {
       const next = Math.round(2 * Math.min(270, Math.max(0, degrees))) / 2;
@@ -97,19 +82,22 @@ export function golfDial(svg: SVGSVGElement) {
       club.setAttribute('transform', `rotate(${next})`);
       fill.setAttribute('visibility', next < 1 ? 'hidden' : 'visible');
       fill.setAttribute('stroke-dasharray', `${Math.min(next, fullBackswing)} 999`);
-      paint();
+      for (const { degrees, circle } of marks)
+        circle.setAttribute('fill', next >= degrees ? '#fff' : '#7F92A3');
     },
   };
 }
 
-// A swing within this share of the speed it needed was well paced.
+// A swing within this share of the speed expected was well paced.
 const near = 0.08;
-export function pace({ speed, needed }: Practice) {
-  const off = speed / needed.speed - 1;
-  return off < -near ? 'slow' : off > near ? 'fast' : 'good';
+export const share = ({ speed, expected }: Swing) => speed / expected;
+export const overhit = (share: number) => share > 1 + near;
+export function paceName(swing: Swing) {
+  const pace = share(swing);
+  return overhit(pace) ? 'Too hard' : pace < 1 - near ? 'Too soft' : 'Good power';
 }
 
-// The speed of a swing against the band around what it needed.
+// A speed, as a share of the one expected, against the band around that.
 export function speedBar(svg: SVGSVGElement) {
   const left = 5,
     length = 186,
@@ -133,17 +121,26 @@ export function speedBar(svg: SVGSVGElement) {
     }),
     svgElement('path', {
       ...line,
+      d: `M${middle} 13H${left + length}`,
+      stroke: '#F2B8B2',
+      'stroke-width': 8,
+    }),
+    svgElement('path', {
+      ...line,
       d: `M${middle - half} 13H${middle + half}`,
       stroke: '#FFD24A',
       'stroke-width': 14,
     }),
     dot,
   );
-  return (practice: Practice) => {
-    const { speed, needed } = practice,
-      x = middle + (half / near) * (speed / needed.speed - 1),
-      word = pace(practice);
-    dot.setAttribute('cx', Math.min(188, Math.max(8, x)).toFixed(1));
-    svg.setAttribute('aria-label', word === 'good' ? 'Good speed' : `Too ${word}`);
+  let shown: string | undefined;
+  // Can run every frame.
+  return (share: number) => {
+    const x = middle + (half / near) * (share - 1),
+      next = Math.min(188, Math.max(8, x)).toFixed(1);
+    if (next === shown) return;
+    shown = next;
+    dot.setAttribute('cx', next);
+    dot.setAttribute('fill', overhit(share) ? '#D9342B' : colors.fill);
   };
 }

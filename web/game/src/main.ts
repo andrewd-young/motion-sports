@@ -1,6 +1,7 @@
 import type { Action } from 'shared/golf/messages';
 import * as THREE from 'three';
 import { environment } from './graphics/environment';
+import { joinCode } from './join';
 import { phone } from './phone';
 import { recorder } from './recorder';
 import { putter } from './venues/golfFlight';
@@ -54,8 +55,10 @@ splash = scenery.splash;
 
 const shot = document.querySelector<HTMLElement>('#shot')!,
   readings = document.querySelector<HTMLElement>('#phone')!;
+const joined = joinCode(document.querySelector('#join')!);
 const { pose, predict, connected, show } = phone(readings, {
   connect() {
+    joined();
     play.goToBall();
   },
   disconnect() {
@@ -86,6 +89,7 @@ const swings = recorder([
 ]);
 
 function hit(strike: Strike, late = 0) {
+  joined();
   if (!game.strike(strike, late)) return;
   const { aim, curve, speed, backswing } = strike;
   const name = (value: number, right: string, left: string) =>
@@ -115,13 +119,15 @@ const steps: Record<string, Parameters<typeof game.step>> = {
   s: ['club', 1],
   a: ['turn', -1],
   d: ['turn', 1],
-  q: ['size', -1],
-  e: ['size', 1],
 };
 window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
   if (metaKey || ctrlKey) return;
   // Choices without a phone. Hold a key to keep going.
-  if (key in steps) game.step(...steps[key]);
+  if (key in steps) {
+    // Playing without a phone, so clear the view of the ball.
+    joined();
+    game.step(...steps[key]);
+  }
   if (repeat) return;
   // Demo views on keys 1 to 5. Key 6 returns to the ball.
   const view = hole.views[Number(key) - 1];

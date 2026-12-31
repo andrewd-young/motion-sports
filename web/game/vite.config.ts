@@ -1,5 +1,7 @@
-import { createWriteStream } from 'node:fs';
+import { X509Certificate } from 'node:crypto';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -21,8 +23,30 @@ const recordings: Plugin = {
   },
 };
 
+// The phone page's address on this network, for the code the game shows. Looked up each
+// time, since it changes with the Wi-Fi.
+function phonePage() {
+  const file = new URL('../../certs/dev.pem', import.meta.url),
+    key = new URL('../../certs/dev-key.pem', import.meta.url),
+    cert = existsSync(file) && existsSync(key) && new X509Certificate(readFileSync(file));
+  const addresses = Object.values(networkInterfaces())
+    .flatMap((all) => all ?? [])
+    .filter(({ family, internal }) => family === 'IPv4' && !internal)
+    .map(({ address }) => address);
+  // A VPN has an address too, but the certificate names the one phones can reach.
+  const address = addresses.find((each) => cert && cert.checkIP(each)) ?? addresses[0];
+  return address ? `${cert ? 'https' : 'http'}://${address}:5181` : '';
+}
+// In place of the server's answer, which is for a deployed site.
+const phoneLink: Plugin = {
+  name: 'phone-link',
+  configureServer({ middlewares }) {
+    middlewares.use('/api/phone', (_, response) => response.end(phonePage()));
+  },
+};
+
 export default defineConfig({
-  plugins: [recordings],
+  plugins: [recordings, phoneLink],
   server: {
     port: 5180,
     strictPort: true,

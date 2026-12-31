@@ -1,17 +1,18 @@
-import { golfDial, pace, speedBar } from 'shared/golf/dial';
+import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import { golfMap } from 'shared/golf/map';
-import { fullBackswing, type HoleMap, type Practice, type ShotState } from 'shared/golf/messages';
+import { type HoleMap, type Practice, type ShotState } from 'shared/golf/messages';
 import {
   about,
   clubName,
   curveName,
+  distance,
   isPenalty,
-  metres,
   missedBy,
   practiceKey,
   scoreName,
   slopeName,
-  swingName,
+  turnName,
+  windSpeed,
 } from 'shared/golf/words';
 import { green, rollingPull } from './golfFlight';
 
@@ -24,6 +25,8 @@ const write = (element: Element, text: string) => {
 export interface Live {
   // Degrees the club is back from the ball.
   back: number;
+  // How fast the club is turning now, as a share of what the putt needs.
+  pace: number;
   // Whether the player has yet to hold still, and the share of that already done.
   waiting: boolean;
   settled: number;
@@ -37,18 +40,6 @@ const endings: Record<string, string> = {
   Sand: 'In the sand',
 };
 
-// What a practice got wrong. Going back further than a full swing changes nothing, and
-// only the speed of a putt matters.
-function advice(practice: Practice, putting: boolean) {
-  const word = pace(practice),
-    speed = word === 'good' ? 'good speed' : `too ${word}`;
-  if (putting) return speed[0].toUpperCase() + speed.slice(1);
-  const off = Math.min(practice.backswing, fullBackswing) - practice.needed.backswing;
-  if (Math.abs(off) <= 15)
-    return word === 'good' ? 'Good backswing and speed' : `Good backswing, ${speed}`;
-  return `${off < 0 ? 'Short' : 'Long'} backswing, ${speed}`;
-}
-
 // Everything golf draws over the scene, from the markup in index.html.
 export function golfHud() {
   const wind = find('#wind'),
@@ -60,9 +51,10 @@ export function golfHud() {
     gauge = find('#gauge'),
     dialBox = find<SVGSVGElement>('#dial'),
     speed = find('#speed'),
-    still = find('#still'),
-    ring = find('#still circle + circle'),
-    waiting = find('#waiting'),
+    prompt = find('#prompt'),
+    promptText = find('#prompt span'),
+    ringBox = find('#prompt svg'),
+    ring = find('#prompt circle + circle'),
     banner = find('#banner'),
     scorecard = find('#scorecard'),
     lost = find('#lost');
@@ -97,36 +89,33 @@ export function golfHud() {
 
   function ready(now: ShotState, heading: string) {
     const club = clubName(now),
-      guide = about(now.meant),
       lost = Math.round(100 * (1 - now.share));
     if (now.mode === 'practice') heading = 'Practice';
     if (result)
-      fill(heading, metres(result.distance), false, missedBy(result), advice(result, now.putting));
+      fill(
+        heading,
+        distance(result.distance, now.putting),
+        false,
+        missedBy(result, now.putting),
+        paceName(result),
+      );
     else if (now.putting)
       fill(
         heading,
-        metres(now.toPin),
+        distance(now.toPin, true),
         true,
         club,
         now.slope ? slopeName(now.slope, now.toPin) : '',
       );
-    else if (now.mode === 'choose')
-      fill(
-        heading,
-        metres(now.toPin),
-        true,
-        lost ? `${club} · ${now.lie} −${lost}%` : club,
-        `${swingName(now.size)} · ${guide}`,
-      );
     else
       fill(
         heading,
-        swingName(now.size),
-        false,
-        club,
+        distance(now.toPin),
+        true,
+        lost ? `${club} · ${now.lie} −${lost}%` : club,
         now.mode === 'swing' && now.practice
-          ? `Practice went ${metres(now.practice.distance)}`
-          : guide.replace('~', 'About '),
+          ? `Practice went ${distance(now.practice.distance)}`
+          : `Full swing ${about(now.distances.at(-1)!)}`,
       );
   }
 
@@ -159,23 +148,49 @@ export function golfHud() {
       playing = phase === 'ready',
       moving = phase === 'moving',
       swinging = playing && mode !== 'choose',
+      // The stroke just played, shown until the next is set up.
+      played = moving ? now.stroke : phase === 'stopped' ? last : undefined,
       heading = `Par ${now.par} · Stroke ${stroke}`;
     if (playing) ready(now, heading);
     else if (moving) {
       const gone = Math.hypot(now.ball[0] - from[0], now.ball[1] - from[1]);
-      const club = clubName(now);
+      const club = clubName(now),
+        detail = played ? paceName(played) : '';
       // The distance counts up if the game reports the ball on its way.
-      if (gone > 0.05) fill(heading, metres(gone), false, `${metres(now.toPin)} to pin`, club);
-      else fill(heading, '', false, club, putting ? '' : swingName(now.size));
+      if (gone > 0.05)
+        fill(
+          heading,
+          distance(gone, putting),
+          false,
+          `${club} · ${distance(now.toPin, putting)} to pin`,
+          detail,
+        );
+      else fill(heading, '', false, club, detail);
     } else if (last)
       fill(
         heading,
-        metres(last.toPin),
+        // The next shot is a putt from the green.
+        distance(last.toPin, putting),
         true,
         endings[last.ended] ?? last.ended,
-        isPenalty(last.ended) ? '+1 stroke' : last.putt ? '' : curveName(last.curve),
+        [
+          isPenalty(last.ended) ? '+1 stroke' : last.putt ? '' : curveName(last.curve),
+          paceName(last),
+        ]
+          .filter(Boolean)
+          .join(' · '),
       );
-    write(find('#route'), playing && mode === 'choose' && route ? `${route} · ← → to change` : '');
+    // Either the way being played, or how far the player has turned from it.
+    write(
+      find('#route'),
+      !playing || result
+        ? ''
+        : now.turn
+          ? `Aim ${turnName(now.turn)}`
+          : mode === 'choose' && route
+            ? `${route} · ← → to change`
+            : '',
+    );
     card.hidden = phase === 'holed' || (phase === 'stopped' && !last);
 
     firmness.hidden = !(playing && putting && !result);
@@ -189,16 +204,19 @@ export function golfHud() {
 
     const overview = !putting && (playing || moving);
     wind.hidden = !overview || swinging || now.wind.speed < 0.5;
-    write(wind.querySelector('span')!, `${Math.round(now.wind.speed)} m/s`);
+    write(wind.querySelector('span')!, windSpeed(now.wind.speed));
     wind.querySelector('svg')!.style.rotate = `${now.wind.toward}rad`;
     mapBox.toggleAttribute('hidden', !overview);
     map.shot(now);
 
-    dialBox.toggleAttribute('hidden', putting);
-    dial.target(now.size);
-    speed.hidden = !result;
-    if (result) setSpeed(result);
-    gauge.hidden = !swinging || (putting && !result);
+    dialBox.toggleAttribute('hidden', played?.putt ?? putting);
+    // Only the speed of a putt matters, so it is measured as the putter moves. Any other
+    // swing is told its speed afterward.
+    speed.hidden = !putting && !result && !played;
+    const measured = result ?? played;
+    if (measured) setSpeed(share(measured));
+    if (played) dial.back(played.backswing);
+    gauge.hidden = !swinging && !played;
 
     const holed = phase === 'holed';
     banner.hidden = scorecard.hidden = !holed;
@@ -207,6 +225,17 @@ export function golfHud() {
       write(scorecard.querySelector('h2')!, `${now.hole} · Par ${now.par}`);
       write(scorecard.querySelector('span')!, `${now.strokes}`);
     }
+  }
+
+  // What the player should do now, in a few words.
+  function nextStep({ connected, back }: Live, settling: boolean) {
+    if (!connected) return hadPhone ? '' : 'Waiting for a phone';
+    if (state?.phase !== 'ready') return '';
+    if (state.mode === 'choose') return 'Set up on your phone, then tap Play shot';
+    if (settling) return 'Hold still';
+    // Out of the way once the swing starts.
+    if (back > 20) return '';
+    return state.mode === 'practice' ? 'Practice swing' : 'Swing';
   }
 
   return {
@@ -241,12 +270,14 @@ export function golfHud() {
       if (live.connected !== connected) {
         connected = live.connected;
         hadPhone ||= connected;
-        waiting.hidden = connected || hadPhone;
         lost.hidden = connected || !hadPhone;
       }
       const swinging = state?.phase === 'ready' && state.mode !== 'choose';
-      const settling = swinging && live.waiting && live.connected;
-      if (still.hidden === settling) still.hidden = !settling;
+      const settling = swinging && live.waiting && live.connected,
+        text = nextStep(live, settling);
+      if (prompt.hidden !== !text) prompt.hidden = !text;
+      write(promptText, text);
+      if (ringBox.hasAttribute('hidden') === settling) ringBox.toggleAttribute('hidden', !settling);
       if (settling) {
         const share = Math.round(100 * Math.min(1, Math.max(0, live.settled)));
         if (share !== progress) {
@@ -262,11 +293,13 @@ export function golfHud() {
       if (result) {
         // Let the follow-through finish before taking a turn back as the next swing.
         if (performance.now() - since > 800 && live.back < 10) returned = true;
-        if (returned && live.back > 20) {
+        // A putt counts from a shorter stroke.
+        if (returned && live.back > (state?.putting ? 10 : 20)) {
           result = undefined;
           paint();
         }
       }
+      if (state?.putting && !result) setSpeed(live.pace);
       dial.back(result ? result.backswing : live.back);
       map.back(result ? 0 : live.back);
     },

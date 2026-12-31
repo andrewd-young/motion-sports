@@ -17,7 +17,7 @@ export const address = new T.Quaternion().setFromRotationMatrix(
 const arms = new T.Vector3(0.16, -0.6, 0);
 
 const degrees = Math.PI / 180;
-const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // How far the arms have turned when the club has turned this far. They start back
 // together, then the wrists hinge. With the arms level the shaft stands about 90°

@@ -1,4 +1,3 @@
-import { fullBackswing } from 'shared/golf/messages';
 import type { Venue } from '../graphics/venue';
 import type { Strike } from './golfSwing';
 
@@ -58,11 +57,13 @@ export const steer = { swing: 0.6, putt: 0.2 };
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
 // swings 440-630°/s from 110-150°, and putts 130-380°/s from 35-90°.
 // Power is the share of ball speed the lie leaves.
+// Going back further than this adds no distance.
+const enough = 200;
 export function launch({ backswing, speed, curve }: Strike, club: Club, power = 1): Launch {
   const fastest = Math.min(speed, 900);
   // Length of backswing sets most of the distance, because full and half swings
   // can be equally fast. A rushed full swing still goes long and a lazy one short.
-  const size = Math.min(1, backswing / fullBackswing) ** 0.7;
+  const size = Math.min(1, backswing / enough) ** 0.7;
   const struck = power * size * (fastest / 700) ** 0.6;
   return {
     speed: club.loft ? club.speed * struck : power * puttPace * fastest,
@@ -138,7 +139,7 @@ function airflow(speed: number, surface: number) {
 export interface Shot {
   // Centre of the ball as x, y, z at every step, from the club to rest.
   path: Float32Array;
-  // Seconds until it first touches the ground, and until it stops.
+  // Seconds until it first touches the ground, or 0 for a putt, and until it stops.
   landed: number;
   stopped: number;
   holed: boolean;
@@ -305,7 +306,7 @@ export function fly(
   }
   return {
     path: new Float32Array(path),
-    landed,
+    landed: loft ? landed : 0,
     stopped: (path.length / 3 - 1) * step,
     holed,
     wet,
