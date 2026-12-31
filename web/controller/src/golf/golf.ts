@@ -15,7 +15,6 @@ import {
   clubName,
   curveName,
   distance,
-  isPenalty,
   isWood,
   missedBy,
   practiceKey,
@@ -170,13 +169,13 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     },
     result({ last, putting }) {
       if (!last) return;
-      const { toPin, ended, putt, backswing, curve } = last;
+      const { toPin, ended, penalty, putt, backswing, curve } = last;
       // The next shot is a putt from the green.
       write('#result h1', distance(toPin, putting));
       const pace = paceName(last);
       write(
         '#ended',
-        `to pin${isPenalty(ended) ? ` · ${ended}, +1 stroke` : ''}${pace === 'Good power' ? '' : ` · ${pace}`}`,
+        `to pin${penalty ? ` · ${ended}, +1 stroke` : ''}${pace === 'Good power' ? '' : ` · ${pace}`}`,
       );
       find('#result .sheet').hidden = putt;
       if (putt) return;

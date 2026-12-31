@@ -32,6 +32,13 @@ const refresh = 1,
 // shots show the whole way.
 const aimed = 2;
 
+const endings: Record<Exclude<Result, 'lies'>, string> = {
+  holed: 'Holed',
+  water: 'In the water',
+  hazard: 'In the penalty area',
+  out: 'Out of bounds',
+};
+
 // The breeze that sways the trees also moves the ball. Its own map runs the other way
 // along z.
 function wind() {
@@ -99,14 +106,18 @@ export function golfGame(
     phase = now === 'holed' ? 'holed' : 'stopped';
     if (!struck) return;
     const { from, stroke } = struck,
-      { x, z } = props.ball.position;
+      { x, z } = props.ball.position,
+      { at, lie, toPin } = round.stance();
     last = {
       ...stroke,
       distance: Math.hypot(x - from[0], z - from[1]),
-      toPin: now === 'holed' ? 0 : round.stance().toPin,
-      ended:
-        { holed: 'Holed', water: 'In the water', lost: 'Lost ball', lies: '' }[now] ||
-        round.stance().lie.name,
+      toPin: now === 'holed' ? 0 : toPin,
+      ended: now === 'lies' ? lie.name : endings[now],
+      // A ball played again has not moved.
+      ...(now !== 'lies' &&
+        now !== 'holed' && {
+          penalty: { at: [x, z], dropped: at[0] !== from[0] || at[2] !== from[1] },
+        }),
     };
     struck = undefined;
   }

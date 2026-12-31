@@ -69,7 +69,7 @@ const puttSide = 0.25;
 // then sets up the next shot from where it stopped.
 export function golfPlay(
   scene: T.Scene,
-  { venue, pin, routes }: Hole,
+  { venue, pin, routes, hazard }: Hole,
   { ball, peg, setFlag }: ReturnType<typeof golfProps>,
   club: ReturnType<typeof golfClub>,
   camera: T.PerspectiveCamera,
@@ -81,7 +81,7 @@ export function golfPlay(
   splash?: (x: number, z: number, size: number) => void,
 ) {
   const { x, y, z } = ball.position;
-  const round = golfRound(venue, [x, y, z], pin, routes, wind);
+  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard);
   const at = ball.position.clone(),
     rest = new T.Vector3();
   // The camera and the shadows' focus glide between these.

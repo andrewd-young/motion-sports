@@ -57,12 +57,12 @@ void test('rough and sand take distance off', () => {
   assert.ok(rough.share < 0.85 && sand.share < rough.share - 0.1);
 });
 
-void test('a ball lost in the woods costs a stroke and is played again', () => {
+void test('a ball out of bounds costs a stroke and is played again', () => {
   const round = from(3, 130),
     before = round.stance();
   // A slice far enough to the right to finish in the trees.
   const { result } = round.play({ ...full, curve: 30 });
-  assert.equal(result, 'lost');
+  assert.equal(result, 'out');
   assert.equal(round.strokes(), 2);
   assert.deepEqual(round.stance(), before);
 });
@@ -141,20 +141,85 @@ void test('scores have their names', () => {
   );
 });
 
-void test('water costs a stroke and is played again from the same place', () => {
-  // A pond 2 m deep across the way to the hole.
-  const pond: Ground = {
-    ...ground((_, z) => (z > 40 && z < 110 ? -2 : 0)),
-    waterline: () => -0.5,
-  };
-  const round = from(-1, 130, pond),
-    before = round.stance();
+// A pond 2 m deep wherever this is true.
+const pond = (wet: (x: number, z: number) => boolean): Ground => ({
+  ...ground((x, z) => (wet(x, z) ? -2 : 0)),
+  waterline: () => -0.5,
+});
+
+void test('a ball in water is dropped where it went in, for a stroke', () => {
+  const round = from(
+    -1,
+    130,
+    pond((_, z) => z > 40 && z < 110),
+  );
+  round.aim({ turn: 2 });
   const { shot, result } = round.play({ ...full, backswing: 60 });
   assert.ok(shot.wet);
   assert.equal(result, 'water');
   assert.equal(round.strokes(), 2);
-  assert.deepEqual(round.stance(), before);
+  const { at, teed, turn, club, toPin } = round.stance();
+  assert.ok(at[2] >= 110 && at[2] < 110 + 2.8, `dropped at ${at.join()}`);
+  assert.ok(toPin >= 110 && !teed && turn === 0 && club !== driver);
+  assert.equal(at[1], radius);
   assert.equal(round.play(full).result, 'lies');
+  assert.equal(round.strokes(), 3);
+});
+
+void test('with only water behind it, a ball is dropped back across the water', () => {
+  // It lands on an island green, then runs off the back of it or falls short of it.
+  const round = from(
+    -1,
+    130,
+    pond((x, z) => Math.hypot(x, z) > 12 && z < 100),
+  );
+  const { shot, result } = round.play({ ...full, speed: 790 });
+  assert.equal(result, 'water');
+  const { path } = shot;
+  let i = path.length - 3;
+  while (Math.hypot(path[i], path[i + 2]) > 12 && i > 0) i -= 3;
+  assert.ok(i > 0 && path[i + 2] < 0, 'over the island first');
+  // In line with the hole and the point it crossed, that is further into the water.
+  assert.ok(round.stance().at[2] >= 100, `${round.stance().at.join()}`);
+});
+
+void test('a ball is played again if a drop would be no nearer the hole', () => {
+  const round = from(
+      -1,
+      130,
+      pond((_, z) => z > 131),
+    ),
+    before = round.stance();
+  round.aim({ turn: 180 });
+  assert.equal(round.play(full).result, 'water');
+  round.aim({ turn: 0 });
+  assert.equal(round.strokes(), 2);
+  assert.deepEqual(round.stance().at, before.at);
+  assert.ok(round.stance().teed);
+});
+
+void test('a ball in a hazard is dropped at its edge', () => {
+  // Out of bounds as well, as real venues give it.
+  const canyon = (_: number, z: number) => Math.abs(z - 75) - 35,
+    land = ground();
+  const round = golfRound(
+    {
+      ...land,
+      surfaces(x, z) {
+        const [mown, putting, sand, open] = land.surfaces(x, z);
+        return [mown, putting, sand, Math.min(open, canyon(x, z))];
+      },
+    },
+    [-1, radius, 130],
+    hole,
+    undefined,
+    undefined,
+    canyon,
+  );
+  assert.equal(round.play({ ...full, backswing: 60 }).result, 'hazard');
+  assert.equal(round.strokes(), 2);
+  const [, , z] = round.stance().at;
+  assert.ok(z > 110 && z < 112.8, `${z}`);
 });
 
 void test('a route is followed from point to point, and can be changed', () => {
@@ -251,8 +316,8 @@ void test('choices last until the ball lies somewhere else', () => {
   const { clubIndex } = round.stance();
   round.aim({ club: 1, goal: 100, turn: 4 });
   const chosen = round.stance();
-  assert.equal(round.play({ ...full, curve: 30 }).result, 'lost');
-  assert.deepEqual(round.stance(), chosen, 'kept after a lost ball');
+  assert.equal(round.play({ ...full, curve: 30 }).result, 'out');
+  assert.deepEqual(round.stance(), chosen, 'kept after a ball out of bounds');
   round.restart();
   assert.equal(round.stance().turn, 0);
   assert.equal(round.stance().clubIndex, clubIndex);

@@ -6,7 +6,6 @@ import {
   clubName,
   curveName,
   distance,
-  isPenalty,
   missedBy,
   practiceKey,
   scoreName,
@@ -56,6 +55,7 @@ export function golfHud() {
     ringBox = find('#prompt svg'),
     ring = find('#prompt circle + circle'),
     banner = find('#banner'),
+    [headline, cost] = banner.children as unknown as [HTMLElement, HTMLElement],
     scorecard = find('#scorecard'),
     lost = find('#lost');
   const map = golfMap(mapBox, true),
@@ -120,12 +120,17 @@ export function golfHud() {
   }
 
   // Fill the map with the way from the ball to the pin, or as far as the club goes.
-  function frameMap({ ball: [x, z], target, distances }: ShotState) {
+  // Once a ball is lost, show where that was too.
+  function frameMap({ ball: [x, z], target, distances, phase, last }: ShotState) {
     if (!hole) return;
     const [pinX, pinZ] = hole.pin,
       reach = (distances.at(-1) ?? 0) / (Math.hypot(target[0] - x, target[1] - z) || 1);
     const xs = [x, pinX, x + reach * (target[0] - x)],
       zs = [z, pinZ, z + reach * (target[1] - z)];
+    if (phase === 'stopped' && last?.penalty) {
+      xs.push(last.penalty.at[0]);
+      zs.push(last.penalty.at[1]);
+    }
     const left = Math.min(...xs),
       right = Math.max(...xs),
       far = Math.min(...zs),
@@ -150,7 +155,8 @@ export function golfHud() {
       swinging = playing && mode !== 'choose',
       // The stroke just played, shown until the next is set up.
       played = moving ? now.stroke : phase === 'stopped' ? last : undefined,
-      heading = `Par ${now.par} · Stroke ${stroke}`;
+      heading = `Par ${now.par} · Stroke ${stroke}`,
+      penalty = phase === 'stopped' ? last?.penalty : undefined;
     if (playing) ready(now, heading);
     else if (moving) {
       const gone = Math.hypot(now.ball[0] - from[0], now.ball[1] - from[1]);
@@ -172,13 +178,13 @@ export function golfHud() {
         // The next shot is a putt from the green.
         distance(last.toPin, putting),
         true,
-        endings[last.ended] ?? last.ended,
-        [
-          isPenalty(last.ended) ? '+1 stroke' : last.putt ? '' : curveName(last.curve),
-          paceName(last),
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        // The banner says how a penalty ended.
+        penalty
+          ? penalty.dropped
+            ? `Drop · ${now.lie}`
+            : 'Same spot again'
+          : (endings[last.ended] ?? last.ended),
+        [last.putt ? '' : curveName(last.curve), paceName(last)].filter(Boolean).join(' · '),
       );
     // Either the way being played, or how far the player has turned from it.
     write(
@@ -206,7 +212,7 @@ export function golfHud() {
     wind.hidden = !overview || swinging || now.wind.speed < 0.5;
     write(wind.querySelector('span')!, windSpeed(now.wind.speed));
     wind.querySelector('svg')!.style.rotate = `${now.wind.toward}rad`;
-    mapBox.toggleAttribute('hidden', !overview);
+    mapBox.toggleAttribute('hidden', !overview && !penalty);
     map.shot(now);
 
     dialBox.toggleAttribute('hidden', played?.putt ?? putting);
@@ -219,9 +225,13 @@ export function golfHud() {
     gauge.hidden = !swinging && !played;
 
     const holed = phase === 'holed';
-    banner.hidden = scorecard.hidden = !holed;
+    scorecard.hidden = !holed;
+    banner.hidden = !holed && !penalty;
+    banner.classList.toggle('penalty', !!penalty);
+    write(cost, penalty ? '+1 stroke' : '');
+    if (penalty) write(headline, last!.ended);
     if (holed) {
-      write(banner, `${scoreName(now.strokes, now.par)}!`);
+      write(headline, `${scoreName(now.strokes, now.par)}!`);
       write(scorecard.querySelector('h2')!, `${now.hole} · Par ${now.par}`);
       write(scorecard.querySelector('span')!, `${now.strokes}`);
     }
@@ -260,7 +270,7 @@ export function golfHud() {
         stroke = next.strokes + 1;
         from = next.ball;
         frameMap(next);
-      }
+      } else if (next.phase === 'stopped' && next.last?.penalty) frameMap(next);
       state = next;
       route = way;
       paint();

@@ -50,9 +50,6 @@ export function curveName(curve: number) {
   return bend < 15 ? `Small ${name}` : bend < 24 ? (curve > 0 ? 'Slice' : 'Hook') : `Big ${name}`;
 }
 
-// Whether a shot that ended this way cost a stroke on top of its own.
-export const isPenalty = (ended: string) => /water|lost/i.test(ended);
-
 // Tells one practice from the next, which may measure the same distance.
 export const practiceKey = (practice?: Practice) =>
   practice && `${practice.distance} ${practice.backswing} ${practice.speed}`;

@@ -65,6 +65,9 @@ export interface Last extends Stroke {
   toPin: number;
   // Where it ended: 'Fairway', 'In the water', 'Holed' and so on.
   ended: string;
+  // Set if that cost a stroke on top of its own: where the ball was lost, and whether the
+  // next is dropped nearby or played again from the same place.
+  penalty?: { at: readonly [x: number, z: number]; dropped: boolean };
 }
 
 // Everything about the shot in hand. Sent whole whenever any of it changes, so a lost

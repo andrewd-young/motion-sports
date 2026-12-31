@@ -46,6 +46,10 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   const pin = draw(marks, 'g', { visibility: 'hidden' });
   draw(pin, 'path', { d: 'M0 0V-40', 'stroke-width': 4, 'stroke-linecap': 'round' });
   draw(pin, 'path', { d: 'M0 -42l30 12l-30 12z', 'stroke-width': 3.5, fill: '#D9342B' });
+  // Where a ball that cost a penalty was lost. Under the ball, which may be dropped close by.
+  const lost = draw(marks, 'g', { visibility: 'hidden' });
+  draw(lost, 'circle', { r: 13, fill: '#D9342B', 'stroke-width': 3.5 });
+  draw(lost, 'path', { d: 'M-5 -5L5 5M5 -5L-5 5', 'stroke-width': 4, 'stroke-linecap': 'round' });
   const aim = draw(marks, 'g', { visibility: 'hidden' });
   const line = draw(aim, 'path', { fill: 'none' });
   const fill = draw(aim, 'path', { stroke: '#1B6FD0', visibility: 'hidden' });
@@ -90,6 +94,9 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
     // Small maps get smaller marks, but not in proportion.
     scale = Math.min(1, svg.clientWidth / 390) ** 0.75 / Math.hypot(matrix.a, matrix.b);
     place(pin, pinAt, scale);
+    const penalty = current?.last?.penalty;
+    lost.setAttribute('visibility', penalty ? 'inherit' : 'hidden');
+    if (penalty) place(lost, penalty.at, scale);
     if (!current) return;
     const { ball: from, target: to, practice: tried } = current;
     line.setAttribute('d', `M${from[0]} ${from[1]}L${to[0]} ${to[1]}`);

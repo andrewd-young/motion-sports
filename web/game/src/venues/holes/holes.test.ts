@@ -10,8 +10,10 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 
 // The usual breeze, as the average of the one in wind.ts.
 const breeze = () => [3.2, -1.85] as const;
-const start = ({ venue, tee: [x, z], pin, routes }: typeof horseshoeBay, wind?: typeof breeze) =>
-  golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind);
+const start = (
+  { venue, tee: [x, z], pin, routes, hazard }: typeof horseshoeBay,
+  wind?: typeof breeze,
+) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard);
 
 // Usual swings of the size and club the game suggests, along every way to the pin, stay
 // dry and in bounds and end on short grass, with the breeze or without.
@@ -64,6 +66,40 @@ void test('a drive past the bend leaves only the pin to aim for', () => {
     assert.equal(round.play({ ...full, speed: 900, aim }).result, 'lies');
     assert.equal(round.stance().toTarget, round.stance().toPin, `aim ${aim}`);
   }
+});
+
+void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was lost', () => {
+  const seen = new Set<string>();
+  for (const hole of holes) {
+    const { venue, pin, hazard, name } = hole;
+    for (const speed of [400, 700])
+      for (let turn = -60; turn <= 60; turn += 20) {
+        const round = start(hole),
+          { at, toPin } = round.stance();
+        round.aim({ turn });
+        const { shot, result } = round.play({ ...full, speed });
+        if (result === 'lies' || result === 'holed') continue;
+        const now = round.stance(),
+          [x, , z] = now.at,
+          where = `${name}, ${speed} at ${turn}: ${result}, ${x}, ${z}`;
+        assert.equal(round.strokes(), 2, where);
+        if (now.at === at) {
+          seen.add(`${result} again`);
+          continue;
+        }
+        seen.add(`${result} drop`);
+        assert.notEqual(result, 'out', where);
+        assert.ok(venue.height(x, z) > (venue.waterline?.(x, z) ?? -Infinity), where);
+        assert.ok(venue.surfaces(x, z)[3] > 0 && (hazard?.(x, z) ?? 1) > 0, where);
+        assert.ok(now.toPin < toPin, where);
+        // Every drop is on the edge the ball crossed or straight back from it.
+        let closest = Infinity;
+        for (let i = 0; i < shot.path.length; i += 3)
+          closest = Math.min(closest, Math.hypot(shot.path[i] - pin[0], shot.path[i + 2] - pin[1]));
+        assert.ok(now.toPin >= closest, where);
+      }
+  }
+  for (const each of ['water drop', 'hazard drop', 'out again']) assert.ok(seen.has(each), each);
 });
 
 void test('trees stand in the rough', () => {
