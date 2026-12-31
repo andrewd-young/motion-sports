@@ -68,7 +68,8 @@ Without a phone, W and S change the club, and A and D the direction. Press
 1 to 6 to change the view, and I to show the sensor rate, delay and last swing.
 
 A practice par 3 opens by default. Add a hole's name to the game's address to play it, as in
-`?hole=horseshoe-bay`:
+`?hole=horseshoe-bay`. With `npm run dev`, pick a hole from the list in the corner, or press `[`
+and `]` for the one before or after:
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |

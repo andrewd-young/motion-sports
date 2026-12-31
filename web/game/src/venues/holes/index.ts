@@ -18,6 +18,8 @@ const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
   'the-falls': () => import('./theFalls'),
 };
 
+export const holeNames = Object.keys(holes);
+
 export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue };
 
 export async function loadHole(id: string | null): Promise<Hole> {

@@ -27,6 +27,7 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+if (import.meta.env.DEV) (await import('./holePicker')).holePicker();
 const hole = await loadHole(new URLSearchParams(location.search).get('hole'));
 const focus = new THREE.Vector3();
 // Set once the scenery is ready. Nothing is sent or splashed before then.
