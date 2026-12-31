@@ -146,7 +146,7 @@ export function golfGame(
       clubs: stance.bag.map(({ name }) => name),
       club: stance.clubIndex,
       putting: stance.club === putter,
-      goal: stance.toTarget,
+      goal: stance.plays,
       distances: stance.distances,
       meant: stance.meant,
       turn: stance.turn,
@@ -191,11 +191,11 @@ export function golfGame(
 
   function choose(change: () => void) {
     if (phase !== 'ready') return;
-    const { clubIndex, toTarget } = round.stance();
+    const { clubIndex, plays } = round.stance();
     change();
     const now = round.stance();
     // A practice only says something about the same club and distance.
-    if (now.clubIndex !== clubIndex || now.toTarget !== toTarget) practice = undefined;
+    if (now.clubIndex !== clubIndex || now.plays !== plays) practice = undefined;
     stale = true;
   }
   // Working out where a shot will land takes milliseconds and a dragged map asks many

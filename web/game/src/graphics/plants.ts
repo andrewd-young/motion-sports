@@ -325,10 +325,10 @@ const visible = { small: 110, shrub: 190 };
 export function plantGarden(scene: T.Scene, venue: Venue, light: Daylight) {
   const material = foliageMaterial(light);
   const beds: { mesh: T.InstancedMesh; range: number }[] = [];
-  // Group by kind and 16 m cell so off-screen beds are skipped.
+  // Group by kind and 32 m cell so off-screen beds are skipped.
   for (const group of Map.groupBy(
     venue.plants,
-    ({ kind, x, z }) => `${kind},${Math.floor(x / 16)},${Math.floor(z / 16)}`,
+    ({ kind, x, z }) => `${kind},${Math.floor(x / 32)},${Math.floor(z / 32)}`,
   ).values()) {
     const { kind } = group[0];
     const mesh = new T.InstancedMesh(geometryOf(kind), material, group.length);

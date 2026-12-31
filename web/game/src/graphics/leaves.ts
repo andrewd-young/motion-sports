@@ -1,6 +1,6 @@
-import { twigTexture } from './twig';
-import { keptShoots, merge, share, shootsPerTree, shrink } from './shoots';
-import { crownBase, crownLayer, sunVisibility, transmitSun } from './crown';
+import { keptShare, shootMerge, shootsPerTree } from './shoots';
+import type { Merge } from './shoots';
+import { crownBase, sunVisibility, transmitSun } from './crown';
 import density from './shaders/density.glsl?raw';
 import { viewer } from './viewer';
 import * as T from 'three';
@@ -9,6 +9,7 @@ import { breeze } from './wind';
 import windShader from './shaders/wind.glsl?raw';
 import bendShader from './shaders/breeze.glsl?raw';
 import leaf from './shaders/leaf.glsl?raw';
+import mergeShader from './shaders/merge.glsl?raw';
 
 // Each instance starts at a woody branch tip. The stem and its leaves
 // share the same local bend. Twig fans carry the canopy shadow.
@@ -90,19 +91,11 @@ function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
     transmitSun(shader);
   };
 }
-// Cull each crown by its world box, with room for the wind to move its edges.
-export function foliageBounds(...meshes: T.InstancedMesh[]) {
-  const [mesh] = meshes;
-  mesh.computeBoundingBox();
-  const box = mesh.boundingBox!.clone().applyMatrix4(mesh.matrixWorld).expandByScalar(0.5);
-  for (const each of meshes) each.intersectsFrustum = (frustum) => frustum.intersectsBox(box);
-  return box;
-}
-
 const wind =
   windShader +
+  mergeShader +
   `
-  uniform vec3 leafEye;
+  uniform vec3 leafEye; uniform vec4 leafMerge;
 `;
 const treeWind = { ...breeze.uniforms, leafEye: { value: viewer } };
 // Leaves lie flat by the end of the fold, where the simplified shoot matches
@@ -114,11 +107,11 @@ export function canopy(crowns: T.Texture) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, treeWind, {
       leafFold: { value: new T.Vector2(...fold) },
-      leafMerge: { value: new T.Vector4(...merge, share, shrink) },
+      leafMerge: { value: new T.Vector4(...shootMerge) },
     });
     shader.vertexShader =
       wind +
-      `uniform vec2 leafFold; uniform vec4 leafMerge; attribute vec3 flatLeaf;
+      `uniform vec2 leafFold; attribute vec3 flatLeaf;
       const float shootCount=${shootsPerTree}.;
 ` +
       shader.vertexShader.replace(
@@ -128,7 +121,6 @@ export function canopy(crowns: T.Texture) {
   };
   transmit(material, crowns);
   return {
-    material,
     tree() {
       const mesh = new T.InstancedMesh(geometry, material, shootsPerTree);
       mesh.receiveShadow = true;
@@ -137,48 +129,49 @@ export function canopy(crowns: T.Texture) {
     // Distance to the nearest leaf. Every leaf beyond the fold is flat.
     update(mesh: T.InstancedMesh, distance: number) {
       mesh.geometry = distance < fold[1] ? geometry : simplified;
-      mesh.count = keptShoots(distance);
+      mesh.count = Math.ceil(shootsPerTree * keptShare(distance, shootMerge));
     },
   };
 }
 
-const twigMap = twigTexture();
-// Curved sprays overlap inside a branch. Keep the folded shoots around
-// their perimeter for parallax and individual leaf silhouettes.
-function curvedFan(cells: number) {
-  const plane = new T.PlaneGeometry(2, 2, cells, cells);
-  const vertices = plane.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    const x = vertices.getX(i),
-      y = vertices.getY(i);
-    vertices.setZ(i, 0.19 * (1 - x * x - y * y) + 0.13 * Math.sin(7 * x + 3 * y) * Math.cos(6 * y));
-  }
-  plane.computeVertexNormals();
-  return plane;
+// Sprays are curved cards, each a branch of many leaves. One kind serves many trees.
+export interface Spray {
+  map: T.Texture;
+  // The far shape is also what casts shade.
+  near: T.BufferGeometry;
+  far: T.BufferGeometry;
+  // Metres at which the finer curves are too small to see.
+  detail: number;
+  merge: Merge;
+  // GLSL for how much of its tree's sway a point on the card takes up. Its base is at
+  // uv.x 0 and its tip at 1.
+  limber: string;
 }
-const fan = curvedFan(4);
-// The canopy map's 55 mm texels cannot resolve the fan's finer ripples.
-const shadeFan = curvedFan(2);
-
-export function crownFill(count: number, crowns: T.Texture) {
+export function sprayMaterials({ map, merge, limber }: Spray, crowns: T.Texture) {
   const material = new T.MeshLambertMaterial({
-    map: twigMap,
+    map,
     alphaTest: 0.31,
     alphaToCoverage: true,
     side: T.DoubleSide,
   });
   material.defines = { TWIG_DETAIL: '' };
+  const uniforms = { ...treeWind, leafMerge: { value: new T.Vector4(...merge) } };
+  // Tree is the root it grows from and that tree's height. Rank says which merge first.
+  const tree = 'attribute vec4 sprayTree; attribute float sprayRank;\n';
   const bend = `
       mat4 pose=modelMatrix*instanceMatrix;
-      vec3 p=(pose*vec4(position,1.)).xyz;
+      vec4 tree=sprayTree;
+      vec3 transformed=position*merged(sprayRank,distance(leafEye,tree.xyz),leafMerge);
+      vec3 p=(pose*vec4(transformed,1.)).xyz;
       ${bendShader}
       mat3 basis=mat3(pose);
-      vec3 transformed=position+transpose(basis)*offset/dot(basis[0],basis[0]);`;
+      transformed+=(${limber})*transpose(basis)*offset/dot(basis[0],basis[0]);`;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, treeWind);
+    Object.assign(shader.uniforms, uniforms);
     const axis = 'varying vec3 twigAxis;\n';
     shader.vertexShader =
       axis +
+      tree +
       wind +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -209,6 +202,7 @@ export function crownFill(count: number, crowns: T.Texture) {
   transmit(material, crowns);
   const optical = new T.ShaderMaterial({
     vertexShader:
+      tree +
       wind +
       `
       varying vec2 tex;
@@ -221,7 +215,7 @@ export function crownFill(count: number, crowns: T.Texture) {
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader: density,
-    uniforms: { ...treeWind, sprayMap: { value: twigMap }, crownBase },
+    uniforms: { ...uniforms, sprayMap: { value: map }, crownBase },
     depthTest: false,
     depthWrite: false,
     side: T.DoubleSide,
@@ -229,21 +223,7 @@ export function crownFill(count: number, crowns: T.Texture) {
     blendSrc: T.OneFactor,
     blendDst: T.OneFactor,
   });
-  return {
-    material,
-    optical,
-    tree() {
-      const mesh = new T.InstancedMesh(fan, material, count);
-      mesh.receiveShadow = true;
-      const coverage = new T.InstancedMesh(shadeFan, optical, count);
-      coverage.instanceMatrix = mesh.instanceMatrix;
-      coverage.layers.set(crownLayer);
-      mesh.add(coverage);
-      return { mesh, coverage };
-    },
-    // The fan's finer curves are invisible across a fairway.
-    update(mesh: T.InstancedMesh, distance: number) {
-      mesh.geometry = distance < 55 ? fan : shadeFan;
-    },
-  };
+  // Kinds may differ only in the text above, which three.js does not see.
+  material.customProgramCacheKey = () => limber;
+  return { leaf: material, shade: optical };
 }

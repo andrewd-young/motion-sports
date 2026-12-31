@@ -39,11 +39,14 @@ void main(){
 
 // Shows where a shot is aimed, as a dotted line along the ground from the ball, with a
 // mark where it should finish.
-export function golfAimLine(scene: T.Scene, { height, water }: Pick<Venue, 'height' | 'water'>) {
+export function golfAimLine(
+  scene: T.Scene,
+  { height, waterline }: Pick<Venue, 'height' | 'waterline'>,
+) {
   const size = { value: dotSize },
     markWide = { value: markSize },
     // Over any water, not along its bed.
-    top = (x: number, z: number) => Math.max(height(x, z), water?.level ?? -Infinity);
+    top = (x: number, z: number) => Math.max(height(x, z), waterline?.(x, z) ?? -Infinity);
   const dots = new T.Points(
     new T.BufferGeometry(),
     new T.ShaderMaterial({

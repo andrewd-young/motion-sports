@@ -8,19 +8,31 @@ import type { GolfHole } from '../golfHole';
 const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
   valley: () => import('./valley'),
   'horseshoe-bay': () => import('./horseshoeBay'),
+  'lone-island': () => import('./loneIsland'),
+  'timber-gate': () => import('./timberGate'),
+  skyfall: () => import('./skyfall'),
+  'stepping-stones': () => import('./steppingStones'),
+  'the-crater': () => import('./theCrater'),
+  'dune-sea': () => import('./duneSea'),
+  'broken-canyon': () => import('./brokenCanyon'),
+  'the-falls': () => import('./theFalls'),
 };
 
 export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue };
 
 export async function loadHole(id: string | null): Promise<Hole> {
   const { default: hole } = await (holes[id ?? ''] ?? holes.valley)();
-  const { venue, pin, beach } = hole;
-  // The hole as x, z and radius, and how high a beach reaches.
+  const { venue, pin, raked, desert } = hole;
+  const circle = (at: readonly number[]) => `vec3(${at.map((n) => n.toFixed(4)).join()})`;
+  // Circles are x, z and radius. GLSL has no empty lists, so without bunkers there is one of no size.
   return {
     ...hole,
     venue: {
       ...venue,
-      paint: `const vec3 HOLE=vec3(${[...pin, cup].join()});\nconst float BEACH=${beach.toFixed(2)};\n${paint}`,
+      paint: `const vec3 HOLE=${circle([...pin, cup])};
+const vec3 RAKED[]=vec3[](${(raked.length ? raked : [[0, 0, 0]]).map(circle).join()});
+const bool DESERT=${desert};
+${paint}`,
     },
   };
 }

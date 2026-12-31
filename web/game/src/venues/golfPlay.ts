@@ -29,6 +29,8 @@ const trailing = 1.5;
 // ground, to be there when the ball comes down.
 const watching = 0.4,
   longest = 2.5;
+// How far off the middle of the page the ball in flight may be, as a share of its height.
+const keepBall = 0.4;
 // Seconds a splash plays before the card says what it cost, and how fast the ball sinks.
 const splashing = 1.4,
   sinking = 0.7;
@@ -51,7 +53,11 @@ const puttBack = 3.4,
   puttEye = 1.5;
 // The same for any other shot. High enough to see the ground the ball will cross.
 const swingBack = 4.8,
-  swingEye = 2;
+  swingEye = 2,
+  // Rise no higher than this to see a target below, and only for one that is further down
+  // than this for each metre away.
+  tallest = 3.4,
+  ledge = 0.15;
 // A putt is seen straight down the line to the hole, so aiming moves the line and not
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
@@ -149,6 +155,23 @@ export function golfPlay(
     camera.quaternion.slerpQuaternions(turnFrom, turnTo, t);
     focus.lerpVectors(focusFrom, focusTo, t);
   }
+  // Eye height to see over the edge of a ledge to a target far below, and the ground in
+  // front of it. Nearly always the usual.
+  function eyeOver(x: number, z: number, dx: number, dz: number) {
+    const { target } = round.stance(),
+      stood = venue.height(x, z),
+      toTarget = Math.hypot(target[0] - x, target[1] - z);
+    let eye = swingEye;
+    if (venue.height(...target) - stood > -ledge * toTarget) return eye;
+    const away = 0.7 * toTarget,
+      low = venue.height(x + away * dx, z + away * dz) - stood;
+    for (let d = swingBack; d < Math.min(swingBack + 15, away); d++) {
+      const ground = venue.height(x + d * dx, z + d * dz) - stood + 0.15,
+        t = d / away;
+      eye = Math.max(eye, (ground - t * low) / (1 - t));
+    }
+    return Math.min(eye, tallest);
+  }
   // Stand right behind the ball, close enough to watch the club, so that straight up the
   // page is the way the shot goes.
   function faceBall() {
@@ -174,7 +197,11 @@ export function golfPlay(
     }
     const dx = Math.sin(faced),
       dz = -Math.cos(faced);
-    face(at.x - swingBack * dx, at.z - swingBack * dz, swingEye, at.x, at.z);
+    const x = at.x - swingBack * dx,
+      z = at.z - swingBack * dz,
+      eye = eyeOver(x, z, dx, dz);
+    // Tip up by some of the rise, to keep both the ball and the target in view.
+    face(x, z, eye, at.x, at.z, 0.8 + 0.6 * (eye - swingEye));
   }
   function holdClub() {
     club.stand(at.x, at.z, faced, round.stance().club);
@@ -302,6 +329,8 @@ export function golfPlay(
       rise = 0;
       for (let i = 1; i < shot.path.length; i += 3)
         rise = Math.max(rise, 0.5 * (shot.path[i] - Math.max(start.y, rest.y)));
+      // Down a drop, fall as the ball does, slowly at first, rather than in a straight line.
+      rise += 0.25 * Math.max(0, start.y - rest.y);
       changed('hit', round);
     },
     // Call once per frame, before drawing.
@@ -330,10 +359,15 @@ export function golfPlay(
           // the left. From straight behind, its drop is only an upright line.
           camera.position.addScaledVector(side, 0.7 * up * t);
           focus.lerpVectors(focusFrom, rest, t);
-          // Look between the ball and where it will stop, so both stay in view.
+          // Look between the ball and where it will stop, so both stay in view. When they
+          // are too far apart for that, as in a long drop, keep the ball.
           aim.copy(at).sub(camera.position).normalize();
           toRest.copy(rest).sub(camera.position).normalize();
-          aim.add(toRest).add(camera.position);
+          const apart = aim.angleTo(toRest),
+            lean = Math.min(apart / 2, keepBall * T.MathUtils.degToRad(camera.fov));
+          if (apart > 0.001)
+            aim.multiplyScalar(Math.sin(apart - lean)).addScaledVector(toRest, Math.sin(lean));
+          aim.add(camera.position);
           turnTo.setFromRotationMatrix(facing.lookAt(camera.position, aim, camera.up));
           camera.quaternion.slerp(turnTo, 1 - Math.exp(-5 * delta));
         }

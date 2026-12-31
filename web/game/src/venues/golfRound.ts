@@ -36,7 +36,10 @@ type Hole = readonly [x: number, z: number];
 // 238° back and 10 half swings 537 (438-629) from 128°. That fits a speed of about
 // 700 * size^0.45, a full one being 240° back. Swings under a half are below the
 // recordings, so those are only read off that curve.
-const usual = (size: number) => ({ backswing: size * fullBackswing, speed: 700 * size ** 0.45 });
+export const usual = (size: number) => ({
+  backswing: size * fullBackswing,
+  speed: 700 * size ** 0.45,
+});
 // The fourth edge a golf venue gives is the open ground between the trees. A
 // ball further into the woods than this is lost.
 const findable = 4;
@@ -59,7 +62,7 @@ const reaches: Record<string, readonly number[]> = {};
 const reach = (club: Club, power: number) =>
   (reaches[`${club.name} ${power}`] ??= sizes.map((size) => travel(usual(size), club, power)));
 // The usual swing that goes this many metres, or a full one if none does.
-function sizeFor(distance: number, club: Club, power: number) {
+export function sizeFor(distance: number, club: Club, power: number) {
   const distances = reach(club, power);
   if (distance >= distances.at(-1)!) return 1;
   // Close in from the two known swings either side.
@@ -81,6 +84,10 @@ const nearest = (distances: readonly number[], to: number) =>
     (best, distance, i) => (Math.abs(distance - to) < Math.abs(distances[best] - to) ? i : best),
     0,
   );
+
+// A ball comes down at 45 to 50 degrees, so each metre up to where it lands plays about this
+// much longer, and each metre down shorter.
+const uphill = 0.55;
 
 // Radians from -z toward +x.
 const toward = (x: number, z: number) => Math.atan2(x, -z);
@@ -134,7 +141,7 @@ function slopeTo({ height }: Ground, [x, , z]: Spot, hole: Hole) {
 
 // The same ground, measured every quarter of a metre and only where asked. Real venues
 // are too slow to fly a shot over again each time the player turns.
-function sketch({ height, surfaces, water }: Ground): Ground {
+function sketch({ height, surfaces, rock, waterline }: Ground): Ground {
   const cell = 0.25,
     heights = new Map<number, number>(),
     edges = new Map<number, ReturnType<Ground['surfaces']>>();
@@ -146,7 +153,8 @@ function sketch({ height, surfaces, water }: Ground): Ground {
     return y;
   }
   return {
-    water,
+    rock,
+    waterline,
     height(x, z) {
       const i = Math.floor(x / cell),
         j = Math.floor(z / cell),
@@ -184,6 +192,8 @@ export interface Stance {
   // Metres to the pin, and to the place being played for, which may be short of it.
   toPin: number;
   toTarget: number;
+  // The same distance to the target on level ground, longer uphill and shorter downhill.
+  plays: number;
   // The way being played, while there is more than one from here.
   route?: string;
   // How far a full swing should go, or for a putt, how fast to turn the club.
@@ -202,7 +212,7 @@ export interface Stance {
 // What the game suggests from where the ball lies.
 type Suggestion = Pick<
   Stance,
-  'teed' | 'heading' | 'bag' | 'club' | 'lie' | 'toPin' | 'toTarget' | 'route' | 'slope'
+  'teed' | 'heading' | 'bag' | 'club' | 'lie' | 'toPin' | 'toTarget' | 'plays' | 'route' | 'slope'
 > & {
   // Metres per second off the putter.
   pace?: number;
@@ -250,6 +260,12 @@ export function golfRound(
       away,
     );
 
+  // The level distance that asks for the same shot as this one, up or down to a place.
+  const playsLike = ([x, , z]: Spot, to: Hole) => {
+    const away = Math.hypot(to[0] - x, to[1] - z);
+    return Math.max(0.3 * away, away + uphill * (ground.height(...to) - ground.height(x, z)));
+  };
+
   // The end of whichever leg of the route is nearest, or of the one after it.
   function target(x: number, z: number, { via }: Route): Hole {
     const stops = [[tee[0], tee[2]] as const, ...via, pin];
@@ -281,6 +297,7 @@ export function golfRound(
         lie,
         toPin,
         toTarget: toPin,
+        plays: toPin,
         slope,
         pace,
       };
@@ -288,7 +305,8 @@ export function golfRound(
     const route = routes[now.route],
       goal = target(x, z, route),
       toTarget = Math.hypot(goal[0] - x, goal[1] - z);
-    const club = bag[clubFor(toTarget, lie, bag)];
+    const plays = playsLike(at, goal),
+      club = bag[clubFor(plays, lie, bag)];
     const choice = routes.some((other) => target(x, z, other) !== goal);
     return {
       teed,
@@ -298,6 +316,7 @@ export function golfRound(
       lie,
       toPin,
       toTarget,
+      plays,
       ...(choice && { route: route.name }),
     };
   }
@@ -329,9 +348,10 @@ export function golfRound(
     }
     const club = choice.club === undefined ? suggestion.club : bag[choice.club],
       toTarget = choice.goal ?? suggestion.toTarget,
+      plays = choice.goal ?? suggestion.plays,
       distances = reach(club, lie.power),
       full = distances[sizes.indexOf(1)],
-      meant = Math.min(toTarget, full);
+      meant = Math.min(plays, full);
     const strike = { ...usual(sizeFor(meant, club, lie.power)), curve: 0, aim: 0 },
       [x, , z] = fly(sketched, at, launch(strike, club, lie.power), heading, pin).path.subarray(-3);
     return {
@@ -342,6 +362,7 @@ export function golfRound(
       club,
       clubIndex: bag.indexOf(club),
       toTarget,
+      plays,
       full,
       share: full / reach(club, 1)[sizes.indexOf(1)],
       distances,
@@ -368,7 +389,7 @@ export function golfRound(
         const { at, lie, clubIndex, distances } = stance(),
           x = to[0] - at[0],
           z = to[1] - at[2],
-          away = Math.hypot(x, z);
+          away = putting ? Math.hypot(x, z) : playsLike(at, to);
         // Whole degrees, or halves for a putt.
         const fine = putting ? 2 : 1;
         turn = Math.round((fine * (toward(x, z) - suggested().heading) * 180) / Math.PI) / fine;
@@ -392,14 +413,14 @@ export function golfRound(
     },
     // Measure a swing without playing the ball.
     practice({ backswing, speed }: Strike): Practice {
-      const { club, lie, meant, full, toTarget } = stance();
+      const { club, lie, meant, full, plays } = stance();
       // A putt rolls as far as its speed squared, so this allows for the slope the
       // suggested pace was worked out on.
       if (club === putter)
         return { distance: meant * (speed / full) ** 2, meant, backswing, speed, expected: full };
       const distance = travel({ backswing, speed }, club, lie.power),
         // When the club falls short of the target, anything between the two is right.
-        right = Math.min(Math.max(distance, meant), toTarget);
+        right = Math.min(Math.max(distance, meant), plays);
       // Distance grows about as fast as speed does.
       return { distance, meant, backswing, speed, expected: (speed * right) / distance };
     },

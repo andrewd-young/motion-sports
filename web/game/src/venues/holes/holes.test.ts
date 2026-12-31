@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { radius, surfaceAt } from '../golfFlight.ts';
-import { golfRound } from '../golfRound.ts';
+import { golfRound, sizeFor, usual } from '../golfRound.ts';
+import { everyHole } from './every.ts';
 import horseshoeBay from './horseshoeBay.ts';
-import valley from './valley.ts';
 
+const holes = await everyHole();
 const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 
 // The usual breeze, as the average of the one in wind.ts.
@@ -12,18 +13,27 @@ const breeze = () => [3.2, -1.85] as const;
 const start = ({ venue, tee: [x, z], pin, routes }: typeof horseshoeBay, wind?: typeof breeze) =>
   golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind);
 
-// Usual full swings, as the game aims them, stay dry and in bounds and end on short grass.
-for (const hole of [valley, horseshoeBay])
-  void test(`${hole.name} can be played in usual full swings`, () => {
-    const round = start(hole),
-      shots = (hole.routes?.[0].via.length ?? 0) + 1;
-    for (let shot = 1; shot <= shots; shot++) {
-      assert.equal(round.play(full).result, 'lies', `shot ${shot}`);
-      const [x, , z] = round.stance().at,
-        lie = surfaceAt(hole.venue, x, z).name;
-      assert.ok(lie === 'Green' || lie === 'Fairway', `shot ${shot}: ${lie}`);
-    }
-    assert.ok(round.stance().toPin < 16, `${round.stance().toPin} m left`);
+// Usual swings of the size and club the game suggests, along every way to the pin, stay
+// dry and in bounds and end on short grass, with the breeze or without.
+for (const hole of holes)
+  (hole.routes ?? [{ name: 'at the pin', via: [] }]).forEach(({ name, via }, route) => {
+    // Only a strong drive carries the bay, which has its own test.
+    if (hole === horseshoeBay && !via.length) return;
+    for (const wind of [undefined, breeze])
+      void test(`${hole.name}, ${name}, plays in usual swings${wind ? ' in the breeze' : ''}`, () => {
+        const round = start(hole, wind);
+        for (let i = 0; i < route; i++) round.turn(1);
+        for (let shot = 1; shot <= via.length + 1; shot++) {
+          const { meant, club, lie: from } = round.stance();
+          const swing = { ...full, ...usual(sizeFor(meant, club, from.power)) };
+          assert.equal(round.play(swing).result, 'lies', `shot ${shot}`);
+          const [x, , z] = round.stance().at,
+            lie = surfaceAt(hole.venue, x, z).name;
+          assert.ok(lie === 'Green' || lie === 'Fairway', `shot ${shot}: ${lie} at ${x}, ${z}`);
+        }
+        // The game allows for a drop but not for the breeze, which has longest to work on it.
+        assert.ok(round.stance().toPin < 25, `${round.stance().toPin} m left`);
+      });
   });
 
 void test('a weak drive around the bay still leaves a shot at the pin', () => {
@@ -56,8 +66,8 @@ void test('a drive past the bend leaves only the pin to aim for', () => {
   }
 });
 
-void test('trees in play stand in the rough', () => {
-  for (const { name, venue } of [valley, horseshoeBay])
+void test('trees stand in the rough', () => {
+  for (const { name, venue } of holes)
     for (const { x, z } of venue.trees) {
       const [mown, putting, sand] = venue.surfaces(x, z);
       assert.ok(Math.min(mown, putting, sand) > 2, `${name}: ${x}, ${z}`);
@@ -70,4 +80,12 @@ void test('the bay is wet, and its tee, green and fairway are dry', () => {
   assert.ok(venue.height(-2, -30) < level - 2);
   assert.ok(venue.height(0, 200) < level);
   for (const [x, z] of [tee, pin, ...routes![0].via]) assert.ok(venue.height(x, z) > level + 2);
+});
+
+void test('every tee, green and stop on the way is dry and in bounds', () => {
+  for (const { name, venue, tee, pin, routes } of holes)
+    for (const [x, z] of [tee, pin, ...(routes ?? []).flatMap(({ via }) => via)]) {
+      assert.ok(venue.surfaces(x, z)[3] > 0, `${name}: ${x}, ${z}`);
+      assert.ok(venue.height(x, z) > (venue.waterline?.(x, z) ?? -Infinity), `${name}: ${x}, ${z}`);
+    }
 });

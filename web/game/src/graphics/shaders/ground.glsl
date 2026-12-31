@@ -1,6 +1,12 @@
 precision highp sampler2DArray;
 uniform sampler2DArray turfMap,turfNormal;
-uniform sampler2D surfaceMap;
+uniform sampler2D surfaceMap,farSurfaceMap;
+uniform sampler2D grainMap;
+// World-anchored value noise with features about one unit wide.
+float noiseAt(vec2 p){
+  vec2 cell=floor(p),t=p-cell;
+  return textureLod(grainMap,(cell+t*t*(3.-2.*t)+.5)/256.,0.).r;
+}
 // Left, far, width and depth of the detailed area.
 uniform vec4 surfaceArea;
 
@@ -11,8 +17,15 @@ const float repeats[LAYERS]=float[](1.1,1.6,1.5,2.,3.1,2.4);
 const float relief[LAYERS]=float[](.25,.45,.8,.7,.9,.16);
 const vec3 tones[LAYERS]=vec3[](
   vec3(.70,.87,1.35),vec3(.46,.66,1.05),vec3(.44,.56,1.),
-  vec3(.95,.95,1.),vec3(.29,.43,.45),vec3(.84,.84,.86));
+  vec3(.95,.95,1.),woodsTone,vec3(.84,.84,.86));
 
+// 1 in the detailed area, easing to 0 at its rim.
+float detailed(vec2 p){
+  vec2 rim=min(p-surfaceArea.xy,surfaceArea.xy+surfaceArea.zw-p);
+  return smoothstep(0.,8.,min(rim.x,rim.y));
+}
+// Which way the ground faces here.
+vec3 groundUp;
 float cover[LAYERS];
 // Lay turf over what is already there.
 void lay(int turf,float amount){
@@ -31,25 +44,157 @@ vec2 normalSlope(vec2 encoded){
   vec2 xy=encoded*2.-1.;
   return vec2(xy.x,-xy.y)*inversesqrt(max(.25,1.-dot(xy,xy)));
 }
-vec3 groundColor(vec2 p,out vec2 slope){
-  vec4 edges=texture(surfaceMap,(p-surfaceArea.xy)/surfaceArea.zw);
-  for(int i=0;i<LAYERS;i++)cover[i]=0.;
-  layTurf(edges,p);
+void sampleScan(int layer,vec2 uv,vec2 dx,vec2 dy,float size,inout vec3 color,inout vec2 lean,float part){
+  vec3 place=vec3(uv*size,float(layer));
+  color+=part*textureGrad(turfMap,place,dx*size,dy*size).rgb;
+  lean+=part*normalSlope(textureGrad(turfNormal,place,dx*size,dy*size).rg);
+}
+#ifdef ROCK
+uniform sampler2D rockMap;
+// Metres to the edge of bare rock, negative on it. Past the detailed area, steep means bare.
+float rockEdge(vec2 p){
+  float steep=length(groundUp.xz)/max(.05,groundUp.y);
+  float edge=mix(4.*(.9-steep),texture(rockMap,(p-surfaceArea.xy)/surfaceArea.zw).r,detailed(p));
+  return edge+2.2*(noiseAt(p*.45)-.5)+1.1*(noiseAt(p*2.1)-.5);
+}
+// Seen from above and from both sides, so walls do not smear.
+vec3 rockColor(vec3 at,out vec3 lean){
+  vec3 dx=dFdx(at),dy=dFdy(at),facing=pow(abs(groundUp),vec3(5.));
+  // A view that would barely show is not worth its samples.
+  facing=max(vec3(0.),facing/(facing.x+facing.y+facing.z)-.1);
+  facing/=facing.x+facing.y+facing.z;
+  vec3 color=vec3(0.);
+  lean=vec3(0.);
+  // A second copy, several times larger, hides the repeats up close and carries the
+  // shape once the first has blurred away.
+  float blurred=smoothstep(.02,.25,max(length(dx),length(dy)));
+  float wide=mix(.25+.4*smoothstep(.3,.7,noiseAt(at.xz*.13+at.y*.11)),1.,blurred);
+  float size=1./rockRepeat,large=size*.19;
+  if(facing.y>0.){
+    vec2 tilt=vec2(0.);
+    if(wide<.99)sampleScan(ROCK,at.xz,dx.xz,dy.xz,size,color,tilt,facing.y*(1.-wide));
+    sampleScan(ROCK,at.zx,dx.zx,dy.zx,large,color,tilt,facing.y*wide);
+    lean+=vec3(tilt.x,0.,tilt.y);
+  }
+  // Image rows run down the wall.
+  const mat2 down=mat2(1.,0.,0.,-1.);
+  if(facing.x>0.){
+    vec2 tilt=vec2(0.),u=down*dx.zy,v=down*dy.zy;
+    if(wide<.99)sampleScan(ROCK,down*at.zy,u,v,size,color,tilt,facing.x*(1.-wide));
+    sampleScan(ROCK,down*at.zy,u,v,large,color,tilt,facing.x*wide);
+    lean+=vec3(0.,-tilt.y,tilt.x);
+  }
+  if(facing.z>0.){
+    vec2 tilt=vec2(0.),u=down*dx.xy,v=down*dy.xy;
+    if(wide<.99)sampleScan(ROCK,down*at.xy,u,v,size,color,tilt,facing.z*(1.-wide));
+    sampleScan(ROCK,down*at.xy,u,v,large,color,tilt,facing.z*wide);
+    lean+=vec3(tilt.x,-tilt.y,0.);
+  }
+  lean*=rockRelief;
+  color*=rockTone;
+  // Level beds, each its own shade and hardness, warped a little across the land.
+  if(rockBeds>0.){
+    float level=at.y+5.*noiseAt(at.xz*.017)+.5*noiseAt(at.xz*.2);
+    float bed=.6*noiseAt(vec2(level*.22,3.))+.4*noiseAt(vec2(level*.9,7.));
+    color*=mix(vec3(1.),mix(vec3(.62,.46,.42),vec3(1.3,1.38,1.5),smoothstep(.2,.8,bed)),rockBeds);
+    float sharp=1.1*rockBeds*(1.-facing.y)*(1.-smoothstep(.2,.8,max(abs(dx.y),abs(dy.y))));
+    if(sharp>0.)
+      lean.y+=sharp*(noiseAt(vec2(level*.9+.25,7.))-noiseAt(vec2(level*.9-.25,7.)));
+  }
+  // Rain streaks the walls, and patches weather differently.
+  vec2 streaks=vec2(noiseAt(vec2(at.z*.5,at.y*.045)),noiseAt(vec2(at.x*.5,at.y*.045)));
+  color*=1.-.4*dot(facing.xz,smoothstep(.45,.85,streaks));
+  color*=.75+.3*noiseAt(at.xz*.021+at.y*.013)+.22*noiseAt(at.xz*.11+at.y*.09);
+  // Dust and gravel gather where it is level enough to hold them.
+  float hold=smoothstep(.86,.97,groundUp.y+.12*(noiseAt(at.xz*.5)-.5));
+  if(hold>0.){
+    vec3 dust=texture(turfMap,vec3(at.xz/repeats[SAND],float(SAND))).rgb;
+    color=mix(color,dust*rockDust*(.75+.5*noiseAt(at.xz*.7)),.8*hold);
+    lean*=1.-.7*hold;
+  }
+  return color;
+}
+#endif
+#ifdef SNOW
+// Snow keeps to ledges, and to streaks that run down between them.
+float snowCover(vec3 at){
+  float steep=length(groundUp.xz)/max(.05,groundUp.y);
+  float line=at.y-snowLine+16.*(noiseAt(at.xz*.02)-.5);
+  float hold=min(line*.12,1.7*(1.32-steep));
+  if(hold<-1.)return 0.;
+  vec2 facing=abs(groundUp.zx)/max(.01,abs(groundUp.x)+abs(groundUp.z));
+  float streaks=facing.x*noiseAt(vec2(at.x*.14,at.y*.03))+facing.y*noiseAt(vec2(at.z*.14,at.y*.03));
+  hold+=.9*(streaks-.5)+.5*(noiseAt(at.xz*.31)-.5)+.25*(noiseAt(at.xz*1.3)-.5);
+  return smoothstep(-.05,.05,hold);
+}
+#endif
+vec3 turfColor(vec2 p,vec4 edges,out vec2 slope){
   // Mix in a larger, turned copy by patches so repeats never line up.
   mat2 turn=mat2(.8,.6,-.6,.8)*.43;
   float patches=smoothstep(.3,.7,noiseAt(p*.31));
   vec2 dx=dFdx(p),dy=dFdy(p);
+  // Blades far smaller than a pixel only need the larger copy.
+  float blurred=smoothstep(.08,.3,min(length(dx),length(dy)));
   vec3 color=vec3(0.);
   slope=vec2(0.);
   for(int i=0;i<LAYERS;i++){
     if(cover[i]<.004)continue;
     float size=1./repeats[i],layer=float(i);
-    vec3 near=textureGrad(turfMap,vec3(p*size,layer),dx*size,dy*size).rgb;
-    vec3 wide=textureGrad(turfMap,vec3(turn*p*size,layer),turn*dx*size,turn*dy*size).rgb;
-    color+=cover[i]*tones[i]*mix(near,wide,.25+.4*patches);
-    slope+=cover[i]*relief[i]*normalSlope(textureGrad(turfNormal,vec3(p*size,layer),dx*size,dy*size).rg);
+    vec3 scan=textureGrad(turfMap,vec3(turn*p*size,layer),turn*dx*size,turn*dy*size).rgb;
+    if(blurred<1.){
+      vec3 near=textureGrad(turfMap,vec3(p*size,layer),dx*size,dy*size).rgb;
+      scan=mix(near,scan,mix(.25+.4*patches,1.,blurred));
+      slope+=cover[i]*relief[i]*(1.-blurred)*normalSlope(textureGrad(turfNormal,vec3(p*size,layer),dx*size,dy*size).rg);
+    }
+    color+=cover[i]*tones[i]*scan;
   }
   float broad=.6*noiseAt(p*.09)+.4*noiseAt(p*.5)-.5;
   color*=1.+broad*mix(.55,.22,cover[FINE]+cover[LAWN]+cover[SAND]);
   return finish(color,slope,edges,p);
+}
+vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
+  vec2 p=at.xz;
+  groundUp=up;
+  float near=detailed(p);
+  vec4 edges=texture(surfaceMap,(p-surfaceArea.xy)/surfaceArea.zw);
+  if(near<1.)edges=mix(textureLod(farSurfaceMap,p/(2.*horizon)+.5,0.),edges,near);
+  for(int i=0;i<LAYERS;i++)cover[i]=0.;
+  layTurf(edges,p);
+  float bare=0.,snowy=0.;
+#ifdef ROCK
+  // Sand lies over rock.
+  float edge=rockEdge(p);
+  bare=(1.-smoothstep(-.2,.2,edge))*(1.-cover[SAND]);
+#endif
+#ifdef SNOW
+  snowy=snowCover(at);
+#endif
+  vec3 color=vec3(0.);
+  lean=vec3(0.);
+  if(max(bare,snowy)<.996){
+    vec2 slope;
+    color=turfColor(p,edges,slope);
+    lean=vec3(slope.x,0.,slope.y);
+  }
+#ifdef ROCK
+  // Turf thins to soil on its way to the rock.
+  color*=1.-.5*(1.-cover[SAND])*(1.-smoothstep(0.,.9,edge));
+  if(bare>.004&&snowy<.996){
+    vec3 rockLean,rock=rockColor(at,rockLean);
+    color=mix(color,rock,bare);
+    lean=mix(lean,rockLean,bare);
+  }
+#endif
+#ifdef SNOW
+  if(snowy>.004){
+    vec3 snow=vec3(0.);
+    vec2 tilt=vec2(0.),dx=dFdx(p),dy=dFdy(p);
+    float blurred=smoothstep(.02,.2,max(length(dx),length(dy)));
+    if(blurred<.99)sampleScan(SNOW,p,dx,dy,.3,snow,tilt,.5*(1.-blurred));
+    sampleScan(SNOW,p.yx,dx.yx,dy.yx,.043,snow,tilt,.5+.5*blurred);
+    color=mix(color,snow*vec3(1.32,1.35,1.4),snowy);
+    lean=mix(lean,.7*vec3(tilt.x,0.,tilt.y),snowy);
+  }
+#endif
+  return color;
 }

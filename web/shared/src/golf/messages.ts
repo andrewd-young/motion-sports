@@ -115,7 +115,10 @@ export interface HoleMap {
   tee: readonly [x: number, z: number];
   pin: readonly [x: number, z: number];
   // Closed outlines as x, z, x, z and so on, in the order to paint them.
-  areas: { kind: 'fairway' | 'green' | 'sand' | 'water'; outline: readonly number[] }[];
+  areas: {
+    kind: 'fairway' | 'green' | 'sand' | 'cliff' | 'sandstone' | 'lava' | 'snow' | 'water';
+    outline: readonly number[];
+  }[];
   // Trees as x, z, radius and so on.
   trees: readonly number[];
 }

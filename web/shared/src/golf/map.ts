@@ -8,7 +8,16 @@ type Point = readonly [x: number, z: number];
 
 const ground = '#54793F',
   tree = '#3F6233',
-  fills = { fairway: '#74A055', green: '#97BE6C', sand: '#D8C8A2', water: '#69A7C2' };
+  fills = {
+    fairway: '#74A055',
+    green: '#97BE6C',
+    sand: '#D8C8A2',
+    cliff: '#8D877B',
+    sandstone: '#A5795A',
+    lava: '#4C4749',
+    snow: '#E9EEF2',
+    water: '#69A7C2',
+  };
 
 function draw(parent: Element, name: string, attributes: Record<string, string | number>) {
   const element = document.createElementNS('http://www.w3.org/2000/svg', name);

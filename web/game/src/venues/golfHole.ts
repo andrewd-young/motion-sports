@@ -1,8 +1,8 @@
 import type { Plant } from '../graphics/plants';
 import { noise, random } from '../graphics/random.ts';
 import type { Habit, Tree } from '../graphics/trees';
-import type { Venue } from '../graphics/venue';
-import { box, ellipse, join, mix, path, smooth, wobble } from './shapes.ts';
+import type { Stream, Venue } from '../graphics/venue';
+import { box, chart, ellipse, join, mix, path, smooth, streamShape, wobble } from './shapes.ts';
 import type { Ellipse, Point, Shape } from './shapes';
 
 // Rounded lobes run together. Sand sweeps up a face on the side toward the
@@ -34,38 +34,88 @@ export interface Plan {
   land: Shape;
   fairway: Shape;
   green: Shape;
-  // Height of the green itself.
+  // Height of the green itself, and the metres from its edge to where the land has its
+  // own height again, 16 unless given.
   greenTop: Shape;
+  greenEase?: number;
   bunkers: Bunker[];
-  // The edge of play. Woods grow outside it.
+  // Open sand, such as dunes, that is neither a bunker nor a beach.
+  sand?: Shape;
+  // The edge of play. Woods grow outside it, unless they have an edge of their own.
   bounds: Shape;
+  woods?: Shape;
+  // Ground inside the bounds that a ball cannot be played from, such as a canyon.
+  hazard?: Shape;
   // Every tree in play. The woods fill themselves in.
   trees: readonly Point[];
-  habits: Habit[];
-  water?: { level: number; edge: Shape; look: 'sea' };
+  // Trees big enough to play around, even in a fairway.
+  giants?: Tree[];
+  // The kinds of tree, or the kinds that grow at a place, such as palms by the shore.
+  habits: Habit[] | ((x: number, z: number) => Habit[]);
+  // Metres between the trees that fill the woods, 7 unless given, and how deep the woods
+  // are, 30 unless given. Those in front hide whatever stands deeper.
+  spacing?: number;
+  deep?: number;
+  woodland?: Venue['woodland'];
+  water?: Water;
+  streams?: Stream[];
+  // Bare rock lies inside this edge, and anywhere the land rises more steeply than this
+  // many metres per metre, 0.9 unless given.
+  rock?: { edge?: Shape; steep?: number; scan: NonNullable<Venue['rock']>['scan'] };
+  snow?: number;
+  // Fog per metre, where the air is clearer or thicker than usual. See Weather.
+  haze?: number;
+  // Where the ground has steps too small for the usual grid, besides the bunkers.
+  fine?: Venue['fine'];
   // Views to try on the number keys: a point to stand at, eye height and a point to face.
   views: [from: Point, eye: number, to: Point][];
 }
 export type GolfHole = ReturnType<typeof golfHole>;
 
-// Metres of beach above the waterline, metres from there to where the land has its own
-// height again, and the rise of the beach per metre.
-const beach = 7,
-  bank = 30,
-  shoreSlope = 0.11,
-  deepest = 6;
+export interface Water {
+  level: number;
+  edge: Shape;
+  look: NonNullable<Venue['water']>['look'];
+  // Metres of sand above the waterline, metres from there to where the land has its own
+  // height again, and the rise of the shore per metre. A sea beach unless given.
+  beach?: number;
+  bank?: number;
+  slope?: number;
+  // Whether only this basin is filled, because there is lower ground elsewhere.
+  basin?: boolean;
+}
+const deepest = 6,
+  // Depth of a stream, and metres from its bank to where the land has its own height.
+  streamDepth = 1.2,
+  streamBank = 7;
 
 // Turn a plan into a place to play.
 export function golfHole(plan: Plan) {
-  const { area, tees, pin, green, bounds, bunkers, water } = plan;
+  const { area, tees, pin, green, bounds, bunkers, water, streams = [], giants = [] } = plan;
+  const { beach = 7, bank = 30, slope: shoreSlope = 0.11 } = water ?? {};
   const { left, right, far, near } = area;
   // Where the ball is teed up, ahead of the middle.
   const tee: Point = [tees[0].at[0], tees[0].at[1] - 2];
 
-  const bunkerEdge = (x: number, z: number, { lobes }: Bunker) =>
-    lobes.map((lobe) => ellipse(x, z, lobe)).reduce((a, b) => join(a, b, 3.6)) +
-    0.5 * wobble(x, z, 0.35);
-  const bunkerSand: Shape = (x, z) => Math.min(...bunkers.map((b) => bunkerEdge(x, z, b)));
+  // Metres to the sand of each bunker. Past `nearby` only a safe lower guess, which is all
+  // that anything needs there, because the exact shape is slow to work out.
+  const nearby = 5;
+  const bunkerEdges = bunkers.map(({ lobes }): Shape => {
+    const reaches = lobes.map(
+      ({ at, size }) => [at, Math.max(...size) * (1 + (nearby + 1.5) / Math.min(...size))] as const,
+    );
+    const reach = (c: 0 | 1, side: 1 | -1) =>
+      side * Math.max(...reaches.map(([at, metres]) => side * at[c] + metres));
+    const [west, east, north, south] = [reach(0, -1), reach(0, 1), reach(1, -1), reach(1, 1)];
+    return (x, z) => {
+      const outside = Math.max(west - x, x - east, north - z, z - south);
+      if (outside > 0) return nearby + outside;
+      let edge = ellipse(x, z, lobes[0]);
+      for (let i = 1; i < lobes.length; i++) edge = join(edge, ellipse(x, z, lobes[i]), 3.6);
+      return edge + 0.5 * wobble(x, z, 0.35);
+    };
+  });
+  const bunkerSand: Shape = (x, z) => Math.min(...bunkerEdges.map((edge) => edge(x, z)));
   // Metres to the waterline. A plan only gives a rough distance, which would leave the
   // beach wide in some places and narrow in others, so correct it by how fast it changes.
   // That jumps along a headland, between one shore and the other, so it fades up the bank.
@@ -76,23 +126,55 @@ export function golfHole(plan: Plan) {
     const rate = Math.hypot(water.edge(x + 1, z) - d, water.edge(x, z + 1) - d);
     return d / mix(Math.max(0.7, rate), 1, smooth(beach, bank, d));
   };
-  // The beach and the bed below it are sand too.
-  const sand: Shape = water
-    ? (x, z) => Math.min(bunkerSand(x, z), shoreline(x, z) - beach - 3 * wobble(x, z, 0.05))
-    : bunkerSand;
+  // Shapes further away than this from a stream take no notice of it.
+  const streamShapes = streams.map((stream) => streamShape(stream, 24 + streamBank));
+  const banks: Shape = (x, z) => Math.min(...streamShapes.map((stream) => stream(x, z).edge));
+  // A beach, and the bed of any water, are sand too.
+  const sand: Shape = (x, z) =>
+    Math.min(
+      bunkerSand(x, z),
+      plan.sand?.(x, z) ?? Infinity,
+      water ? shoreline(x, z) - beach - (beach && 3 * wobble(x, z, 0.05)) : Infinity,
+      ...streamShapes.map((stream) => {
+        // A waterfall runs over bare rock.
+        const { edge, slope } = stream(x, z);
+        return slope > 0.6 ? Math.max(edge, 0.5) : edge;
+      }),
+    );
+  // A giant stands in a ring of rough.
   const fairway: Shape = (x, z) =>
-    Math.min(...tees.map(({ at, half }) => box(x, z, at, half)), plan.fairway(x, z));
+    Math.min(
+      ...tees.map(({ at, half }) => box(x, z, at, half)),
+      Math.max(
+        plan.fairway(x, z),
+        ...giants.map((giant) => 4 - Math.hypot(x - giant.x, z - giant.z)),
+      ),
+    );
 
-  // Land runs down to an even beach, and on below the water.
-  const land: Shape = water
-    ? (x, z) => {
-        const d = shoreline(x, z);
-        if (d > bank) return plan.land(x, z);
-        const shore = water.level + Math.max(-deepest, shoreSlope * d);
-        return mix(shore, plan.land(x, z), smooth(beach, bank, d));
-      }
-    : plan.land;
+  // Land runs down to an even shore, and on below the water. Streams cut into it.
+  function land(x: number, z: number) {
+    let y = plan.land(x, z);
+    const d = shoreline(x, z);
+    if (water && d < bank)
+      y = mix(water.level + Math.max(-deepest, shoreSlope * d), y, smooth(beach, bank, d));
+    let wet = d < 0;
+    for (const stream of streamShapes) {
+      const { edge, surface } = stream(x, z);
+      if (edge >= streamBank) continue;
+      const cut = mix(
+        surface + Math.max(-streamDepth, 0.4 * edge),
+        y,
+        smooth(0.5, streamBank, edge),
+      );
+      // Its banks end where it meets other water, or they would stand in it as bars.
+      y = wet ? Math.min(y, cut) : cut;
+      wet ||= edge < 0;
+    }
+    return y;
+  }
   const teeLevels = tees.map(({ at, raise }) => land(...at) + raise);
+
+  const { greenEase = 16 } = plan;
 
   // The ground with its tees and green, before any sand is dug out.
   function turf(x: number, z: number) {
@@ -101,23 +183,23 @@ export function golfHole(plan: Plan) {
       y = mix(teeLevels[i], y, smooth(0.6, ease, box(x, z, at, half)));
     });
     const g = green(x, z);
-    return g < 16 ? mix(plan.greenTop(x, z), y, smooth(1.5, 16, g)) : y;
+    return g < greenEase ? mix(plan.greenTop(x, z), y, smooth(1.5, greenEase, g)) : y;
   }
 
-  const digs = bunkers.map((bunker) => {
+  const digs = bunkers.map((bunker, i) => {
     const { lobes, target, depth } = bunker;
     const x = lobes.reduce((sum, { at }) => sum + at[0], 0) / lobes.length,
       z = lobes.reduce((sum, { at }) => sum + at[1], 0) / lobes.length,
       away = Math.hypot(target[0] - x, target[1] - z);
     const toward: Point = [(target[0] - x) / away, (target[1] - z) / away];
-    return { bunker, x, z, toward, floor: turf(x, z) - depth };
+    return { edge: bunkerEdges[i], x, z, toward, floor: turf(x, z) - depth };
   });
 
   function height(x: number, z: number) {
     let y = turf(x, z);
     for (const dig of digs) {
-      const s = bunkerEdge(x, z, dig.bunker);
-      if (s > 5) continue;
+      const s = dig.edge(x, z);
+      if (s >= nearby) continue;
       const ahead = (x - dig.x) * dig.toward[0] + (z - dig.z) * dig.toward[1];
       const face = smooth(-1.5, 2.7, ahead);
       // Turf swells up behind the face, then drops by a cut lip to the sand.
@@ -130,10 +212,55 @@ export function golfHole(plan: Plan) {
     return y;
   }
 
+  // Reaches a little past the bank, because the ground can dip there.
+  function waterline(x: number, z: number) {
+    let level = water && (!water.basin || shoreline(x, z) < 3) ? water.level : -Infinity;
+    for (const stream of streamShapes) {
+      const { edge, surface } = stream(x, z);
+      if (edge < 1) level = Math.max(level, surface);
+    }
+    return level;
+  }
+  // Metres to where the ground meets water, negative in it. Exact only at the edge, and
+  // never further than it is. Shaping a green or tee can move that edge a few metres.
+  function shore(x: number, z: number) {
+    const d = Math.min(shoreline(x, z), banks(x, z)),
+      strayed = 12;
+    if (Math.abs(d) > 2 * strayed) return d - Math.sign(d) * strayed;
+    const level = waterline(x, z);
+    return level === -Infinity ? Math.max(0.1, d) : 0.4 * (height(x, z) - level);
+  }
+
+  const { rock } = plan;
+  // Mown turf is kept clear of it.
+  function rockEdge(x: number, z: number) {
+    const { edge, steep = 0.9 } = rock!,
+      reach = 0.6,
+      y = height(x, z);
+    const rise = Math.hypot(height(x + reach, z) - y, height(x, z + reach) - y) / reach;
+    return Math.max(
+      Math.min(edge?.(x, z) ?? Infinity, 4 * (steep - rise)),
+      2 - Math.min(fairway(x, z), green(x, z)),
+    );
+  }
+
+  // Metres to rock or snow. Tufts grow as the player moves, too often to measure the land.
+  const { snow = Infinity } = plan;
+  const barren =
+    (rock || plan.snow !== undefined) &&
+    chart(
+      (x, z) => Math.min(rock ? rockEdge(x, z) : Infinity, snow - 4 - height(x, z), 100),
+      { left: left - 60, right: right + 60, far: far - 60, near: near + 60 },
+      1,
+    );
   function grass(x: number, z: number) {
     if (sand(x, z) < 1) return 0;
     const mown = Math.min(fairway(x, z), green(x, z) - 1.2);
-    return mown < 2.4 ? 0 : mix(0.72, 1, smooth(3, 9, mown));
+    if (mown < 2.4) return 0;
+    // Little grows through fallen needles.
+    const bare = plan.woodland === 'needles' ? 0.95 * smooth(-3, 6, bounds(x, z)) : 0,
+      tufts = mix(0.72, 1, smooth(3, 9, mown)) * (1 - bare);
+    return barren ? tufts * smooth(0, 2, barren(x, z)) : tufts;
   }
 
   // Bigger holes get as many trees and plants for their size.
@@ -145,26 +272,51 @@ export function golfHole(plan: Plan) {
   const lines = (plan.routes ?? [{ via: [] }]).map(({ via }) => [tee, ...via, pin]);
   const offLine: Shape = (x, z) => Math.min(...lines.map((line) => path(x, z, line)));
 
+  // Trees by the square they stand in, so only those nearby are measured.
+  const { spacing = 7 } = plan,
+    squares = new Map<string, Tree[]>();
+  const square = (x: number, z: number) => `${Math.floor(x / spacing)},${Math.floor(z / spacing)}`;
+  function stand(tree: Tree) {
+    const at = square(tree.x, tree.z);
+    squares.set(at, [...(squares.get(at) ?? []), tree]);
+  }
+  // Works for up to a square's width.
+  const treeWithin = (metres: number, x: number, z: number) =>
+    [-1, 0, 1].some((i) =>
+      [-1, 0, 1].some((j) =>
+        squares
+          .get(square(x + i * spacing, z + j * spacing))
+          ?.some((t) => Math.hypot(t.x - x, t.z - z) < metres),
+      ),
+    );
+
   function plantTrees() {
     const rand = random(`${plan.seed} trees`);
-    const tree = ([x, z]: Point): Tree => ({
-      x,
-      z,
-      radius: 2.7 + 2 * rand(),
-      habit: plan.habits[Math.floor(rand() * plan.habits.length)],
-    });
-    const result = plan.trees.map(tree);
-    // The front rows hide whatever stands deeper in the woods than this.
-    const deep = 30;
-    for (let i = 0; i < 6000 * size && result.length < 200 * size; i++) {
+    const tree = ([x, z]: Point): Tree => {
+      const habits = typeof plan.habits === 'function' ? plan.habits(x, z) : plan.habits;
+      return {
+        x,
+        z,
+        radius: 2.7 + 2 * rand(),
+        habit: habits[Math.floor(rand() * habits.length)],
+      };
+    };
+    const result = [...plan.trees.map(tree), ...giants];
+    const { deep = 30 } = plan,
+      crowd = size * (7 / spacing) ** 2;
+    result.forEach(stand);
+    for (let i = 0; i < 6000 * crowd && result.length < 200 * crowd; i++) {
       const x = left + rand() * width,
         z = near - 1 - rand() * (depth + 17);
-      const inside = bounds(x, z);
-      if (inside < 1 || inside > deep || sand(x, z) < 4) continue;
+      const inside = plan.woods ? -plan.woods(x, z) : bounds(x, z);
+      if (inside < 1 || (!plan.woods && inside > deep) || sand(x, z) < 4) continue;
+      if (rock && rockEdge(x, z) < 1) continue;
       // Thin the woods out behind the tee.
       if (z > tee[1] + 8 && Math.abs(x - tee[0]) < 20) continue;
-      if (result.some((t) => Math.hypot(t.x - x, t.z - z) < 7)) continue;
-      result.push(tree([x, z]));
+      if (treeWithin(spacing, x, z)) continue;
+      const next = tree([x, z]);
+      result.push(next);
+      stand(next);
     }
     return result;
   }
@@ -180,10 +332,11 @@ export function golfHole(plan: Plan) {
       if (inside > 34 || Math.min(fairway(x, z), green(x, z), sand(x, z)) < 4) continue;
       // Undergrowth fills the woods and the shade of every tree in play. Golden grass
       // and shrubs drift along the edges.
-      const shaded = inside > 5 || trees.some((t) => Math.hypot(t.x - x, t.z - z) < 4);
+      const shaded = inside > 5 || (plan.woods?.(x, z) ?? 1) < 0 || treeWithin(4, x, z);
       if (!shaded && (inside < -9 || offLine(x, z) < 8)) continue;
       const drift = noise(x * 0.09 + 3, z * 0.09);
       if (drift < (shaded ? 0.38 : 0.5)) continue;
+      if (rock && rockEdge(x, z) < 1) continue;
       const pick = rand(),
         tall = 0.75 + 0.6 * rand();
       const kind = shaded
@@ -214,13 +367,30 @@ export function golfHole(plan: Plan) {
   const venue: Omit<Venue, 'paint'> = {
     area,
     height,
-    surfaces: (x, z) => [fairway(x, z), green(x, z), sand(x, z), -bounds(x, z)],
+    surfaces: (x, z) => [
+      fairway(x, z),
+      green(x, z),
+      sand(x, z),
+      Math.min(-bounds(x, z), plan.hazard?.(x, z) ?? Infinity),
+    ],
     // The cut lips of the bunkers, and the green meeting the edge of the hole.
-    fine: (x, z) => bunkerSand(x, z) < 0.9 || Math.hypot(x - pin[0], z - pin[1]) < 0.8,
+    fine: (x, z) =>
+      bunkerSand(x, z) < 0.9 || Math.hypot(x - pin[0], z - pin[1]) < 0.8 || !!plan.fine?.(x, z),
     grass,
     trees,
     plants: plants(),
-    ...(water && { water: { level: water.level, look: water.look } }),
+    ...(rock && { rock: { edge: rockEdge, scan: rock.scan } }),
+    woodland: plan.woodland,
+    snow: plan.snow,
+    ...(water && {
+      water: {
+        level: water.level,
+        look: water.look,
+        ...(water.basin && { within: shoreline }),
+      },
+    }),
+    streams,
+    ...((water || streams.length > 0) && { waterline }),
   };
   return {
     name: plan.name,
@@ -228,8 +398,14 @@ export function golfHole(plan: Plan) {
     tee,
     pin,
     routes: plan.routes,
-    // Sand below this is beach, and above it bunker.
-    beach: water ? Math.min(...digs.map(({ floor }) => floor)) - 0.5 : -1000,
+    shore,
+    hazard: plan.hazard,
+    haze: plan.haze,
+    // Circles around the raked sand, as x, z and radius. The rest is beach, bed or desert.
+    raked: bunkers.flatMap(({ lobes }) =>
+      lobes.map(({ at, size }) => [...at, Math.max(...size) + 2] as const),
+    ),
+    desert: !!plan.sand,
     views: plan.views,
     venue,
   };

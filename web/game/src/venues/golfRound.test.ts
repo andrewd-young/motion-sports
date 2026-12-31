@@ -145,7 +145,7 @@ void test('water costs a stroke and is played again from the same place', () => 
   // A pond 2 m deep across the way to the hole.
   const pond: Ground = {
     ...ground((_, z) => (z > 40 && z < 110 ? -2 : 0)),
-    water: { level: -0.5, look: 'sea' },
+    waterline: () => -0.5,
   };
   const round = from(-1, 130, pond),
     before = round.stance();

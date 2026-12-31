@@ -1,12 +1,16 @@
 import type { HoleMap } from 'shared/golf/messages';
 import type { Venue } from '../graphics/venue';
-import type { Point } from './shapes';
+import type { Point, Shape } from './shapes';
 
 type Kind = HoleMap['areas'][number]['kind'];
 interface Hole {
   tee: Point;
   pin: Point;
-  venue: Pick<Venue, 'area' | 'height' | 'surfaces' | 'water' | 'trees'>;
+  // Metres to the edge of the water, negative in it.
+  shore: Shape;
+  // The same for ground a ball cannot be played from.
+  hazard?: Shape;
+  venue: Pick<Venue, 'area' | 'height' | 'surfaces' | 'rock' | 'snow' | 'water' | 'trees'>;
 }
 
 // Metres between samples along an edge.
@@ -16,26 +20,28 @@ const cell = 1.5;
 const largest = 32,
   smallest = 4;
 // Metres an outline may stray from the traced edge, to save points.
-const tolerance = 0.15;
+const tolerance = 0.3;
+// Rock and snow are wide and ragged, so they are traced more coarsely: samples to a step,
+// how far they may stray, and square metres of the smallest patch worth showing. They run
+// on this share of the longer side of the hole past the box, for maps of another shape.
+const coarse = { step: 4, tolerance: 2, least: 400, beyond: 0.2 };
 // Metres between trees in the woods. Drawing them all is too busy on a small map.
 const spacing = 10;
 // Metres of woods to show around the short grass.
 const margin = 20;
-// In the order to paint them. Sand wins over the green it cuts into.
-const kinds: readonly Kind[] = ['fairway', 'green', 'sand', 'water'];
+// In the order to paint them, before any rock, snow and water. Sand wins over the green it
+// cuts into.
+const turf: readonly Kind[] = ['fairway', 'green', 'sand'];
 
-// Look down on a hole and trace what is there, for a map. Takes tens of milliseconds, so
+// Look down on a hole and trace what is there, for a map. Can take a few hundred milliseconds, so
 // do it once.
-export function holeMap({ tee, pin, venue }: Hole): HoleMap {
-  const { area, height, surfaces, water, trees } = venue;
+export function holeMap({ tee, pin, shore, hazard, venue }: Hole): HoleMap {
+  const { area, height, surfaces, rock, snow, water, trees } = venue;
   // Signed distances to each kind's edge, negative inside.
   const edges = (x: number, z: number) => {
     const [mown, green, sand] = surfaces(x, z);
-    // Water always lies on a bed of sand, with a beach around it. That rises less than
-    // one in seven, so this is never further than the edge is.
-    const shore = !water ? Infinity : sand > 0 ? sand : 7 * (height(x, z) - water.level);
     // The green wears a collar of fairway, as in surfaceAt.
-    return [Math.min(mown, green - 1.2), green, sand, shore];
+    return [Math.min(mown, green - 1.2), green, sand, shore(x, z)];
   };
 
   // Water runs on past the area, because a map of another shape shows more than the box.
@@ -45,7 +51,7 @@ export function holeMap({ tee, pin, venue }: Hole): HoleMap {
     fit = (metres: number) => Math.ceil((metres + beyond) / cell / largest) * largest + 1,
     columns = fit(area.right - left),
     rows = fit(area.near - far);
-  const fields = kinds.map(() => new Float32Array(columns * rows).fill(NaN));
+  const fields = [...turf, 'water'].map(() => new Float32Array(columns * rows).fill(NaN));
   const at = (c: number, r: number) => edges(left + c * cell, far + r * cell);
   function fill(c: number, r: number, across: number, values?: number[]) {
     for (let row = r; row <= r + across; row++)
@@ -82,18 +88,48 @@ export function holeMap({ tee, pin, venue }: Hole): HoleMap {
   };
   include(...tee);
   include(...pin);
-  kinds.forEach((kind, i) => {
-    for (const loop of trace(fields[i], columns, rows)) {
-      const points = simplify(loop.map(([c, r]): Point => [left + c * cell, far + r * cell]));
-      if (points.length < 3) continue;
+  function add(kind: Kind, field: Float32Array, step = 1, stray = tolerance, least = 0) {
+    const across = (columns - 1) / step + 1,
+      // To the nearest tenth of a metre, or whole metre where that is plenty.
+      parts = step > 1 ? 1 : 10;
+    for (const loop of trace(field, across, field.length / across)) {
+      const points = simplify(
+        loop.map(([c, r]): Point => [left + c * step * cell, far + r * step * cell]),
+        stray,
+      );
+      if (points.length < 3 || size(points) < least) continue;
       if (kind === 'fairway' || kind === 'green') for (const [x, z] of points) include(x, z);
-      areas.push({ kind, outline: points.flat().map((value) => Math.round(value * 10) / 10) });
+      areas.push({ kind, outline: points.flat().map((v) => Math.round(v * parts) / parts) });
     }
-  });
+  }
+  function addCoarse(kind: Kind, edge: Shape) {
+    const across = Math.max(box.right - box.left, box.near - box.far),
+      reach = coarse.beyond * across,
+      // Small holes are drawn larger.
+      fine = across < 300 ? 2 : 1,
+      step = coarse.step / fine;
+    const field = new Float32Array(((columns - 1) / step + 1) * ((rows - 1) / step + 1));
+    let k = 0;
+    for (let r = 0; r < rows; r += step)
+      for (let c = 0; c < columns; c += step) {
+        const x = left + c * cell,
+          z = far + r * cell;
+        const past = Math.max(box.left - x, x - box.right, box.far - z, z - box.near);
+        field[k++] = past > reach ? Infinity : edge(x, z);
+      }
+    add(kind, field, step, coarse.tolerance / fine, coarse.least / fine ** 2);
+  }
+  turf.forEach((kind, i) => add(kind, fields[i]));
   box.left = Math.floor(box.left - margin);
   box.right = Math.ceil(box.right + margin);
   box.far = Math.floor(box.far - margin);
   box.near = Math.ceil(Math.min(box.near + margin, area.near));
+  if (rock)
+    addCoarse(rock.scan, (x, z) =>
+      Math.min(hazard?.(x, z) ?? Infinity, Math.max(rock.edge(x, z), -surfaces(x, z)[2])),
+    );
+  if (snow !== undefined) addCoarse('snow', (x, z) => snow - height(x, z));
+  add('water', fields[turf.length]);
 
   const shown: typeof trees = [];
   for (const tree of trees) {
@@ -163,15 +199,25 @@ function trace(field: Float32Array, columns: number, rows: number) {
   return loops;
 }
 
+// Square metres inside a loop.
+function size(loop: Point[]) {
+  let twice = 0;
+  loop.forEach(([x, z], i) => {
+    const [px, pz] = loop.at(i - 1)!;
+    twice += px * z - x * pz;
+  });
+  return Math.abs(twice) / 2;
+}
+
 // Drop the points of a loop that lie close to the line between those kept.
-function simplify(loop: Point[]): Point[] {
+function simplify(loop: Point[], stray: number): Point[] {
   const keep = new Uint8Array(loop.length);
   function split(from: number, to: number) {
     const [ax, az] = loop[from],
       dx = loop[to % loop.length][0] - ax,
       dz = loop[to % loop.length][1] - az,
       length = Math.hypot(dx, dz);
-    let furthest = tolerance,
+    let furthest = stray,
       at = 0;
     for (let i = from + 1; i < to; i++) {
       const x = loop[i][0] - ax,

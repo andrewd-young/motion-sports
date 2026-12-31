@@ -5,6 +5,8 @@ import { ground } from './ground';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
 import { reflections } from './reflections';
+import { splash } from './splash';
+import { runStreams } from './streams';
 import { plantTrees } from './trees';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
@@ -34,10 +36,12 @@ export async function environment(
   renderer.toneMapping = T.ACESFilmicToneMapping;
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
-  const light = daylight(scene, time);
+  const light = daylight(scene, time, haze);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
   const water = await fillWater(renderer, scene, camera, venue, light, turf);
+  const streams = runStreams(scene, venue, light);
+  const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, venue, light);
   const trees = plantTrees(scene, venue, light);
   const grass = meadow(scene, venue, light);
@@ -75,11 +79,21 @@ export async function environment(
       light.grove.render(renderer, scene, light.dir, middle, radius);
       // From head height at the focus, clear of the player.
       reflect(above.copy(focus).setY(focus.y + 1.5));
+      streams?.reflect(renderer);
     }
     shaded = true;
     water?.update(seconds);
+    streams?.update(seconds);
+    spray?.update(seconds);
     present(now);
     restored = false;
   }
-  return { draw, splash: water?.splash };
+  function drop(x: number, z: number, size: number) {
+    const level = venue.waterline?.(x, z) ?? venue.water?.level ?? -Infinity;
+    if (level === -Infinity) return;
+    if (level === venue.water?.level) water?.ripple(x, z, size);
+    else streams?.ripple(x, z, size);
+    spray?.start(x, level, z, size);
+  }
+  return { draw, splash: spray && drop };
 }

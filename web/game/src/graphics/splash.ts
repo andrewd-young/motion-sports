@@ -48,7 +48,7 @@ void main(){
 
 // Drops thrown up where something falls into water: a crown at once, then the jet that
 // shoots up as the hole it made closes. Built once and played again for each splash.
-export function splash(scene: T.Scene, light: Daylight, level: number) {
+export function splash(scene: T.Scene, light: Daylight) {
   const rand = random('splash'),
     position: number[] = [],
     launch: number[] = [],
@@ -100,8 +100,8 @@ export function splash(scene: T.Scene, light: Daylight, level: number) {
   scene.add(spray);
   return {
     // Drops fly about 1.5 m up at size 1.
-    start(x: number, z: number, size: number) {
-      spray.position.set(x, level, z);
+    start(x: number, y: number, z: number, size: number) {
+      spray.position.set(x, y, z);
       spray.rotation.y = x + z;
       uniforms.size.value = size;
       uniforms.age.value = 0;

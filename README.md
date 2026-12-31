@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there are two holes to play from tee to cup, a par 3 and a par 4 around a bay, with a club that follows the phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a nine-hole course and a practice par 3, with a club that follows the phone.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -67,9 +67,24 @@ Only right-handed play is supported so far.
 Without a phone, W and S change the club, and A and D the direction. Press
 1 to 6 to change the view, and I to show the sensor rate, delay and last swing.
 
-The par 3 opens by default. Add `?hole=horseshoe-bay` to the game's address for the par 4, where the
-left and right arrow keys choose between going around the bay and over the water. Each hole is one
-file in `web/game/src/venues/holes`, listed in its `index.ts`.
+A practice par 3 opens by default. Add a hole's name to the game's address to play it, as in
+`?hole=horseshoe-bay`:
+
+| Hole | Name              | Par | What it asks                                       |
+| ---- | ----------------- | --- | -------------------------------------------------- |
+| 1    | `horseshoe-bay`   | 4   | Go around the bay, or over the water               |
+| 2    | `lone-island`     | 3   | One shot to a green in a lake                      |
+| 3    | `timber-gate`     | 4   | Between two giant trees, then over a river         |
+| 4    | `skyfall`         | 3   | Off a mountain ledge to a green far below          |
+| 5    | `stepping-stones` | 5   | Three safe hops between islands, or two brave ones |
+| 6    | `the-crater`      | 4   | Along the rim of a volcano, then down to a lake    |
+| 7    | `dune-sea`        | 4   | From grass to grass across the dunes               |
+| 8    | `broken-canyon`   | 5   | Over a canyon twice, then onto a rock tower        |
+| 9    | `the-falls`       | 5   | Up three terraces to a green between waterfalls    |
+
+Where there is more than one way to play a hole, the left and right arrow keys choose. Each hole is one
+file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mountains get them from
+`mountains.ts`, which carves them as the hole loads.
 
 The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
 swing set the distance.

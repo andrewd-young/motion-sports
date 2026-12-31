@@ -156,7 +156,11 @@ export default golfHole({
     [10, -185],
     [-105, -191],
   ],
-  habits: ['round', 'vase', 'round', 'column', 'round'],
+  // Palms along the shore give way to broadleaf woods inland.
+  habits: (x, z) =>
+    water(x, z) + 26 * wobble(x, z, 0.21) < 34
+      ? ['palm']
+      : ['round', 'vase', 'round', 'column', 'round'],
   water: { level: 0, edge: water, look: 'sea' },
   views: [
     [[-184, 5.5], 2.1, pin],

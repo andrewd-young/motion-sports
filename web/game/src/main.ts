@@ -1,5 +1,6 @@
 import type { Action } from 'shared/golf/messages';
 import * as THREE from 'three';
+import { usualHaze } from './graphics/daylight';
 import { environment } from './graphics/environment';
 import { joinCode } from './join';
 import { phone } from './phone';
@@ -47,7 +48,7 @@ const { play, club } = game;
 play.look(...hole.views[0]);
 const scenery = await environment(renderer, scene, camera, hole.venue, {
   time: 8 * 60 + 30,
-  haze: 0.0012,
+  haze: hole.haze ?? usualHaze,
   clouds: 0.2,
 });
 const { draw } = scenery;

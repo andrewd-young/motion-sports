@@ -9,8 +9,11 @@ import fragmentShader from './shaders/sky.frag.glsl?raw';
 
 export type Daylight = ReturnType<typeof daylight>;
 
+// Fog per metre on a usual day. See Weather.
+export const usualHaze = 0.0012;
+
 // Sun, sky and clouds for a summer day at 42 degrees north. Time is minutes past midnight.
-export function daylight(scene: T.Scene, minutes: number) {
+export function daylight(scene: T.Scene, minutes: number, haze: number) {
   const dir = new T.Vector3(),
     horizon = new T.Color(),
     zenith = new T.Color();
@@ -60,7 +63,8 @@ export function daylight(scene: T.Scene, minutes: number) {
     ambient.color.fromArray(l.skyAverage).add(vertical);
     ambient.groundColor.fromArray(l.skyAverage).sub(vertical);
     fog.color.copy(horizon).lerp(zenith, 0.35);
-    fog.density = 0.00155 + 0.00065 * l.twilight;
+    // Far things fade as much as near ones for the haze.
+    fog.density = ((0.00155 + 0.00065 * l.twilight) * haze) / usualHaze;
   }
   setTime(minutes);
   return {

@@ -2,21 +2,27 @@ import * as T from 'three';
 import { random } from './random';
 import type { Daylight } from './daylight';
 import type { Venue } from './venue';
-import { canopy, crownFill, foliageBounds } from './leaves';
+import { conifer } from './conifer';
+import { grove } from './grove';
+import { canopy } from './leaves';
+import { palm } from './palm';
 import { forks, limbs, shootSlot, shootsPerFork } from './shoots';
 import { viewer } from './viewer';
-import barkShader from './shaders/bark.glsl?raw';
 
-export type Habit = 'round' | 'vase' | 'column' | 'fastigiate';
+export type Habit = 'round' | 'vase' | 'column' | 'fastigiate' | 'pine' | 'palm';
 export interface Tree {
   x: number;
   z: number;
   // Roughly 2 for a young tree to 5 for a mature one. The crown spreads wider.
   radius: number;
   habit: Habit;
+  // Metres to the top, where it is not the usual for this radius and habit.
+  height?: number;
   // Leaf color relative to the common green.
   tone?: readonly [number, number, number];
 }
+
+type Broadleaf = Exclude<Habit, 'pine' | 'palm'>;
 
 const sprays = 4;
 // Beyond this the twig fans alone carry a crown.
@@ -24,7 +30,7 @@ const shootRange = 82;
 
 const taperAt = (i: number) => 1 - 0.54 * (i / (limbs - 1)) ** 5;
 
-function skeleton({ x, z, radius, habit }: Tree, ground: number) {
+function skeleton({ x, z, radius }: Tree, habit: Broadleaf, ground: number) {
   const rand = random(`${x},${z}`);
   const fastigiate = habit === 'fastigiate';
   const width = fastigiate ? 0.43 : habit === 'column' ? 0.71 : 1;
@@ -55,84 +61,11 @@ function skeleton({ x, z, radius, habit }: Tree, ground: number) {
   return { rand, root, fork, tips, spread, height, width };
 }
 
-// Tapered tubes for every trunk and branch, merged into one mesh.
-function woodwork() {
-  const positions: number[] = [],
-    indices: number[] = [];
-  // Pass the direction of a whole trunk so its sections join without a gap.
-  function limb(
-    a: T.Vector3,
-    b: T.Vector3,
-    r: number,
-    s: number,
-    axis = b.clone().sub(a).normalize(),
-    sides = r > 0.1 ? 14 : 5,
-  ) {
-    const u = new T.Vector3(0, 0, 1).cross(axis).normalize(),
-      v = axis.clone().cross(u);
-    const start = positions.length / 3;
-    for (let i = 0; i < sides; i++) {
-      const t = (i * Math.PI * 2) / sides;
-      for (const [p, w] of [
-        [a, r],
-        [b, s],
-      ] as const) {
-        const x = w * Math.cos(t),
-          y = w * Math.sin(t);
-        positions.push(p.x + u.x * x + v.x * y, p.y + u.y * x + v.y * y, p.z + u.z * x + v.z * y);
-      }
-      const k = start + 2 * i,
-        n = start + 2 * ((i + 1) % sides);
-      indices.push(k, n, n + 1, k, n + 1, k + 1);
-    }
-  }
-  return {
-    limb,
-    trunk(root: T.Vector3, knee: T.Vector3, fork: T.Vector3, crown: T.Vector3, radius: number) {
-      const axis = fork.clone().sub(root).normalize();
-      limb(root, knee, radius * 1.33, radius * 0.93, axis, 14);
-      limb(knee, fork, radius * 0.93, radius * 0.72, axis, 14);
-      limb(fork, crown, radius * 0.72, 0.042, axis, 14);
-    },
-    mesh(material: T.Material) {
-      const geometry = new T.BufferGeometry();
-      geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-      geometry.setIndex(indices);
-      geometry.computeVertexNormals();
-      const mesh = new T.Mesh(geometry, material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      return mesh;
-    },
-  };
-}
-
-function barkMaterial() {
-  const material = new T.MeshStandardMaterial({ color: 0x584637, roughness: 0.84 });
-  material.onBeforeCompile = (shader) => {
-    const vary = 'varying vec3 barkWorld;\n';
-    shader.vertexShader =
-      vary +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nbarkWorld=(modelMatrix*vec4(position,1.)).xyz;',
-      );
-    shader.fragmentShader =
-      vary +
-      barkShader +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb*=bark(barkWorld);',
-      );
-  };
-  return material;
-}
-
 // Plant a venue's trees. Returns an update to run once per frame.
 export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
   const blade = canopy(light.crowns.texture);
-  const fill = crownFill(limbs * (forks + 1) * sprays, light.crowns.texture);
-  const wood = woodwork();
-  const crowns: { shoots: T.InstancedMesh; fans: T.InstancedMesh; box: T.Box3 }[] = [];
+  const woods = grove(scene, light.crowns.texture);
+  const crowns: { shoots: T.InstancedMesh; box: T.Box3 }[] = [];
   const matrix = new T.Matrix4(),
     point = new T.Vector3(),
     scale = new T.Vector3(),
@@ -145,7 +78,11 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
   for (const tree of venue.trees) {
     const { x, z, habit, tone = [1, 1, 1] } = tree;
     const ground = venue.height(x, z);
-    const { rand, root, fork, tips, spread, height, width } = skeleton(tree, ground);
+    if (habit === 'pine' || habit === 'palm') {
+      (habit === 'pine' ? conifer : palm)(woods, tree, venue.height);
+      continue;
+    }
+    const { rand, root, fork, tips, spread, height, width } = skeleton(tree, habit, ground);
     const upright = habit === 'fastigiate';
     const leaf = random(`leaf:${x},${z}`),
       branching = random(`branches:${x},${z}`),
@@ -156,18 +93,15 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
     // the object transform.
     const tall = fork.y - root.y + height;
     const shoots = blade.tree();
-    const { mesh: fans, coverage } = fill.tree();
-    for (const mesh of [shoots, fans]) {
-      mesh.position.copy(root);
-      mesh.scale.setScalar(tall);
-      scene.add(mesh);
-      mesh.updateMatrixWorld();
-    }
+    shoots.position.copy(root);
+    shoots.scale.setScalar(tall);
+    scene.add(shoots);
+    shoots.updateMatrixWorld();
+    const { wood, spray } = woods.grow(root, tall, 'oak');
     const pose = (at: T.Vector3, size: number) =>
       matrix.compose(point.copy(at).sub(root).divideScalar(tall), q, scale.setScalar(size / tall));
 
-    let fan = 0,
-      index = 0;
+    let index = 0;
     const warmth = { fastigiate: 0.39, column: 0.52, vase: 0.78, round: 1 }[habit];
     const shade = leaf() * warmth,
       density = 0.79 + 0.25 * leaf();
@@ -186,10 +120,13 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
         q.setFromEuler(
           e.set(upright ? -0.34 + leaf() * 0.68 : -0.12 - leaf() * 1.48, a, leaf() * 3, 'YXZ'),
         );
-        fans.setMatrixAt(fan, pose(origin, size * density * (0.86 + 0.3 * leaf())));
+        const reach = size * density * (0.86 + 0.3 * leaf());
         const lightness = (0.69 + 0.6 * leaf()) * lit;
-        fans.setColorAt(
-          fan++,
+        spray(
+          'twig',
+          origin,
+          q,
+          reach,
           tint.setRGB(
             tone[0] * (0.076 + (0.1 + 0.17 * shade) * lightness),
             tone[1] * (0.159 + 0.333 * lightness),
@@ -221,7 +158,7 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
       round: spread * 0.86,
     }[habit];
     const crown = fork.clone().add(new T.Vector3(rand() - 0.5, leader, rand() - 0.5));
-    wood.trunk(root, knee, fork, crown, trunk);
+    wood.tube([root, knee, fork, crown], [trunk * 1.33, trunk * 0.93, trunk * 0.72, 0.042]);
     // Keep the lowest leaves off the ground.
     const skirt = 1.8 + 0.25 * spread;
     const hue = rand() * warmth;
@@ -277,18 +214,22 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
         }
       }
     }
-    crowns.push({ shoots, fans, box: foliageBounds(fans, coverage, shoots) });
+    // Cull by the crown's box, with room for the wind to move its edges.
+    shoots.computeBoundingBox();
+    const box = shoots.boundingBox!.clone().applyMatrix4(shoots.matrixWorld).expandByScalar(0.5);
+    shoots.intersectsFrustum = (frustum) => frustum.intersectsBox(box);
+    crowns.push({ shoots, box });
   }
-  scene.add(wood.mesh(barkMaterial()));
+  const update = woods.finish();
 
   return () => {
-    // Draw crowns from near to far so their depth hides costly leaves behind.
-    for (const { shoots, fans, box } of crowns) {
+    update();
+    for (const { shoots, box } of crowns) {
       const distance = box.distanceToPoint(viewer);
       shoots.visible = distance < shootRange;
-      blade.update(shoots, distance);
-      fill.update(fans, distance);
-      shoots.renderOrder = fans.renderOrder = distance / 1000 - 1;
+      if (shoots.visible) blade.update(shoots, distance);
+      // Draw from near to far, so near leaves hide costly ones behind.
+      shoots.renderOrder = distance / 1000 - 1;
     }
   };
 }

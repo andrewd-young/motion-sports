@@ -1,6 +1,12 @@
 import type { Tree } from './trees';
 import type { Plant } from './plants';
 
+// Water running through these points, from its source down. Y is the surface, and width
+// is the metres from bank to bank at each point. The bed is part of the venue's height.
+export interface Stream {
+  course: readonly (readonly [x: number, y: number, z: number, width: number])[];
+}
+
 // Everything the scenery needs to know about a place. Units are metres in
 // three.js coordinates (Y up). A golf hole, a court or a park is one of
 // these; nothing else in this folder knows which.
@@ -15,8 +21,24 @@ export interface Venue {
   fine?: (x: number, z: number) => boolean;
   // How thickly 3D tufts grow, from 0 (mown or bare) to 1 (rough).
   grass: (x: number, z: number) => number;
+  // Bare rock: metres to its edge, negative on it, and which scan it wears.
+  rock?: { edge: (x: number, z: number) => number; scan: 'cliff' | 'sandstone' | 'lava' };
+  // What covers the ground in the woods. Moss unless given.
+  woodland?: 'moss' | 'needles';
+  // Snow lies on ground above this height, where it is not too steep to hold it.
+  snow?: number;
   // Still water at this level, wherever the ground is lower. Its bed is part of height.
-  water?: { level: number; look: 'sea' };
+  // Within gives metres to the edge of the basin it fills, negative inside, for places
+  // with lower ground elsewhere. Without it the water runs on to the horizon.
+  water?: {
+    level: number;
+    look: 'sea' | 'lake' | 'river';
+    within?: (x: number, z: number) => number;
+  };
+  // Running water at any height. Its steep parts are waterfalls.
+  streams?: Stream[];
+  // Height of the surface of any water here, or -Infinity where there is none.
+  waterline?: (x: number, z: number) => number;
   trees: Tree[];
   plants: Plant[];
   // GLSL that chooses a turf for each surface. See ground.glsl.

@@ -1,6 +1,5 @@
 import * as T from 'three';
 import type { Daylight } from './daylight';
-import { splash } from './splash';
 import type { Venue } from './venue';
 import { breeze } from './wind';
 import sandUrl from './textures/Ground093C.webp';
@@ -10,21 +9,65 @@ import sandUrl from './textures/Ground093C.webp';
 export const detailLayer = 4;
 
 const horizon = 1200;
-// What each kind of water changes from the library's own. A sheltered sea has less chop.
-const looks = { sea: { calm: 0.52, rippleScale: 1.35 } };
+// What each kind of water changes from the library's own. A sheltered sea has less chop,
+// and a small lake has less still.
+const looks = {
+  sea: { calm: 0.52, rippleScale: 1.35 },
+  lake: { calm: 0.8, rippleScale: 0.8, deep: '#0b2a2c', shallow: '#47745c', absorb: 0.75 },
+  river: {
+    calm: 0.62,
+    rippleScale: 0.7,
+    flowSpeed: 1.2,
+    deep: '#12393a',
+    shallow: '#4d8070',
+    absorb: 0.6,
+  },
+};
+
+// The way a river runs, along its banks: across the slope of its bed, and in the middle,
+// where that is flat, the long way through the area.
+function current({ area, height }: Venue) {
+  const long = area.right - area.left > area.near - area.far;
+  return (x: number, z: number): [number, number] => {
+    const across = height(x + 1, z) - height(x - 1, z),
+      down = height(x, z + 1) - height(x, z - 1),
+      turn = Math.sign(long ? -down : across) || 1;
+    const u = -down * turn + (long ? 0.05 : 0),
+      v = across * turn + (long ? 0 : 0.05),
+      size = Math.hypot(u, v) || 1;
+    return [u / size, v / size];
+  };
+}
+
+// Where a body with an edge shows. Beyond it the bed is taken as rising, so lower ground
+// elsewhere stays dry.
+function basin({ area, height, water }: Venue) {
+  const { level, within } = water!;
+  if (!within) return undefined;
+  const box = new T.Box3();
+  for (let x = area.left; x < area.right; x += 3)
+    for (let z = area.far; z < area.near; z += 3)
+      if (within(x, z) < 3) box.expandByPoint(new T.Vector3(x, level, z));
+  return {
+    box,
+    bed: (x: number, z: number) => Math.max(height(x, z), level + 0.1 * (within(x, z) - 3)),
+  };
+}
 
 // Fill a venue's low ground with water. Waves wash up the ground, which has to be the
 // given material. Returns an update to run once per frame, before drawing, and a way to
-// splash. This is the only file that knows which library draws the water.
+// make rings. This is the only file that knows which library draws the water.
 export async function fillWater(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
-  { area, height, water }: Venue,
+  venue: Venue,
   light: Daylight,
   ground: T.Material,
 ) {
+  const { area, height, water } = venue;
   if (!water) return undefined;
+  const edged = basin(venue);
   // Downloaded only for places with water.
   const { Water } = await import('cozywater');
   const { left, right, far, near } = area;
@@ -37,7 +80,10 @@ export async function fillWater(
     // Past these it is open and deep.
     bounds: { x0: left, z0: far, sizeX: right - left, sizeZ: near - far },
     preset: water.look,
-    shore: { source: { heightmap: height } },
+    shore: {
+      source: { heightmap: edged?.bed ?? height },
+      ...(water.look === 'river' && { flow: current(venue), flowScale: 1 }),
+    },
     // Nothing floats, so nothing leaves a wake.
     wake: false,
     environment: {
@@ -52,17 +98,23 @@ export async function fillWater(
   // Drawn before other see-through things, which would vanish behind it.
   surface.mesh.renderOrder = -1;
   const { material, geometry } = surface.mesh;
-  // Its own bed is a river's, with cobbles. Use the sand of the beach instead.
-  const sand = await new T.TextureLoader().loadAsync(sandUrl);
-  sand.wrapS = sand.wrapT = T.RepeatWrapping;
-  sand.colorSpace = T.SRGBColorSpace;
-  sand.anisotropy = 8;
-  material.uniforms.tBed = { value: sand };
-  // The water follows the camera, but only for 230 m. Pull its rim out to the horizon.
+  if (water.look === 'sea') {
+    // Its own bed is a river's, with cobbles. Use the sand of the beach instead.
+    const sand = await new T.TextureLoader().loadAsync(sandUrl);
+    sand.wrapS = sand.wrapT = T.RepeatWrapping;
+    sand.colorSpace = T.SRGBColorSpace;
+    sand.anisotropy = 8;
+    material.uniforms.tBed = { value: sand };
+  }
+  // Nothing past the map belongs to a body with an edge.
+  if (edged) material.defaultDepth = 0;
+  // The water follows the camera, but only for 230 m. Pull its rim out to the horizon,
+  // or past the far side of a body with an edge.
   const { position } = geometry.attributes,
-    rim = geometry.userData.segs as number;
+    rim = geometry.userData.segs as number,
+    reach = edged ? Math.max(230, Math.hypot(right - left, near - far)) : horizon;
   for (let i = position.count - rim; i < position.count; i++) {
-    const stretch = horizon / Math.hypot(position.getX(i), position.getZ(i));
+    const stretch = reach / Math.hypot(position.getX(i), position.getZ(i));
     position.setXYZ(i, stretch * position.getX(i), 0, stretch * position.getZ(i));
   }
   geometry.computeBoundingSphere();
@@ -73,10 +125,25 @@ export async function fillWater(
   // Without float targets there are only drops, no rings.
   if (renderer.extensions.has('EXT_color_buffer_float'))
     surface.enableInteractive({ follow: () => hit, size: 20, resolution: 256 });
-  const spray = splash(scene, light, water.level);
   await surface.ready;
+  const frustum = new T.Frustum(),
+    view = new T.Matrix4();
+  // Its reflection draws the scene again, so skip that while a body with an edge is out
+  // of sight. The first frame always draws, to have its shaders ready.
+  let first = true;
+  const seen = () => {
+    if (first || !edged) return true;
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    return (
+      camera.position.y > water.level &&
+      frustum.setFromProjectionMatrix(view).intersectsBox(edged.box)
+    );
+  };
   return {
     update: (seconds: number) => {
+      surface.mesh.visible = seen();
+      if (!surface.mesh.visible) return;
+      first = false;
       // The reflection is as wide as it started, but has to follow the window's shape.
       if (aspect !== camera.aspect) {
         aspect = camera.aspect;
@@ -84,13 +151,11 @@ export async function fillWater(
         surface.reflection.setSize(width, width / aspect);
       }
       surface.update(seconds);
-      spray.update(seconds);
     },
-    splash: (x: number, z: number, size: number) => {
+    ripple: (x: number, z: number, size: number) => {
       hit.x = x;
       hit.z = z;
       surface.splash(hit, 0.25 * size, 0.3 * size);
-      spray.start(x, z, size);
     },
   };
 }

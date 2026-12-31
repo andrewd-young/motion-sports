@@ -87,6 +87,7 @@ export interface Surface {
 export const green: Surface = { name: 'Green', power: 1, bounce: 1, keep: 0.55, drag: 0.6 };
 const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag: 1.2 },
   rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
+  rock: Surface = { name: 'Rock', power: 0.8, bounce: 1.3, keep: 0.75, drag: 2 },
   sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
 
 // Radius and depth of the hole.
@@ -98,14 +99,15 @@ const dropping = 2,
   // Share of the upward kick from the far lip that the turf does not soak up.
   kick = 0.5;
 
-export type Ground = Pick<Venue, 'height' | 'surfaces' | 'water'>;
+export type Ground = Pick<Venue, 'height' | 'surfaces' | 'rock' | 'waterline'>;
 
 // Edges match the paint in golf.glsl, where a collar of fairway rings the green.
 export function surfaceAt(ground: Ground, x: number, z: number) {
   const [mown, putting, bunker] = ground.surfaces(x, z);
   if (bunker < 0) return sand;
   if (putting < 0) return green;
-  return Math.min(mown, putting - 1.2) < 0 ? fairway : rough;
+  if (Math.min(mown, putting - 1.2) < 0) return fairway;
+  return ground.rock && ground.rock.edge(x, z) < 0 ? rock : rough;
 }
 
 const gravity = 9.81;
@@ -173,7 +175,6 @@ export function fly(
     over = 0,
     holed = false,
     wet = false;
-  const waterline = ground.water?.level ?? -Infinity;
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
 
@@ -298,7 +299,7 @@ export function fly(
     }
     path.push(x, y, z);
     // Water takes the ball as soon as its middle is under.
-    if (y < waterline) {
+    if (ground.waterline && y < ground.waterline(x, z)) {
       wet = true;
       landed ||= i * step;
       break;
