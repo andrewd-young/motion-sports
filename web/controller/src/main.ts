@@ -12,7 +12,9 @@ function start() {
   let online = false,
     games = 0,
     frames = 0,
-    silent = 0;
+    silent = 0,
+    // The screen the game was last told of.
+    told: string | undefined;
   const link = connect({
     message(message) {
       if (message.type === 'peers') {
@@ -45,8 +47,13 @@ function start() {
     element('#wait h1').textContent = title!;
     element('#wait p').textContent = more!;
     const playing = online && games > 0 && sport.screen();
-    show(silent >= patience ? 'blocked' : playing || 'wait');
+    const screen = silent >= patience ? 'blocked' : playing;
+    show(screen || 'wait');
     if (playing) sport.paint();
+    if (playing && screen && screen !== told) {
+      told = screen;
+      sport.showing(screen);
+    }
   }
 
   readSensors((frame, orientation, time) => {
@@ -60,6 +67,8 @@ function start() {
     silent = frames || document.visibilityState !== 'visible' ? 0 : silent + 1;
     frames = 0;
     if (online && games && !sport.screen()) sport.hello();
+    // Say it again now and then, for a game that has just opened or missed it.
+    told = undefined;
     update();
   }, 1000);
   update();

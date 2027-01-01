@@ -1,6 +1,6 @@
 import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import { golfMap } from 'shared/golf/map';
-import { type HoleMap, type Practice, type ShotState } from 'shared/golf/messages';
+import { type HoleMap, type Practice, type Screen, type ShotState } from 'shared/golf/messages';
 import {
   about,
   clubName,
@@ -17,6 +17,7 @@ import {
   windSpeed,
 } from 'shared/golf/words';
 import { green, rollingPull } from './golfFlight';
+import { holdStill, nextStep } from './golfPrompt';
 
 const find = <E extends Element = HTMLElement>(selector: string) =>
   document.querySelector<E>(selector)!;
@@ -35,6 +36,8 @@ export interface Live {
   connected: boolean;
   // Whether the camera is showing off the hole.
   touring: boolean;
+  // What the phone last said it shows.
+  screen?: Screen;
 }
 
 const endings: Record<string, string> = {
@@ -262,15 +265,10 @@ export function golfHud() {
     }
   }
 
-  // What the player should do now, in a few words.
-  function nextStep({ connected, back }: Live, settling: boolean) {
-    if (state?.phase !== 'ready') return '';
-    if (!connected) return hadPhone ? '' : 'Waiting for a phone';
-    if (state.mode === 'choose') return 'Set up on your phone, then tap Play shot';
-    if (settling) return 'Hold still';
-    // Out of the way once the swing starts.
-    if (back > 20) return '';
-    return state.mode === 'practice' ? 'Practice swing' : 'Swing';
+  function ask(live: Live) {
+    if (!state) return '';
+    if (live.connected) return nextStep(state, live, !!result);
+    return state.phase === 'ready' && !hadPhone ? 'Waiting for a phone' : '';
   }
 
   return {
@@ -313,8 +311,8 @@ export function golfHud() {
         paint();
       }
       const swinging = state?.phase === 'ready' && state.mode !== 'choose';
-      const settling = swinging && live.waiting && live.connected,
-        text = nextStep(live, settling);
+      const text = ask(live),
+        settling = text === holdStill;
       if (prompt.hidden !== !text) prompt.hidden = !text;
       write(promptText, text);
       if (ringBox.hasAttribute('hidden') === settling) ringBox.toggleAttribute('hidden', !settling);

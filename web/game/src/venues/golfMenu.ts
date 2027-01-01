@@ -1,6 +1,5 @@
 import { keep, take } from '../keep';
-import type { RoundTotal } from 'shared/golf/messages';
-import { distance, roundScore } from 'shared/golf/words';
+import { distance } from 'shared/golf/words';
 import { mapHeight, mapWidth, type HoleCard } from './golfCard';
 import { holes } from './holes';
 
@@ -31,13 +30,11 @@ function slope(climb: number) {
 }
 
 // The panel for choosing a hole, with its map. It starts at this hole, and opens another
-// once the player rests on it. Playing one opens it to be
-// played, if it is not open already. Any score so far shows below.
+// once the player rests on it. Playing one opens it to be played, if it is not open already.
 export function golfMenu(
   playing: string,
   open: (id: string, going: boolean) => void,
   play: () => void,
-  total?: RoundTotal,
 ) {
   const panel = document.querySelector<HTMLElement>('#holes')!,
     find = <E extends Element = HTMLElement>(selector: string) => panel.querySelector<E>(selector)!;
@@ -45,7 +42,6 @@ export function golfMenu(
     picture = find('.map image'),
     marks = find('.map g'),
     all = find('nav');
-  find('.round').textContent = total ? roundScore(total).join(' · ') : '';
   map.setAttribute('viewBox', `0 0 ${mapWidth} ${mapHeight}`);
 
   // Those that could not be drawn are here without a card.

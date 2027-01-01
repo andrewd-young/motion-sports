@@ -25,9 +25,16 @@ export interface Choice {
   to?: readonly [x: number, z: number];
 }
 
+// What the phone shows. Some of these only the phone knows about, such as a result that is
+// still being read.
+export type Screen =
+  'choose' | 'aim-map' | 'grip' | 'practised' | 'result' | 'finished' | 'blocked';
+
 export type Action =
   // The page has just connected, or is missing something. Send it everything.
   | { do: 'hello' }
+  // The phone shows this now. Sent by itself, so it does not mean that someone is playing.
+  | { do: 'showing'; screen: Screen }
   // Leave out whatever stays the same.
   | ({ do: 'aim' } & Choice)
   | { do: 'mode'; mode: Mode }

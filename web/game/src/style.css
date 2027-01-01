@@ -262,10 +262,6 @@ h2 {
 
 #holes .facts {
   min-height: 1.3125rem;
-}
-
-#holes .facts,
-#holes .round {
   color: #4f657a;
   font-size: 0.9375rem;
   line-height: 1.3125rem;
@@ -300,11 +296,6 @@ h2 {
   fill: #93c866;
   stroke: white;
   stroke-width: 1.75;
-}
-
-/* As tall without a score, so the panel stays the same height. */
-#holes .round {
-  min-height: 1.3125rem;
 }
 
 #holes nav {

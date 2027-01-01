@@ -3,11 +3,11 @@ import {
   type Choice,
   type Last,
   type Mode,
+  type Screen,
   type ShotState,
   type State,
   type Stroke,
 } from 'shared/golf/messages';
-import { overhit, share } from 'shared/golf/dial';
 import type * as T from 'three';
 import { breeze } from '../graphics/wind';
 import { golfAimLine } from './golfAimLine';
@@ -255,6 +255,7 @@ export function golfGame(
     settled: 0,
     connected: false,
     touring: false,
+    screen: undefined as Screen | undefined,
   };
 
   setMode('choose');
@@ -288,6 +289,9 @@ export function golfGame(
         case 'hello':
           send({ map });
           stale = true;
+          break;
+        case 'showing':
+          live.screen = action.screen;
           break;
         case 'aim':
           waiting = { ...waiting, ...action };
@@ -329,7 +333,7 @@ export function golfGame(
           putt: round.stance().club === putter,
         };
       struck = { stroke, from: shown.ball };
-      play.hit(strike, late, overhit(share(stroke)));
+      play.hit(strike, late);
       setMode('choose');
       return true;
     },
@@ -349,6 +353,7 @@ export function golfGame(
       if (shown.putting && phase === 'ready') live.pace = club.speed() / round.stance().full;
       live.settled = club.settled();
       live.connected = connected;
+      if (!connected) live.screen = undefined;
       live.touring = play.touring();
       hud.frame(live);
       if (live.touring) {

@@ -37,9 +37,8 @@ void main(){
   gl_FragColor=vec4(1.4*color,opacity*cover*strength);
 }`;
 
-// Yellow like the good part of the speed bar, and red like the part past it.
-const good = new T.Color(0xffc21a),
-  tooHard = new T.Color(0xff1622);
+// Red shows against pale sky, water, sand and turf alike. Lighter colors are lost in the haze.
+const red = new T.Color(0xff1622);
 
 // The line a ball leaves in the air and along the ground, like a broadcast shot tracer:
 // taper just before the ball so it stands out against the ground.
@@ -48,7 +47,7 @@ export function golfTrail(scene: T.Scene) {
     now: { value: 0 },
     landed: { value: 0 },
     opacity: { value: 1 },
-    color: { value: good },
+    color: { value: red },
   };
   const line = new T.Mesh(
     new T.BufferGeometry(),
@@ -67,10 +66,9 @@ export function golfTrail(scene: T.Scene) {
     // Seconds after stopping until the line has gone. It would hide a splash.
     fade = 0;
   return {
-    start(shot: Shot, hard: boolean) {
+    start(shot: Shot) {
       stopped = shot.stopped;
       uniforms.landed.value = shot.landed;
-      uniforms.color.value = hard ? tooHard : good;
       fade = shot.wet ? 0.35 : 1.6;
       const { path } = shot;
       const count = path.length / 3;

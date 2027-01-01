@@ -10,7 +10,7 @@ const matte = (color: number) => new T.MeshStandardMaterial({ color, roughness: 
 // Returns the parts that change during play.
 export function golfProps(
   scene: T.Scene,
-  { tee: [x, z], pin, venue: { height, water }, landmark }: Hole,
+  { number, tee: [x, z], pin, venue: { height, water }, landmark }: Hole,
 ) {
   if (landmark) addLandmark(scene, landmark, height, water?.level);
   // Stand an object on the ground.
@@ -35,7 +35,7 @@ export function golfProps(
     z,
     0.02,
   );
-  const flag = place(flagstick(cup.shade), ...pin);
+  const flag = place(flagstick(number, cup.shade), ...pin);
   scene.add(flag, place(cup.object, ...pin), ...markers, peg, ball);
   return {
     ball,

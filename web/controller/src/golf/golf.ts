@@ -7,6 +7,7 @@ import {
   type HoleMap,
   type Mode,
   type Practice,
+  type Screen,
   type ShotState,
   type State,
 } from 'shared/golf/messages';
@@ -70,7 +71,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     // Strokes when the last result was dealt with, and whether one is waiting to be read.
     counted: number | undefined,
     landed = false,
-    shown: string | undefined,
+    shown: Screen | undefined,
     // When the game left for another hole, until it is back.
     left = -Infinity;
   const lift = liftDetector(),
@@ -104,7 +105,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   };
 
   const loading = () => performance.now() - left < loadsWithin;
-  function name(): string | undefined {
+  function name(): Exclude<Screen, 'blocked'> | undefined {
     if (!sent || !hole || loading()) return;
     if (sent.phase === 'holed') return 'finished';
     if (sent.phase === 'moving') return 'grip';
@@ -119,7 +120,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     svg.classList.toggle('driving', isWood(name));
     for (const mark of svg.querySelectorAll('text')) mark.textContent = clubMark(name);
   }
-  const paint: Record<string, (now: ShotState) => void> = {
+  const paint: Record<Exclude<Screen, 'blocked'>, (now: ShotState) => void> = {
     choose(now) {
       write('#to-pin', `${distance(now.toPin, now.putting)} to pin`);
       write('#club-name', clubName(now));
@@ -296,6 +297,10 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     hello() {
       send({ do: 'hello' });
     },
+    // Tell the game what the phone shows, so that its own words match.
+    showing(screen: Screen) {
+      send({ do: 'showing', screen });
+    },
     // Drop what a game said before it left.
     forget() {
       hole = sent = practice = seen = counted = undefined;
@@ -346,7 +351,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
         now = current();
       if (next !== shown) lift.reset();
       shown = next;
-      if (next && now) paint[next]!(now);
+      if (next && now) paint[next](now);
     },
   };
 }

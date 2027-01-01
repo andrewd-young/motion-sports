@@ -62,8 +62,7 @@ follows the phone. Lift the phone to change the shot.
 The ball goes as far as you swing. The box in the corner shows how far back the club is, and the map beside it how far each size of swing usually goes. For a putt it shows the speed instead. How fast you swing matters too, so tap Practice to have a swing measured without playing the ball.
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
 the ball, and the game does not allow for it. A dotted line runs from the ball the way it is aimed, to a
-yellow mark where a good shot should finish. The ball leaves a yellow line in the air and along the ground,
-or a red one if it was hit too hard for the target. A putt starts aimed straight at the hole, so turn it to
+yellow mark where a good shot should finish. The ball leaves a red line in the air and along the ground. A putt starts aimed straight at the hole, so turn it to
 allow for the slope. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
 hole. If there is no room there, it is dropped further back in line with the hole. One out of bounds, or

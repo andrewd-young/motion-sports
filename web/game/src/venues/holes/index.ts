@@ -20,7 +20,8 @@ export const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
   'the-falls': () => import('./theFalls'),
 };
 
-export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue };
+// Numbered by its place on the course, from 1. The practice hole is 0.
+export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue; number: number };
 
 export async function loadHole(id: string): Promise<Hole> {
   const { default: hole } = await holes[id]();
@@ -32,6 +33,7 @@ export async function loadHole(id: string): Promise<Hole> {
   // Circles are x, z and radius. GLSL has no empty lists, so without bunkers there is one of no size.
   return {
     ...hole,
+    number: Object.keys(holes).indexOf(id),
     venue: {
       ...venue,
       paint: `const vec3 HOLE=${circle([...pin, cup])};

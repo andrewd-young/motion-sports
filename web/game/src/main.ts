@@ -58,14 +58,9 @@ const openHole = (id: string, going: boolean) => {
   location.replace(address);
 };
 const course = golfCourse(Object.keys(holes), playing),
-  menu = golfMenu(
-    playing,
-    openHole,
-    () => {
-      startPlay();
-    },
-    course.total(),
-  );
+  menu = golfMenu(playing, openHole, () => {
+    startPlay();
+  });
 const nextHole = () => {
   menu.open(course.next, true);
 };
@@ -141,9 +136,10 @@ const { pose, predict, connected, show } = phone(readings, {
     swings.calibrated();
   },
   action(action) {
-    // Every phone says hello by itself. Anything else is someone playing.
-    if ((action as Action).do !== 'hello') startPlay();
-    game.act(action as Action);
+    const asked = action as Action;
+    // Every phone says these by itself. Anything else is someone playing.
+    if (asked.do !== 'hello' && asked.do !== 'showing') startPlay();
+    game.act(asked);
   },
   motion(motion, late) {
     const strike = club.read(pose, motion);
