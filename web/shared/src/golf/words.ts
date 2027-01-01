@@ -4,6 +4,8 @@ import {
   type RoundTotal,
   type ShotState,
   type Size,
+  type Standing,
+  type Stroke,
 } from './messages.ts';
 
 // The short words and numbers both golf pages use.
@@ -50,11 +52,12 @@ export function slopeName({ climb, side }: NonNullable<ShotState['slope']>, leng
   return text[0]!.toUpperCase() + text.slice(1);
 }
 
-export function curveName(curve: number) {
+export function curveName({ curve, left }: Pick<Stroke, 'curve' | 'left'>) {
   const bend = Math.abs(curve);
   if (bend < 1) return 'Straight';
-  const name = curve > 0 ? 'slice' : 'hook';
-  return bend < 15 ? `Small ${name}` : bend < 24 ? (curve > 0 ? 'Slice' : 'Hook') : `Big ${name}`;
+  const slice = curve > 0 !== !!left,
+    name = slice ? 'slice' : 'hook';
+  return bend < 15 ? `Small ${name}` : bend < 24 ? (slice ? 'Slice' : 'Hook') : `Big ${name}`;
 }
 
 // Tells one practice from the next, which may measure the same distance.
@@ -73,6 +76,14 @@ export function toPar(strokes: number, par: number) {
   const over = strokes - par;
   return over ? `${over > 0 ? '+' : '−'}${Math.abs(over)}` : 'Even';
 }
+// The same where there is little room.
+export const shortPar = (over: number) => (over ? `${over > 0 ? '+' : '−'}${Math.abs(over)}` : 'E');
+export function ordinal(place: number) {
+  const ends: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
+  return `${place}${ends[new Intl.PluralRules('en', { type: 'ordinal' }).select(place)]}`;
+}
+export const placeName = ({ place, tied }: Pick<Standing, 'place' | 'tied'>) =>
+  `${place}${tied ? '=' : ''}`;
 // What to call the score so far, and the score.
 export function roundScore({ holes, strokes, par, done }: RoundTotal) {
   const over = toPar(strokes, par);

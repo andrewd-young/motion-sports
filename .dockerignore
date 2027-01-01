@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+target
+certs
+recordings
+.git
+.claude
+.codex
+.env*

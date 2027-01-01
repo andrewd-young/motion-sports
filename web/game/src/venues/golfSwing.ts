@@ -17,6 +17,15 @@ export const address = new T.Quaternion().setFromRotationMatrix(
 const arms = new T.Vector3(0.16, -0.6, 0);
 
 const degrees = Math.PI / 180;
+// A left-handed swing is a right-handed one in a mirror held square to the target line. This
+// turns either into the other.
+export const mirror = (turn: T.Quaternion) => turn.set(turn.x, -turn.y, -turn.z, turn.w);
+// The same for how it met the ball.
+export const mirrorStrike = (strike: Strike): Strike => ({
+  ...strike,
+  aim: -strike.aim,
+  curve: -strike.curve,
+});
 export const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 // How far the arms have turned when the club has turned this far. They start back

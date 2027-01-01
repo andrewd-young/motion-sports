@@ -1,0 +1,35 @@
+# Rooms live in memory, so there can be only one machine: fly deploy --ha=false
+# Before the first deploy, choose the app's name and both addresses, and give Fly.io a
+# certificate for each: fly certs add
+app = "motion-sports"
+primary_region = "iad"
+
+[env]
+PHONE_HOST = "play.example.com"
+PHONE_URL = "https://play.example.com"
+# Set by Fly.io's proxy, which is the only way in. Its documentation does not say that it
+# replaces one sent by the visitor, so check that on the first deploy.
+ADDRESS_HEADER = "Fly-Client-IP"
+
+[http_service]
+internal_port = 8080
+force_https = true
+# It must not stop between games.
+auto_stop_machines = "off"
+auto_start_machines = true
+min_machines_running = 1
+
+[http_service.concurrency]
+type = "connections"
+soft_limit = 2000
+hard_limit = 2500
+
+[[http_service.checks]]
+path = "/api/health"
+interval = "15s"
+timeout = "2s"
+grace_period = "5s"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "256mb"

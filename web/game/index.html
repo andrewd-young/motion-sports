@@ -3,7 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Golf for up to eight, with your phones as the clubs." />
     <title>Motion Sports</title>
+    <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
     <!-- Nothing is painted until this has set up the page, so the last hole's stays meanwhile. -->
     <script type="module" blocking="render" src="/src/main.ts"></script>
@@ -66,16 +68,47 @@
           <g />
         </svg>
         <nav aria-label="Holes"></nav>
-        <button class="play" type="button">Play</button>
+        <div class="many" role="group" aria-label="How many to play">
+          <button type="button">Nine holes</button>
+          <button type="button">One hole</button>
+        </div>
+        <button class="play main" type="button">Play</button>
       </div>
     </section>
-    <!-- Opens the phone page. Until a phone has joined. -->
-    <div id="join" class="panel" hidden>
-      <svg role="img" aria-label="QR code for the phone page" shape-rendering="crispEdges">
-        <path />
-      </svg>
-      <p>Scan to play</p>
+    <p id="gathered" class="pill" hidden></p>
+
+    <!-- Before play, while people join. -->
+    <div id="lobby" hidden>
+      <h1>Motion<br />Sports</h1>
+      <section id="players" class="panel">
+        <h2><span>Players</span><span></span></h2>
+        <div class="body">
+          <p id="nobody">Your phone is the club</p>
+          <ul></ul>
+          <button id="start" type="button" class="main" disabled>Start</button>
+        </div>
+      </section>
+      <section id="join" class="panel">
+        <h2>Scan to join</h2>
+        <div class="body join">
+          <svg role="img" aria-label="QR code to join" shape-rendering="crispEdges" hidden>
+            <path />
+          </svg>
+          <p>or <span class="address"></span></p>
+          <p class="letters" role="img"></p>
+        </div>
+      </section>
+      <a id="about" href="/about.html" target="_blank">About, privacy and terms</a>
     </div>
+
+    <!-- The other players' numbers, over their balls. -->
+    <div id="markers" hidden></div>
+    <p id="strip" class="pill" hidden></p>
+    <output id="turn" hidden></output>
+    <section id="list" class="panel" hidden>
+      <h2></h2>
+      <ul class="body"></ul>
+    </section>
     <!-- What to do next. The ring fills while holding still. -->
     <output id="prompt" class="pill" hidden>
       <svg aria-hidden="true" viewBox="0 0 28 28">
@@ -136,15 +169,84 @@
         <p>Strokes <span id="strokes"></span></p>
         <p>To par <span id="to-par"></span></p>
         <p id="round"><span></span><span></span></p>
-        <button id="next" type="button">Next hole</button>
-        <button id="again" type="button">Play again</button>
+        <button id="next" type="button" class="main">Next hole</button>
+        <button id="again" type="button" class="main quiet">Play again</button>
       </div>
     </section>
 
-    <div id="lost" hidden>
+    <section id="table" class="panel" hidden>
+      <h2></h2>
+      <table></table>
+      <button id="table-next" type="button" class="main">Next hole</button>
+    </section>
+
+    <output id="winners" hidden></output>
+    <section id="final" class="panel" hidden>
+      <h2></h2>
+      <div class="body">
+        <ol></ol>
+        <div class="two">
+          <button id="new-players" type="button" class="main quiet">New players</button>
+          <button id="again-all" type="button" class="main">Play again</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="lost" class="over" hidden>
       <section class="panel" role="alert">
-        <h2>Phone disconnected</h2>
-        <p class="body">Wake it to rejoin</p>
+        <h2></h2>
+        <div class="body">
+          <div class="join">
+            <svg role="img" aria-label="QR code to join" shape-rendering="crispEdges" hidden>
+              <path />
+            </svg>
+            <div>
+              <p>Wake it, or scan to rejoin</p>
+              <p class="address"></p>
+              <p class="letters" role="img"></p>
+            </div>
+          </div>
+          <button id="skip" type="button" class="main quiet">Skip turn</button>
+        </div>
+      </section>
+    </div>
+
+    <button id="open-menu" type="button" class="pill" aria-label="Menu" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+    </button>
+    <div id="menu" class="over" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+      <section class="panel">
+        <h2><span>Menu</span><span id="menu-hole"></span></h2>
+        <div class="body">
+          <div class="choices">
+            <button id="continue" type="button" class="main">Continue</button>
+            <button id="skip-turn" type="button" class="main quiet"></button>
+            <button id="restart" type="button" class="main quiet">Restart hole</button>
+            <button id="full" type="button" class="main quiet">Full screen</button>
+            <a href="/about.html" target="_blank" class="main quiet">About</a>
+            <button id="end" type="button" class="main quiet sure">End round</button>
+          </div>
+          <div>
+            <ul></ul>
+            <div class="join">
+              <svg role="img" aria-label="QR code to join" shape-rendering="crispEdges" hidden>
+                <path />
+              </svg>
+              <div>
+                <p class="address"></p>
+                <p class="letters" role="img"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="notice" class="over" role="alert" hidden>
+      <section class="panel">
+        <h2></h2>
+        <p></p>
+        <button type="button" class="main"></button>
       </section>
     </div>
   </body>

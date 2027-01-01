@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { notices, publicDir } from '../shared/site.ts';
 
 // Phone sensors need a secure origin. See "Testing on a phone" in the README.
 const cert = new URL('../../certs/dev.pem', import.meta.url);
@@ -10,6 +11,8 @@ const https =
     : undefined;
 
 export default defineConfig({
+  plugins: [notices],
+  publicDir,
   server: {
     host: true, // reachable from a phone on the same network
     // Anyone on that network can ask for files, so share only what the page uses.

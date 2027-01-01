@@ -206,6 +206,257 @@ button[aria-pressed='true'] {
   display: none;
 }
 
+a {
+  color: #dcebfa;
+  font-size: 16px;
+  line-height: 44px;
+  text-align: center;
+}
+
+a:focus-visible {
+  outline: 4px solid white;
+}
+
+label {
+  display: block;
+  margin-top: max(12px, 26 * var(--v));
+  color: #dcebfa;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: max(48px, 60 * var(--v));
+  margin-top: 8px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 20px;
+  color: #16324f;
+  background: white;
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 21px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input:focus-visible {
+  outline: 4px solid #ffd24a;
+  outline-offset: 3px;
+}
+
+#join {
+  --top: 69%;
+  --tall: 30%;
+}
+
+#join h1 {
+  margin-top: calc(10 * var(--v));
+  font-size: min(56px, 14.4vw);
+  line-height: 0.95;
+}
+
+#refusal {
+  min-height: 26px;
+  margin-top: calc(20 * var(--v));
+  color: #ffd24a;
+  font-size: 19px;
+  line-height: 26px;
+}
+
+#join form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+#join label:first-child {
+  margin-top: 0;
+}
+
+#code {
+  height: max(56px, 76 * var(--v));
+  padding: 0 0 0 0.24em;
+  font-size: 40px;
+  letter-spacing: 0.24em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+#join button {
+  margin-top: auto;
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+:is(h1, #whose) .badge {
+  border: 2px solid white;
+}
+
+.me h1 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+
+.me bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me .badge {
+  font-size: 0.8em;
+}
+
+#lobby,
+#pick,
+#final,
+#menu {
+  --top: 76%;
+  --tall: 26%;
+}
+
+#lobby p,
+#final p,
+#picked {
+  margin-top: 8px;
+  color: #dcebfa;
+  font-size: 18px;
+  line-height: 26px;
+}
+
+.people {
+  margin-top: calc(24 * var(--v));
+  padding: calc(8px + 8 * var(--v)) 20px;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: max(30px, 42 * var(--v));
+  font-size: 18px;
+}
+
+.people li.away {
+  opacity: 0.45;
+}
+
+.people small {
+  width: 24px;
+  color: #4f657a;
+  font-size: 16px;
+}
+
+.people .score {
+  margin-left: auto;
+}
+
+#lobby .people {
+  display: grid;
+  grid-template-rows: repeat(4, auto);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+
+#picked {
+  min-height: 52px;
+  margin-top: calc(24 * var(--v));
+  text-align: center;
+}
+
+#picked b {
+  display: block;
+  color: white;
+  font-size: 28px;
+  font-weight: inherit;
+  line-height: 36px;
+}
+
+#numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-top: calc(20 * var(--v));
+}
+
+#watch .badge {
+  font-size: 47px;
+}
+
+#whose {
+  height: 68px;
+  margin-top: calc(40 * var(--v));
+}
+
+#watch dl {
+  margin: calc(40 * var(--v)) 0 0;
+  padding: 6px 20px;
+  font-size: 19px;
+}
+
+#watch dl .row {
+  min-height: 52px;
+}
+
+#watch .row + .row {
+  border-top: 2px solid #e6eef5;
+}
+
+dd {
+  margin: 0;
+}
+
+/* All yellow, to be seen from a sofa. */
+#turn {
+  color: #16324f;
+  background: #ffd24a;
+}
+
+#turn h1 {
+  margin-top: 26vh;
+  font-size: min(84px, 21vw);
+  line-height: 1;
+}
+
+#turn p {
+  color: inherit;
+  font-size: 21px;
+}
+
+#ready {
+  color: white;
+  background: #1b6fd0;
+}
+
+#menu .hands {
+  margin-top: 16px;
+}
+
+#host {
+  margin-top: calc(32 * var(--v));
+}
+
+#sideways {
+  display: none;
+}
+
 #setup {
   --top: 73%;
   --tall: 27%;
@@ -230,17 +481,6 @@ button[aria-pressed='true'] {
 .hands button {
   height: 58px;
   font-size: min(19px, 4.9vw);
-}
-
-.hands button:disabled {
-  color: rgb(255 255 255 / 70%);
-  box-shadow: none;
-}
-
-.hands small {
-  display: block;
-  font-size: 14px;
-  line-height: 16px;
 }
 
 .hint {
@@ -610,21 +850,26 @@ button[aria-pressed='true'] {
   }
 }
 
-/* On its side, scrolling beats losing the buttons. */
-@media (height < 420px) {
-  main > section:not(#aim-map) {
+/* On its side there is no room. A phone being swung is often on its side, and a keyboard leaves
+   a page just as short. */
+@media (height < 420px) and (orientation: landscape) {
+  body:not(:has(:is(#grip, #practised, #join, #menu):not([hidden]))) #sideways {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: #155cb0;
+    font-size: 40px;
+  }
+
+  main > section {
     overflow-y: auto;
   }
 
-  main > section:not(#aim-map),
-  main > section:not(#aim-map) :not(.arrow, .arrow *) {
+  main > section,
+  main > section * {
     touch-action: pan-y;
-  }
-
-  .foot,
-  #retry,
-  #switch {
-    margin-top: 12px;
   }
 }
 

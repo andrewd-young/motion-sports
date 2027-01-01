@@ -30,11 +30,14 @@ function slope(climb: number) {
 }
 
 // The panel for choosing a hole, with its map. It starts at this hole, and opens another
-// once the player rests on it. Playing one opens it to be played, if it is not open already.
+// once someone rests on it.
 export function golfMenu(
   playing: string,
-  open: (id: string, going: boolean) => void,
-  play: () => void,
+  open: (id: string) => void,
+  // Play the hole chosen, or start the course there.
+  play: (id: string) => void,
+  // Whether to play the whole course is another choice.
+  many: (nine: boolean) => void,
 ) {
   const panel = document.querySelector<HTMLElement>('#holes')!,
     find = <E extends Element = HTMLElement>(selector: string) => panel.querySelector<E>(selector)!;
@@ -49,7 +52,7 @@ export function golfMenu(
   let chosen = playing,
     timer = 0,
     // Whether it should show, and whether it has anything to.
-    wanted = true,
+    wanted = false,
     filled = false,
     // Once a hole is opening, no other may take its place.
     leaving = false;
@@ -89,15 +92,15 @@ export function golfMenu(
     clearTimeout(timer);
     if (leaving || !cards.has(id) || id === playing) return;
     timer = window.setTimeout(() => {
-      openWith(id, false);
+      openWith(id);
     }, settle);
   }
   // Its card goes along, to show while the hole loads.
-  function openWith(id: string, going: boolean) {
+  function openWith(id: string) {
     leaving = true;
     const card = cards.get(id);
     if (card) keep(kept, { id, card });
-    open(id, going);
+    open(id);
   }
   const step = (by: 1 | -1) => {
     choose(ids[(ids.indexOf(chosen) + by + ids.length) % ids.length]);
@@ -122,9 +125,14 @@ export function golfMenu(
   });
 
   find('.play').addEventListener('click', () => {
-    clearTimeout(timer);
-    if (chosen === playing) play();
-    else openWith(chosen, true);
+    play(chosen);
+  });
+  const [nineHoles, oneHole] = panel.querySelectorAll('.many button');
+  nineHoles.addEventListener('click', () => {
+    many(true);
+  });
+  oneHole.addEventListener('click', () => {
+    many(false);
   });
 
   const last = take(kept) as { id: string; card: HoleCard } | null;
@@ -175,9 +183,21 @@ export function golfMenu(
   return {
     // Look at the next hole, or the one before.
     step,
-    open: openWith,
-    // Whether another hole is chosen and about to open.
-    choosing: () => chosen !== playing,
+    // Look at a hole by its number.
+    choose(number: number) {
+      if (ids[number]) choose(ids[number]);
+    },
+    chosen: () => chosen,
+    // What is known of a hole without opening it.
+    card: (id: string) => cards.get(id),
+    nine(on: boolean) {
+      nineHoles.setAttribute('aria-pressed', `${on}`);
+      oneHole.setAttribute('aria-pressed', `${!on}`);
+    },
+    open(id: string) {
+      clearTimeout(timer);
+      openWith(id);
+    },
     // Call as often as every frame.
     show(on: boolean) {
       // The scenery is up, so there is time for the others.
@@ -188,8 +208,6 @@ export function golfMenu(
       if (on === wanted) return;
       wanted = on;
       paint();
-      // Playing this hole after all.
-      if (!on) choose(playing);
     },
   };
 }

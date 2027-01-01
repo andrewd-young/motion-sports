@@ -16,6 +16,7 @@ export function nextStep(
   if (phase !== 'ready') return '';
   if (screen === 'blocked') return 'Check your phone';
   if (mode === 'choose') {
+    if (screen === 'turn') return 'Tap I’m ready on your phone';
     if (screen === 'result') return 'Tap Next on your phone';
     if (screen === 'aim-map') return 'Aim on your phone, then tap Aim here';
     return 'Set up on your phone, then tap Play shot';

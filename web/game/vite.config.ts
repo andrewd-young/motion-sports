@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { pipeline } from 'node:stream/promises';
 import { defineConfig, type Plugin } from 'vite';
+import { notices, publicDir } from '../shared/site.ts';
 
 // Save swing recordings from src/recorder.ts. Only the dev server can do this.
 const recordings: Plugin = {
@@ -56,7 +57,8 @@ const runFirst: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [recordings, phoneLink, runFirst],
+  plugins: [notices, recordings, phoneLink, runFirst],
+  publicDir,
   worker: { format: 'es' },
   server: {
     port: 5180,

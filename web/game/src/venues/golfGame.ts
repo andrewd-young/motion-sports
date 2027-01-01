@@ -1,6 +1,7 @@
 import {
   type Action,
   type Choice,
+  type GroupState,
   type Last,
   type Mode,
   type Screen,
@@ -10,16 +11,18 @@ import {
 } from 'shared/golf/messages';
 import * as T from 'three';
 import { keep, kept } from '../keep';
+import type { Party, Player } from '../party';
 import { breeze } from '../graphics/wind';
 import { golfAimLine } from './golfAimLine';
 import { golfClub } from './golfClub';
-import type { Course } from './golfCourse';
 import { putter } from './golfFlight';
 import { golfHud } from './golfHud';
 import { holeMap } from './golfMap';
+import { golfMarkers } from './golfMarkers';
+import type { GolfMatch } from './golfMatch';
 import { golfPlay } from './golfPlay';
 import { golfProps } from './golfProps';
-import type { Result } from './golfRound';
+import { golfRound, type Result, type Round } from './golfRound';
 import { wrap, type Strike } from './golfSwing';
 import type { Hole } from './holes';
 import { spring } from './spring';
@@ -48,17 +51,24 @@ function wind() {
   return [x, -y] as const;
 }
 
-// Runs a hole of golf: joins the player's choices, the club, the ball, the screen and
-// the phone.
+// Runs a hole of golf: joins the players' choices, the club, the balls, the screen and
+// the phones.
 export function golfGame(
   scene: T.Scene,
   hole: Hole,
   camera: T.PerspectiveCamera,
   focus: T.Vector3,
-  send: (state: State) => void,
-  splash: (x: number, z: number, size: number) => void,
-  course: Course,
-  nextHole: () => void,
+  party: Party,
+  match: GolfMatch,
+  on: {
+    // For one phone, or for all.
+    send: (state: State, slot?: number) => void;
+    splash: (x: number, z: number, size: number) => void;
+    // Something to carry to the next page has changed.
+    save: () => void;
+    // Go to the hole the match is at, which is not this one.
+    open: () => void;
+  },
 ) {
   const map = holeMap(hole),
     club = golfClub(scene, hole.venue),
@@ -75,6 +85,12 @@ export function golfGame(
     age = 0,
     waiting: Choice | undefined,
     shown: ShotState,
+    // Whose shot it is, and their round.
+    who: Player | undefined,
+    round: Round,
+    // The same for the group as for `stale` and `age`.
+    groupStale = true,
+    groupAge = 0,
     // The line from the ball for the shot in hand, and the heading it was last laid at.
     line: { x: number; z: number; length: number; mark?: number } | undefined,
     laid = NaN,
@@ -84,10 +100,73 @@ export function golfGame(
     slopes = kept('slopes') === true;
 
   const props = golfProps(scene, hole);
-  const play = golfPlay(scene, hole, props, club, camera, focus, changed, wind, splash);
-  const { round } = play;
+  const play = golfPlay(scene, hole, props, club, camera, focus, changed, on.splash),
+    markers = golfMarkers(camera);
+  const { venue, pin, routes, hazard, drop } = hole;
+  const start = (from?: Parameters<typeof golfRound>[7]) =>
+    golfRound(venue, props.tee, pin, routes, wind, hazard, drop, from);
+  // Something to look at before anyone plays.
+  const idle = start(),
+    rounds = new Map<string, Round>();
   hud.map(map);
   hud.again.addEventListener('click', restart);
+
+  type Entry = NonNullable<ReturnType<GolfMatch['turn']>>;
+  function roundOf({ id, strokes, ball, done }: Entry) {
+    let round = rounds.get(id);
+    if (!round) {
+      round = start(ball && { strokes, ball, holed: done === 'holed' });
+      rounds.set(id, round);
+    }
+    return round;
+  }
+  // Set up this player's next shot, among the balls of the others.
+  function take(entry?: Entry) {
+    const player = party.get(entry?.id);
+    // Someone going on alone may have chosen their next shot while the last was on show.
+    if (player !== who) {
+      practice = last = undefined;
+      setMode('choose');
+    }
+    struck = undefined;
+    who = player;
+    round = entry ? roundOf(entry) : idle;
+    club.hand(!!who?.left);
+    stale = true;
+    const lying = match.match.entries.flatMap((other) => {
+      const number = party.get(other.id)?.number;
+      if (other === entry || !other.strokes || other.done || !number) return [];
+      return [{ number, at: roundOf(other).progress().ball }];
+    });
+    play.take(round, who?.number ?? 1, lying);
+    markers.set(lying);
+    hud.others(lying);
+    groupStale = true;
+  }
+  // On to whoever is next, or to the scores.
+  function advance() {
+    const next = match.advance();
+    if (!next && match.over()) match.match.stage = match.last() ? 'final' : 'scores';
+    else take(next);
+    groupStale = true;
+    on.save();
+  }
+  const here = () =>
+    party
+      .all()
+      .filter(({ connected }) => connected)
+      .map(({ id }) => id);
+  // Play this hole from wherever everyone is on it.
+  function enter() {
+    // Seen again after it was finished alone.
+    if (match.over() && !match.group()) match.restart();
+    match.arrive(hole.par, here());
+    for (const id of here()) match.back(id);
+    const turn = match.turn();
+    // They may have just played, and the page left before the next turn.
+    if (turn && turn.id !== match.match.hitter) take(turn);
+    else advance();
+  }
 
   function setMode(next: Mode) {
     mode = next;
@@ -98,8 +177,15 @@ export function golfGame(
   // Whether a swing would not count yet.
   const holding = () => mode !== 'choose' && (club.waiting() || !play.ready());
 
-  function changed(now: 'ready' | 'hit' | Result) {
-    stale = true;
+  function changed(now: 'ready' | 'hit' | 'over' | Result) {
+    stale = groupStale = true;
+    if (now === 'over') {
+      // The round may have been ended while the ball was moving.
+      if (match.match.stage !== 'play') return;
+      // Alone, the scorecard stays until they choose.
+      if (phase !== 'holed' || match.group()) advance();
+      return;
+    }
     if (now === 'ready') {
       phase = 'ready';
       return;
@@ -110,11 +196,12 @@ export function golfGame(
       return;
     }
     phase = now === 'holed' ? 'holed' : 'stopped';
-    if (now === 'holed') course.finish(round.strokes(), hole.par);
+    const { at, lie, toPin } = round.stance();
+    if (who) match.played(who.id, round.progress(), now === 'holed' ? 0 : toPin);
+    on.save();
     if (!struck) return;
     const { from, stroke } = struck,
-      { x, z } = props.ball.position,
-      { at, lie, toPin } = round.stance();
+      { x, z } = play.ball();
     last = {
       ...stroke,
       distance: Math.hypot(x - from[0], z - from[1]),
@@ -137,10 +224,46 @@ export function golfGame(
     struck = undefined;
   }
 
+  // The score so far of someone playing the course alone.
+  function total(): ShotState['round'] {
+    const [row] = match.standings();
+    if (match.match.order.length < 2 || !row) return;
+    const { holes, strokes, over } = row;
+    return { holes, strokes, par: strokes - over, done: match.last() };
+  }
+
+  function group(): GroupState {
+    const numbered = (id?: string) => party.get(id)?.number,
+      { stage, nine, hitter } = match.match;
+    return {
+      people: party
+        .all()
+        .filter(({ gone }) => !gone || stage !== 'lobby')
+        .map(({ number, name, slot, connected }) => ({ number, name, slot, connected })),
+      leader: party.leader()?.number,
+      stage,
+      nine,
+      hole: { number: hole.number, name: hole.name, par: hole.par },
+      touring: play.touring(),
+      last: match.last(),
+      standings: match.standings().flatMap(({ id, ...row }) => {
+        const number = numbered(id);
+        return number ? [{ number, ...row }] : [];
+      }),
+      turn: stage === 'play' ? numbered(match.match.turn) : undefined,
+      next: stage === 'play' && match.group() ? numbered(match.next()?.id) : undefined,
+      redo: canRedo(hitter) ? numbered(hitter) : undefined,
+    };
+  }
+  // Until the next player taps Play shot.
+  const canRedo = (id?: string) =>
+    match.match.stage === 'play' &&
+    (id === who?.id || (id === match.match.hitter && phase === 'ready' && mode !== 'swing'));
+
   function state(): ShotState {
     // The round already knows how a moving ball ends. Do not give it away.
     if (phase === 'moving') {
-      const { x, z } = props.ball.position,
+      const { x, z } = play.ball(),
         [pinX, pinZ] = hole.pin;
       return {
         ...shown,
@@ -164,7 +287,7 @@ export function golfGame(
         strokes,
         toPin: 0,
         last,
-        round: course.total(),
+        round: total(),
       };
     const stance = round.stance(),
       [x, z] = wind();
@@ -205,7 +328,7 @@ export function golfGame(
       const { route, turn, club, at, heading, target, toPin } = round.stance(),
         [x, , z] = at;
       // A player who has turned may no longer be going that way.
-      hud.show(shown, turn ? undefined : route);
+      hud.show(shown, player(), turn ? undefined : route);
       line =
         club === putter
           ? { x, z, length: Math.min(aimed, toPin / 2) }
@@ -218,12 +341,14 @@ export function golfGame(
             };
       laid = NaN;
     } else {
-      hud.show(shown);
+      hud.show(shown, player());
       line = undefined;
       aimLine.hide();
     }
-    send({ shot: shown });
+    if (who?.connected) on.send({ shot: shown }, who.slot);
   }
+  // Who to name beside the shot, when there is more than one.
+  const player = () => (match.group() ? who : undefined);
 
   function choose(change: () => void) {
     if (phase !== 'ready') return;
@@ -251,9 +376,53 @@ export function golfGame(
     });
   }
   function restart() {
+    match.restart();
+    for (const round of rounds.values()) round.restart();
+    last = undefined;
+    setMode('choose');
+    advance();
+    play.goToBall();
+  }
+  function redo({ id }: Player) {
+    const round = rounds.get(id);
+    if (!canRedo(id) || !round?.undo()) return;
     practice = last = undefined;
     setMode('choose');
-    play.restart();
+    match.undo(id, round.progress(), round.stance().toPin);
+    take(match.turn());
+    on.save();
+  }
+  function skip() {
+    if (match.match.stage !== 'play' || phase === 'moving' || !match.group()) return;
+    // Whoever has just played needs no skipping, only the next turn.
+    if (phase === 'ready') match.skip(!!who?.connected);
+    advance();
+  }
+  // Play the holes chosen, with everyone here.
+  function begin(order: readonly string[]) {
+    party.forget();
+    match.begin(order, here());
+    rounds.clear();
+    who = undefined;
+  }
+  function next() {
+    const { stage, order } = match.match;
+    // Asked for twice, the hole is no longer over the second time.
+    if (stage === 'play' ? phase !== 'holed' || match.group() || !match.over() : stage === 'pick')
+      return;
+    // A round ended early starts over too.
+    if (stage !== 'final' && !match.last()) match.onward();
+    else if (order.length > 1 || match.group()) begin(order);
+    else {
+      // Alone, and only for the one hole.
+      match.match.stage = 'pick';
+      play.tour();
+      groupStale = true;
+      on.save();
+      return;
+    }
+    on.save();
+    on.open();
   }
 
   // The club is drawn where the phone is likely to be, which jumps about when it turns
@@ -267,18 +436,44 @@ export function golfGame(
     settled: 0,
     connected: false,
     touring: false,
+    resting: false,
     screen: undefined as Screen | undefined,
   };
 
-  setMode('choose');
-  play.restart();
+  take();
   show();
 
   return {
     play,
     club,
+    // Whose shot it is.
+    who: () => who,
+    round: () => round,
+    // Tell every phone about the hole, including those that asked before it was ready.
+    greet() {
+      on.send({ map, group: group() });
+      stale = true;
+    },
+    enter,
+    begin,
     restart,
+    skip,
+    next,
     setMode,
+    // What is on the screen that the board should keep clear of, or give time to read.
+    showing: () => ({
+      swing: phase === 'moving' || (phase === 'ready' && mode !== 'choose'),
+      between: match.group() && (phase === 'holed' || (phase === 'stopped' && !last?.penalty)),
+    }),
+    // Someone has come, gone or changed their name.
+    changed() {
+      stale = groupStale = true;
+      if (match.match.stage !== 'play') return;
+      for (const id of here()) match.back(id);
+      match.arrive(hole.par, here());
+      // The player may have left for good.
+      if (phase === 'ready' && (!who || who.gone)) advance();
+    },
     // Aim along another way to the pin.
     route(by: 1 | -1) {
       choose(() => {
@@ -293,15 +488,18 @@ export function golfGame(
       else waiting = { club: Math.min(bag.length - 1, Math.max(0, clubIndex + by)) };
       settle();
     },
-    // A choice made on the phone. It comes from the network, so expect anything.
-    act(action: Action) {
+    // A choice made on a player's phone. It comes from the network, so expect anything.
+    act(action: Action, from: Player) {
+      if (action.do === 'hello') {
+        on.send({ map, group: group() }, from.slot);
+        stale = true;
+        return;
+      }
+      if (action.do === 'redo') redo(from);
+      if (from !== who) return;
       // A place on the map sets everything, so it cannot be mixed with single choices.
       if (action.do !== 'aim' || !action.to !== !waiting?.to) settle();
       switch (action.do) {
-        case 'hello':
-          send({ map });
-          stale = true;
-          break;
         case 'showing':
           live.screen = action.screen;
           break;
@@ -309,24 +507,15 @@ export function golfGame(
           waiting = { ...waiting, ...action };
           break;
         case 'mode':
-          if (modes.includes(action.mode)) setMode(action.mode);
+          if (modes.includes(action.mode)) {
+            setMode(action.mode);
+            groupStale = true;
+          }
           break;
         case 'slopes':
           slopes = action.on === true;
           keep('slopes', slopes);
           stale = true;
-          break;
-        case 'redo':
-          if (play.undo()) {
-            practice = last = undefined;
-            setMode('choose');
-          }
-          break;
-        case 'restart':
-          restart();
-          break;
-        case 'next':
-          if (phase === 'holed') nextHole();
           break;
       }
     },
@@ -348,6 +537,7 @@ export function golfGame(
           expected,
           curve: strike.curve,
           putt: round.stance().club === putter,
+          ...(who?.left && { left: true }),
         };
       struck = { stroke, from: shown.ball };
       play.hit(strike, late);
@@ -355,15 +545,24 @@ export function golfGame(
       return true;
     },
     // Call once per frame, after the camera and club have moved.
-    frame(delta: number, connected: boolean) {
+    frame(delta: number) {
       settle();
       age += delta;
+      groupAge += delta;
+      const connected = !!who?.connected,
+        resting = play.touring() || match.match.stage !== 'play';
       live.waiting = holding();
       if (live.waiting !== waited) {
         waited = live.waiting;
         stale = true;
       }
       if (stale || age > (phase === 'moving' ? counting : refresh)) show();
+      if (play.touring() !== live.touring) groupStale = true;
+      if (groupStale || groupAge > refresh) {
+        groupStale = false;
+        groupAge = 0;
+        on.send({ group: group() });
+      }
       steady.off = live.back - club.back();
       steady.step(delta);
       live.back = Math.max(0, club.back() + steady.off);
@@ -372,7 +571,9 @@ export function golfGame(
       live.connected = connected;
       if (!connected) live.screen = undefined;
       live.touring = play.touring();
+      live.resting = resting;
       hud.frame(live);
+      markers.frame(!resting, innerWidth, innerHeight);
       // Stays up while the putt rolls, to show what the slope did.
       const reading = slopes && shown.putting && phase !== 'holed' ? 1 : 0;
       hole.slopeView.value += T.MathUtils.clamp(
@@ -380,7 +581,7 @@ export function golfGame(
         -4 * delta,
         4 * delta,
       );
-      if (live.touring) {
+      if (resting) {
         // Laid again afterward.
         aimLine.hide();
         laid = NaN;

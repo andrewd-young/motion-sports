@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a nine-hole course and a practice par 3, with a club that follows the phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a nine-hole course and a practice par 3, with a club that follows the phone. Up to eight people play together around one computer, each on their own phone.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -37,7 +37,31 @@ phone and the game must share room state. Each page calls `/api` on its own orig
 proxies that to the matching Rust port, WebSockets included.
 
 When deployed, point one hostname at each port, such as `game.example.com` to 8080 and
-`play.example.com` to 8081, with HTTPS in front of both. `.env.example` lists every setting.
+`play.example.com` to 8081, with HTTPS in front of both. Where there is only one port to use, set
+`PHONE_HOST` to the phone page's hostname, and the server tells the two apart by name. `.env.example`
+lists every setting.
+
+## Rooms
+
+The game page opens a room with a four-letter code, and phones join by its QR code or by typing the
+code in. Rooms are kept only in the server's memory, so there can be only one server. If it restarts,
+each game page opens its room again under the same code, and the phones come back by themselves. The
+scores are kept by the game page, and last until its tab is closed. The server passes messages along
+without reading them, and only the game page knows the rules.
+
+## Deploying to Fly.io
+
+Fill in the placeholders marked in `web/shared/public/about.html` first. In `fly.toml`, set the app's
+name and the phone page's address, then:
+
+```bash
+fly launch --no-deploy --copy-config
+fly certs add game.example.com
+fly certs add play.example.com
+fly deploy --ha=false   # one machine, since rooms are in memory
+```
+
+A deploy restarts the server, which pauses every game for a few seconds.
 
 ## Testing on a phone
 
@@ -55,7 +79,7 @@ The phone must also trust the root certificate, `rootCA.pem`, found in the folde
 the QR code on the game page, or open `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
 
-To try it, open the game on the computer, scan its QR code with the phone and tap Turn on motion. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
+To try it, open the game on the computer, scan its QR code with the phone, type a name, choose which hand you swing with and tap the button, which also turns on motion. The host picks the hole, on the phone or the computer. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
 Play shot, grip the phone like a handle and hold still as if over the ball. Swings do not count before that. The club lines itself up, then
 follows the phone. Lift the phone to change the shot.
 
@@ -70,16 +94,23 @@ hole. If there is no room there, it is dropped further back in line with the hol
 instead, shown as a dashed ring on the map. One out of bounds, or
 with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
 Trunks and branches can deflect the ball, and leaves slow it down.
-Only right-handed play is supported so far.
 
-Until someone plays, the camera shows off the hole behind a panel with its map and details. The
-arrows or numbers there, or the arrow keys, choose another, which loads once you rest on it. Press Play,
-or anything on the phone, to go to the tee. Between holes the same view plays for ten seconds and then
-goes there by itself. Without a phone, W and S change the club, and A and D the
-direction, which also goes to the ball. Press I to show the sensor rate, delay and last swing.
+With more than one player, everyone tees off in turn, then whoever is farthest from the hole plays. Only the phone
+of whoever's turn it is can swing. Each player's ball and marker have their color. Redo shot takes a shot back until the next
+player starts theirs. A player who reaches twice par picks up. If a phone drops out, wake it or scan the code again to
+carry on, or skip its turn. The first phone to join is the host's. Only it has buttons to start, pick the hole, go to the
+next one, skip a turn, restart the hole or end the round, and the game ignores anyone else who asks. Anyone who joins during a hole plays from the next one. The button in the
+computer's corner, or Escape, opens a menu to add or remove players, restart the hole or end the round.
+Left-handed swings are read as the mirror image of right-handed ones, and have yet to be tested on recorded ones.
+
+While a hole is being picked, the camera shows it off behind a panel with its map and details. The
+arrows or numbers there, or the arrow keys, choose another, which loads once you rest on it. Choose nine holes or
+only this one, then press Play to go to the tee. Between holes the same view plays for ten seconds and then
+goes there by itself. On the keyboard, W and S change the club, and A and D the
+direction. In development they also start a hole without a phone. Press I to show the sensor rate, delay and last swing.
 
 Next hole, on the phone or the scorecard, goes on through the nine holes and keeps score to par. After
-the ninth comes the total, then a new round. A round starts over at hole 1, and practice does not count.
+the last comes the total, then a new round. Nine holes start from the one picked and come back around to it.
 
 A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
 `?hole=horseshoe-bay`. With `npm run dev`, `[` and `]` open the hole before or after, even during play:

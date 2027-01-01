@@ -20,6 +20,9 @@
 Scans are resized to 1024 px for color and 512 px for normals. `-normal` maps are OpenGL normals. The color of the
 rocks `marble_cliff_05`, `cliff_side` and `Rock031` is multiplied by their ambient occlusion.
 
-Water is drawn by [cozywater](https://github.com/LeanEntropy/cozywater) by LeanEntropy, MIT, installed from npm.
+Water is drawn by [cozywater](https://github.com/LeanEntropy/cozywater) by Ohad Barzilay (Civax), MIT, installed from npm.
+Its license and NOTICE, and those of the other packages, are on the site's `licenses.html`.
 
 `web/game/src/cover.webp`, shown while the first hole loads, is a frame of this game's own practice hole.
+
+`web/shared/public/about.html` credits all of this to players. Keep the two in step.

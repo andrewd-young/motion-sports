@@ -3,7 +3,7 @@ import type { Motion } from 'shared/motion';
 import * as T from 'three';
 import { closeLayer } from '../graphics/closeShadow';
 import { driver, putter, type Club, type Ground } from './golfFlight';
-import { address, clubLength as length, golfSwing, lie } from './golfSwing';
+import { address, clubLength as length, golfSwing, lie, mirror, mirrorStrike } from './golfSwing';
 
 // An iron, a wood or a putter that turns with the phone. In its own axes the shaft runs
 // from the hands along +y, the face looks along +z and the toe points toward +x.
@@ -77,7 +77,9 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
     part.layers.enable(closeLayer);
   });
   // Stands on the ground at the ball and turns to face the target along -z.
-  const stance = new T.Group().add(club);
+  // In between, a left-handed club and player are the mirror image of right-handed ones.
+  const side = new T.Group().add(club),
+    stance = new T.Group().add(side);
   scene.add(stance);
 
   // The hands hang to the left of the ball, with the head just behind it.
@@ -87,17 +89,27 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
 
   const swing = golfSwing();
   const head = new T.Vector3(),
-    hands = new T.Vector3();
+    hands = new T.Vector3(),
+    seen = new T.Quaternion();
   let last = 0,
     speed = 0,
-    resting = false;
+    resting = false,
+    left = false;
+  // The phone as a right-handed player would hold it.
+  const righted = (phone: T.Quaternion) => (left ? mirror(seen.copy(phone)) : phone);
   function face(heading: number) {
     stance.rotation.y = -heading;
     stance.updateMatrixWorld();
-    stance.localToWorld(hands.copy(club.position));
+    side.localToWorld(hands.copy(club.position));
   }
   return {
     hands,
+    // Which way the player swings.
+    hand(lefty: boolean) {
+      left = lefty;
+      side.scale.x = left ? -1 : 1;
+      side.updateMatrixWorld();
+    },
     // Move to a ball at this point, facing this many radians from -z toward +x, to
     // play this club.
     stand(x: number, z: number, heading: number, held: Club) {
@@ -131,19 +143,24 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
     },
     // Hold still over the ball and this happens by itself.
     calibrate(phone: T.Quaternion) {
-      swing.ready(phone);
+      swing.ready(righted(phone));
     },
     // Call for every reading. Returns the strike when the club hits the ball,
     // unless it is resting.
     read(phone: T.Quaternion, { time, rotationRate }: Motion) {
       speed = Math.hypot(...rotationRate);
-      const strike = swing.read(phone, speed, T.MathUtils.clamp((time - last) / 1000, 0, 0.1));
+      const strike = swing.read(
+        righted(phone),
+        speed,
+        T.MathUtils.clamp((time - last) / 1000, 0, 0.1),
+      );
       last = time;
-      return resting ? undefined : strike;
+      if (resting || !strike) return undefined;
+      return left ? mirrorStrike(strike) : strike;
     },
     // Call once per frame with the phone's likely pose.
     draw(phone: T.Quaternion, seconds: number) {
-      swing.draw(phone, seconds);
+      swing.draw(righted(phone), seconds);
       club.quaternion.copy(swing.club);
       club.position.copy(start).add(swing.hands);
       // Lift the hands rather than bury the head.
@@ -151,9 +168,9 @@ export function golfClub(scene: T.Scene, { height }: Pick<Ground, 'height'>) {
         .set(0, length + 0.02, 0)
         .applyQuaternion(club.quaternion)
         .add(club.position);
-      stance.localToWorld(head);
+      side.localToWorld(head);
       club.position.y += Math.max(0, height(head.x, head.z) - head.y);
-      stance.localToWorld(hands.copy(club.position));
+      side.localToWorld(hands.copy(club.position));
     },
   };
 }

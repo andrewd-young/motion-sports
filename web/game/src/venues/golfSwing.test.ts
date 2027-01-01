@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as T from 'three';
-import { address, curve, golfSwing, type Strike } from './golfSwing.ts';
+import { address, curve, golfSwing, mirror, mirrorStrike, type Strike } from './golfSwing.ts';
 
 const turn = (x: number, y: number, z: number, degrees: number) =>
   new T.Quaternion().setFromAxisAngle(
@@ -246,4 +246,38 @@ void test('holding still counts up until the club is live', () => {
   swing.wait();
   hold(0.75);
   assert.ok(swing.waiting() && Math.abs(swing.settled() - 0.5) < 0.1);
+});
+
+void test('a left-handed swing is a right-handed one in a mirror', () => {
+  const [right, left] = [golfSwing(), golfSwing()],
+    strikes: (Strike | undefined)[] = [];
+  // Pulled to one side, with the wrists rolled.
+  const read = (degrees: number, speed: number) => {
+    const phone = turn(0, 1, 0, degrees / 12)
+      .multiply(through(degrees))
+      .multiply(address)
+      .multiply(roll(18));
+    // What a phone in the other hand would report, and the way the club takes it.
+    const other = mirror(phone.clone());
+    strikes.push(right.read(phone, speed, 1 / 60));
+    const strike = left.read(mirror(other), speed, 1 / 60);
+    strikes.push(strike && mirrorStrike(strike));
+  };
+  for (let i = 0; i < 60; i++) read(0, 0);
+  for (let i = 0; i <= 20; i++) read(-12 * i, 300);
+  for (let i = 20; i >= -5; i--) read(-12 * i, 700);
+  const [one, two, ...more] = strikes.filter((strike) => strike !== undefined);
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs(one.aim) > 1);
+  assert.deepEqual([two.aim, two.curve], [-one.aim, -one.curve]);
+  assert.equal(two.backswing, one.backswing);
+});
+
+void test('a mirrored turn is the turn seen in a mirror', () => {
+  const phone = turn(1, 2, 3, 70),
+    way = new T.Vector3(0.3, -0.5, 0.8),
+    flip = new T.Vector3(-1, 1, 1);
+  const seen = way.clone().applyQuaternion(phone).multiply(flip),
+    made = way.clone().multiply(flip).applyQuaternion(mirror(phone.clone()));
+  assert.ok(seen.distanceTo(made) < 1e-9);
 });

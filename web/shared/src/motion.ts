@@ -21,8 +21,8 @@ export function encodeMotion(motion: Motion) {
   return frame.buffer;
 }
 
-export function decodeMotion(buffer: ArrayBuffer): Motion {
-  const frame = new DataView(buffer);
+export function decodeMotion(buffer: ArrayBuffer, start = 0): Motion {
+  const frame = new DataView(buffer, start);
   const float = (i: number) => frame.getFloat32(6 + 4 * i, true);
   return {
     sequence: frame.getUint16(0, true),

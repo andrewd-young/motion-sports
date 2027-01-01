@@ -19,16 +19,27 @@ export function golfProps(
     object.castShadow = object.receiveShadow = true;
     return object;
   }
-  const markers = [-2.6, 2.6].map((side) =>
-    place(new T.Mesh(new T.SphereGeometry(0.09, 20, 12), matte(0x2458c5)), x + side, z, 0.07),
-  );
+  // Low blocks of wood, square to the hole, which nobody can take for a ball.
+  const markers = [-2.6, 2.6].map((side) => {
+    const block = place(
+      new T.Mesh(new T.BoxGeometry(0.12, 0.1, 0.2), matte(0x7a5233)),
+      x + side,
+      z,
+      0.045,
+    );
+    block.rotation.y = Math.atan2(x - pin[0], z - pin[1]);
+    return block;
+  });
   // Play runs toward the morning sun, so the ball glows a little to keep the
   // side we see from looking gray.
   const white = matte(0xffffff);
   white.emissive.setScalar(0.45);
   const cup = golfCup(height, pin);
   cup.shade(white);
-  const ball = place(new T.Mesh(new T.SphereGeometry(radius, 24, 16), white), x, z, 0.04 + radius);
+  // Draw the balls after the line one leaves, so the line never covers them.
+  white.transparent = true;
+  const shape = new T.SphereGeometry(radius, 24, 16),
+    balls = new Map<number, T.Mesh>();
   const peg = place(
     new T.Mesh(new T.CylinderGeometry(0.006, 0.003, 0.04, 8), matte(0xd8b27a)),
     x,
@@ -36,9 +47,23 @@ export function golfProps(
     0.02,
   );
   const flag = place(flagstick(number, cup.shade), ...pin);
-  scene.add(flag, place(cup.object, ...pin), ...markers, peg, ball);
+  scene.add(flag, place(cup.object, ...pin), ...markers, peg);
   return {
-    ball,
+    // Where the first ball is played from.
+    tee: [x, height(x, z) + 0.04 + radius, z] as const,
+    // Each player's ball, by their number.
+    ball: (number: number) => {
+      let ball = balls.get(number);
+      if (!ball) {
+        balls.set(number, (ball = new T.Mesh(shape, white)));
+        ball.castShadow = ball.receiveShadow = true;
+        ball.renderOrder = 1;
+        ball.visible = false;
+        scene.add(ball);
+      }
+      return ball;
+    },
+    balls,
     peg,
     // Stand the flag in the hole, or take it out.
     setFlag: (standing: boolean) => {

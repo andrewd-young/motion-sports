@@ -86,11 +86,11 @@ void test('a putt well read drops at the pace asked for, and ends the hole', () 
         const { full: speed } = round.stance();
         if (round.play({ ...full, speed }).result === 'holed') {
           holed.push(turn);
-          assert.ok(round.holed());
+          assert.ok(round.progress().holed);
           assert.equal(round.strokes(), 1);
         }
         round.restart();
-        assert.ok(!round.holed() && round.strokes() === 0);
+        assert.ok(!round.progress().holed && round.strokes() === 0);
       }
       assert.ok(holed.length, `from ${x}, ${z}`);
       if (!tilted) assert.ok(holed.includes(0));
@@ -427,7 +427,7 @@ void test('the last shot can be taken back once', () => {
 
   const putt = from(-1, 2);
   putt.play({ ...full, speed: putt.stance().full });
-  assert.ok(putt.holed() && putt.undo() && !putt.holed());
+  assert.ok(putt.progress().holed && putt.undo() && !putt.progress().holed);
 
   const lost = from(3, 130);
   lost.play({ ...full, curve: 30 });
@@ -457,4 +457,20 @@ void test('wind is read once for each shot and never for a putt', () => {
   const putt = windy(-1, 5);
   assert.equal(putt.play({ ...full, speed: putt.stance().full }).result, 'holed');
   assert.equal(asked, 1);
+});
+
+void test('another round can carry on from where one got to', () => {
+  const tee = [0, radius, 200] as const,
+    round = golfRound(ground(), tee, hole);
+  round.play({ ...full, backswing: 130, speed: 530 });
+  const { at, lie } = round.stance(),
+    again = golfRound(ground(), tee, hole, [], undefined, undefined, undefined, round.progress());
+  assert.equal(again.strokes(), 1);
+  assert.deepEqual(again.stance().at, at);
+  assert.equal(again.stance().lie, lie);
+  // Saved as text, the tee is still the tee, where the driver can be used.
+  const saved = JSON.parse(JSON.stringify({ strokes: 2, holed: false, ball: tee })) as never;
+  assert.ok(
+    golfRound(ground(), tee, hole, [], undefined, undefined, undefined, saved).stance().teed,
+  );
 });

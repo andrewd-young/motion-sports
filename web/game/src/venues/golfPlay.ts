@@ -6,7 +6,7 @@ import { ballAt, green, putter, radius, step, type Shot } from './golfFlight';
 import { golfImpacts } from './golfImpacts';
 import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
-import { golfRound, type Result, type Round } from './golfRound';
+import type { Progress, Result, Round } from './golfRound';
 import { wrap, type Strike } from './golfSwing';
 import { golfTour } from './golfTour';
 import { golfTrail } from './golfTrail';
@@ -20,6 +20,8 @@ const drawn = (away: number) => Math.max(radius, 0.0074 * Math.sqrt(away), 0.002
 // Seconds to take in a shot before moving on, and to walk around to the next.
 const pause = 2,
   walk = 1.6;
+// Longer with others playing, who have the scores to read, or a score to cheer.
+const groupPause = 3.5;
 // Further than this the camera cuts to the next shot instead.
 const walkable = 40;
 // How firmly the view is pulled around to a new heading, which hides the steps the turns
@@ -94,25 +96,29 @@ const ballLow = 0.3,
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
 
+// Another player's ball, by their number.
+export interface Lying {
+  number: number;
+  at: Progress['ball'];
+}
+
 // Plays the hole one shot at a time: moves the ball, follows it with the camera,
 // then sets up the next shot from where it stopped.
 export function golfPlay(
   scene: T.Scene,
   hole: Hole,
-  { ball, peg, setFlag }: ReturnType<typeof golfProps>,
+  { ball: ballOf, balls, peg, setFlag, tee }: ReturnType<typeof golfProps>,
   club: ReturnType<typeof golfClub>,
   camera: T.PerspectiveCamera,
   focus: T.Vector3,
-  // Told when a shot is set up, when it is hit and how it ends.
-  changed: (now: 'ready' | 'hit' | Result, round: Round) => void,
-  wind?: () => Point,
+  // Told when a shot is set up, when it is hit, how it ends, and once there has been time to
+  // take that in. Then `take` sets up the next.
+  changed: (now: 'ready' | 'hit' | Result | 'over') => void,
   // The spray goes about 1.5 m up at size 1.
   splash?: (x: number, z: number, size: number) => void,
 ) {
-  const { venue, pin, routes, hazard, drop } = hole;
-  const { x, y, z } = ball.position;
-  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard, drop);
-  const at = ball.position.clone(),
+  const { venue, pin } = hole;
+  const at = new T.Vector3(...tee),
     rest = new T.Vector3();
   // The camera and the shadows' focus glide between these.
   const from = new T.Vector3(),
@@ -134,9 +140,10 @@ export function golfPlay(
   // A white ball is lost against a bright sky, so it leaves a line.
   const trail = golfTrail(scene);
   const impacts = golfImpacts(scene, venue);
-  // Draw the ball after the line, so the line never covers it.
-  ball.material.transparent = true;
-  ball.renderOrder = 1;
+  let round: Round,
+    // The ball being played, and where the others lie.
+    ball = ballOf(1),
+    others: readonly Lying[] = [];
   let shot: Shot | undefined,
     progress: ((seconds: number) => number) | undefined,
     result: Result = 'lies',
@@ -162,6 +169,12 @@ export function golfPlay(
     // Grow upward from the ground, not into it.
     ball.position.copy(at);
     ball.position.y += (scale - 1) * radius;
+    for (const { number, at } of others) {
+      const other = ballOf(number),
+        scale = drawn(camera.position.distanceTo(other.position.set(...at))) / radius;
+      other.scale.setScalar(scale);
+      other.position.y += (scale - 1) * radius;
+    }
   }
   // A putt from further away keeps the flag in until the ball gets close.
   function tendFlag() {
@@ -307,7 +320,7 @@ export function golfPlay(
       walked = 0;
       if (from.distanceTo(to) > walkable) cut();
     }
-    changed('ready', round);
+    changed('ready');
   }
   function goToBall() {
     following = true;
@@ -319,7 +332,17 @@ export function golfPlay(
   }
 
   return {
-    round,
+    // Play a round from where it has got to, with this player's ball, among the others'.
+    take(next: Round, number: number, lying: readonly Lying[]) {
+      round = next;
+      others = lying;
+      for (const each of balls.values()) each.visible = false;
+      ball = ballOf(number);
+      for (const { number } of others) ballOf(number).visible = true;
+      address();
+    },
+    // Where the ball is.
+    ball: () => at,
     ready: () => !shot && walked >= walk,
     // The heading the view and the club have reached.
     faced: () => faced,
@@ -338,13 +361,7 @@ export function golfPlay(
       // Otherwise update() turns.
       if (!following) goToBall();
       holdClub();
-      changed('ready', round);
-    },
-    // Take back the last shot, even one still moving. Returns whether there was one.
-    undo() {
-      if (!round.undo()) return false;
-      address();
-      return true;
+      changed('ready');
     },
     // Look from the ball toward the target, if a shot is waiting to be played.
     goToBall() {
@@ -366,12 +383,6 @@ export function golfPlay(
     touring: () => touring,
     // Where the camera may cut to next: another view of the hole, or back to the ball.
     next: () => (touring ? cuts : nowhere),
-    restart() {
-      round.restart();
-      following = false;
-      address();
-      goToBall();
-    },
     // Play a strike that happened this many seconds ago. The ball starts that far
     // into its flight, so late news of a hit does not hold it back.
     hit(strike: Strike, late: number) {
@@ -426,7 +437,7 @@ export function golfPlay(
         rise = Math.max(rise, 0.5 * (shot.path[i] - Math.max(start.y, rest.y)));
       // Down a drop, fall as the ball does, slowly at first, rather than in a straight line.
       rise += 0.25 * Math.max(0, start.y - rest.y);
-      changed('hit', round);
+      changed('hit');
     },
     // Call once per frame, before drawing.
     update(delta: number) {
@@ -475,9 +486,13 @@ export function golfPlay(
         if (before < told && seconds >= told) {
           // It rests in the hole, unless the flagstick is where it would lie.
           ball.visible = result !== 'water' && (result !== 'holed' || flagOut);
-          changed(result, round);
+          changed(result);
         }
-        if (result !== 'holed' && seconds >= told + (following ? trailing : 0) + pause) address();
+        const over =
+          told +
+          (following ? trailing : 0) +
+          (others.length || result === 'holed' ? groupPause : pause);
+        if (before < over && seconds >= over) changed('over');
       } else {
         swivel(delta);
         if (walked < walk) stroll(delta);

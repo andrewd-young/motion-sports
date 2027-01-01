@@ -1,3 +1,4 @@
+import { colorOf } from '../party.ts';
 import { fullBackswing, sizeNames, sizes, type HoleMap, type ShotState } from './messages.ts';
 
 // Draws the hole from above, for the game page and the phone page alike. The viewBox is
@@ -53,6 +54,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   const pin = draw(marks, 'g', { visibility: 'hidden' });
   draw(pin, 'path', { d: 'M0 0V-40', 'stroke-width': 4, 'stroke-linecap': 'round' });
   draw(pin, 'path', { d: 'M0 -42l30 12l-30 12z', 'stroke-width': 3.5, fill: '#D9342B' });
+  const others = draw(marks, 'g', {});
   // Where a ball that cost a penalty was lost. Under the ball, which may be dropped close by.
   const lost = draw(marks, 'g', { visibility: 'hidden' });
   draw(lost, 'circle', { r: 13, fill: '#D9342B', 'stroke-width': 3.5 });
@@ -88,6 +90,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
     pinAt: Point = [0, 0],
     zoneAt: Point | undefined,
     current: ShotState | undefined,
+    lying: readonly { number: number; at: readonly [number, number, number] }[] = [],
     // Metres to one pixel of a mark.
     scale = 1,
     // Degrees the club is back.
@@ -103,6 +106,9 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
     scale = Math.min(1, svg.clientWidth / 390) ** 0.75 / Math.hypot(matrix.a, matrix.b);
     place(pin, pinAt, scale);
     if (zoneAt) place(zone, zoneAt, scale);
+    lying.forEach(({ at: [x, , z] }, i) => {
+      place(others.children[i]!, [x, z], scale);
+    });
     const penalty = current?.last?.penalty;
     lost.setAttribute('visibility', penalty ? 'inherit' : 'hidden');
     if (penalty) place(lost, penalty.at, scale);
@@ -199,6 +205,14 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
       zoneAt = drop;
       zone.setAttribute('visibility', drop ? 'inherit' : 'hidden');
       frame();
+    },
+    // The other players' balls.
+    others: (balls: typeof lying) => {
+      lying = balls;
+      others.replaceChildren();
+      for (const { number } of balls)
+        draw(others, 'circle', { r: 10, fill: colorOf(number)[0], 'stroke-width': 3.5 });
+      arrange();
     },
     shot(state: ShotState | undefined) {
       current = state;

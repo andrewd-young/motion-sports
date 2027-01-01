@@ -4,13 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#155cb0" />
-    <title>Motion Sports Controller</title>
+    <meta name="description" content="Join a game of Motion Sports with your phone." />
+    <title>Motion Sports</title>
+    <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <!-- One of these shows at a time. See screens.ts. -->
     <main>
-      <section id="setup">
+      <section id="join">
+        <h1>Motion<br />Sports</h1>
+        <p id="refusal" role="alert"></p>
+        <form>
+          <label id="code-box">
+            Game code
+            <input
+              id="code"
+              maxlength="4"
+              autocomplete="off"
+              autocapitalize="characters"
+              autocorrect="off"
+              spellcheck="false"
+            />
+          </label>
+          <label>
+            Nickname
+            <input id="name" maxlength="10" autocomplete="nickname" enterkeyhint="go" />
+          </label>
+          <button type="submit" class="yellow">Join</button>
+        </form>
+        <a href="/about.html">About, privacy and terms</a>
+      </section>
+
+      <section id="again" class="centred" hidden>
+        <h1></h1>
+        <p>Someone with this name is away</p>
+        <div class="stack foot">
+          <button id="same" type="button" class="yellow">Yes, that’s me</button>
+          <button id="other" type="button">No, I’m new</button>
+        </div>
+      </section>
+
+      <section id="setup" hidden>
         <h1>Clear some space</h1>
         <svg
           class="space"
@@ -51,12 +86,11 @@
             />
           </g>
         </svg>
-        <!-- Left-handed swings are not supported yet. -->
         <div class="pair hands" role="group" aria-label="Which hand you play with">
-          <button type="button" class="dark" disabled>Left-handed <small>Soon</small></button>
-          <button type="button" class="dark" aria-pressed="true">Right-handed</button>
+          <button type="button" class="dark">Left-handed</button>
+          <button type="button" class="dark">Right-handed</button>
         </div>
-        <p class="hint">Tap Allow when asked</p>
+        <p class="hint">Hold on tight when you swing.<br />Tap Allow when asked</p>
         <button id="start" type="button" class="yellow">Turn on motion</button>
       </section>
 
@@ -112,6 +146,89 @@
       <section id="wait" class="centred" hidden>
         <h1 role="status"></h1>
         <p></p>
+      </section>
+
+      <section id="lobby" hidden>
+        <div class="row me">
+          <h1></h1>
+          <button type="button" class="dark round-end menu">Menu</button>
+        </div>
+        <p></p>
+        <ul class="sheet people"></ul>
+        <button id="start-game" type="button" class="yellow foot">Start</button>
+      </section>
+
+      <section id="pick" hidden>
+        <h1>Pick a hole</h1>
+        <div class="pair hands" role="group" aria-label="How many to play">
+          <button type="button" class="dark">Nine holes</button>
+          <button type="button" class="dark">One hole</button>
+        </div>
+        <p id="picked"></p>
+        <div id="numbers" role="group" aria-label="Holes"></div>
+        <button id="play" type="button" class="yellow foot">Play</button>
+      </section>
+
+      <section id="watch" class="centred" hidden>
+        <div id="whose"></div>
+        <h1 role="status"></h1>
+        <p>Stand clear</p>
+        <dl class="sheet">
+          <div class="row">
+            <dt>Your turn</dt>
+            <dd></dd>
+          </div>
+          <div class="row">
+            <dt>Your score</dt>
+            <dd></dd>
+          </div>
+        </dl>
+        <div class="stack foot">
+          <button id="tee" type="button" class="yellow">Go to the tee</button>
+          <button type="button" class="dark menu">Menu</button>
+        </div>
+      </section>
+
+      <section id="turn" class="centred" hidden>
+        <h1 role="alert">Your turn!</h1>
+        <p></p>
+        <div class="stack foot">
+          <button type="button" class="dark menu">Menu</button>
+          <button id="ready" type="button">I’m ready</button>
+        </div>
+      </section>
+
+      <section id="final" hidden>
+        <h1 role="status"></h1>
+        <p></p>
+        <ol class="sheet people"></ol>
+        <div class="stack foot">
+          <button id="new-players" type="button">New players</button>
+          <button id="new-round" type="button" class="yellow">Play again</button>
+        </div>
+      </section>
+
+      <section id="menu" hidden>
+        <div class="row">
+          <h1>Menu</h1>
+          <button id="close-menu" type="button" class="dark round-end">Close</button>
+        </div>
+        <form>
+          <label>
+            Nickname
+            <input id="rename" maxlength="10" autocomplete="nickname" enterkeyhint="done" />
+          </label>
+        </form>
+        <div class="pair hands" role="group" aria-label="Which hand you play with">
+          <button type="button" class="dark">Left-handed</button>
+          <button type="button" class="dark">Right-handed</button>
+        </div>
+        <div id="host" class="stack">
+          <button id="skip" type="button"></button>
+          <button id="restart" type="button"></button>
+          <button id="end" type="button"></button>
+        </div>
+        <button id="leave-game" type="button" class="dark foot">Leave game</button>
       </section>
 
       <section id="choose" hidden>
@@ -174,7 +291,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5L16 12L9 19" /></svg>
           </button>
         </div>
-        <button id="straight" type="button" class="dark round-end">Reset aim</button>
+        <div class="row">
+          <button type="button" class="dark round-end menu">Menu</button>
+          <button id="straight" type="button" class="dark round-end">Reset aim</button>
+        </div>
         <div class="pair foot">
           <button id="practise" type="button">Practice</button>
           <button id="swing" type="button" class="yellow">Play shot</button>
@@ -291,11 +411,14 @@
         <p></p>
         <p id="round"></p>
         <div class="stack foot">
+          <button type="button" class="dark menu">Menu</button>
           <button id="play-again" type="button">Play again</button>
           <button id="next-hole" type="button" class="yellow">Next hole</button>
         </div>
       </section>
     </main>
+    <!-- Over everything but a swing, when the page is too short to use. -->
+    <p id="sideways">Turn your phone upright</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

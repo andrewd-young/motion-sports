@@ -16,6 +16,7 @@ import {
   turnName,
   windSpeed,
 } from 'shared/golf/words';
+import { badge, nameTag, type Person } from 'shared/party';
 import { green, rollingPull } from './golfFlight';
 import { holdStill, nextStep } from './golfPrompt';
 
@@ -34,8 +35,8 @@ export interface Live {
   waiting: boolean;
   settled: number;
   connected: boolean;
-  // Whether the camera is showing off the hole.
-  touring: boolean;
+  // Whether nobody is playing just now, as while the camera shows off the hole.
+  resting: boolean;
   // What the phone last said it shows.
   screen?: Screen;
 }
@@ -64,8 +65,7 @@ export function golfHud() {
     ring = find('#prompt circle + circle'),
     banner = find('#banner'),
     [headline, cost] = banner.children as unknown as [HTMLElement, HTMLElement],
-    scorecard = find('#scorecard'),
-    lost = find('#lost');
+    scorecard = find('#scorecard');
   const map = golfMap(mapBox, true),
     dial = golfDial(dialBox),
     setSpeed = speedBar(speed.querySelector('svg')!);
@@ -82,13 +82,21 @@ export function golfHud() {
     // When the result came, and whether the club has come back to the ball since.
     since = 0,
     returned = false,
-    hadPhone = false,
-    connected: boolean | undefined,
-    touring = false,
+    resting = false,
+    // Who is playing, when there is more than one.
+    who: Person | undefined,
+    named = '',
     progress = -1;
 
   function fill(heading: string, big: string, pin: boolean, middle: string, small: string) {
-    write(find('#stroke'), heading);
+    const key = `${who?.number} ${who?.name} ${heading}`;
+    if (key !== named) {
+      named = key;
+      find('#stroke').replaceChildren(
+        ...(who ? [badge(who.number), nameTag(who.name), ' · '] : []),
+        heading,
+      );
+    }
     main.hidden = !big;
     write(number, big);
     toPin.hidden = !pin;
@@ -163,7 +171,7 @@ export function golfHud() {
 
   function paint() {
     if (!state) return;
-    if (touring) {
+    if (resting) {
       clear();
       return;
     }
@@ -174,7 +182,7 @@ export function golfHud() {
       swinging = playing && mode !== 'choose',
       // The stroke just played, shown while the ball moves.
       played = moving ? now.stroke : undefined,
-      heading = `Par ${now.par} · Stroke ${stroke}`,
+      heading = who ? `Stroke ${stroke}` : `Par ${now.par} · Stroke ${stroke}`,
       penalty = phase === 'stopped' ? last?.penalty : undefined;
     if (playing) ready(now, heading);
     else if (moving) {
@@ -203,7 +211,7 @@ export function golfHud() {
             ? 'Same spot again'
             : `${penalty.next === 'zone' ? 'Drop zone' : 'Drop'} · ${now.lie}`
           : (endings[last.ended] ?? last.ended),
-        [last.putt ? '' : curveName(last.curve), paceName(last)].filter(Boolean).join(' · '),
+        [last.putt ? '' : curveName(last), paceName(last)].filter(Boolean).join(' · '),
       );
     // Either the way being played, or how far the player has turned from it.
     write(
@@ -245,7 +253,8 @@ export function golfHud() {
     gauge.hidden = !swinging && !moving;
     gauge.classList.toggle('struck', moving);
     const holed = phase === 'holed';
-    scorecard.hidden = !holed;
+    // With others still playing, the scores are on the list.
+    scorecard.hidden = !holed || !!who;
     banner.hidden = !holed && !penalty;
     banner.classList.toggle('penalty', !!penalty);
     write(cost, penalty ? '+1 stroke' : '');
@@ -268,8 +277,7 @@ export function golfHud() {
 
   function ask(live: Live) {
     if (!state) return '';
-    if (live.connected) return nextStep(state, live, !!result);
-    return state.phase === 'ready' && !hadPhone ? 'Waiting for a phone' : '';
+    return live.connected && !resting ? nextStep(state, live, !!result) : '';
   }
 
   return {
@@ -279,8 +287,10 @@ export function golfHud() {
       hole = next;
       map.hole(hole);
     },
-    // Call when the shot changes. Name the route while there is a choice of them.
-    show(next: ShotState, way?: string) {
+    others: map.others,
+    // Call when the shot changes. Name the player when there are several, and the route
+    // while there is a choice of them.
+    show(next: ShotState, player?: Person, way?: string) {
       const key = practiceKey(next.practice),
         practising = next.phase === 'ready' && next.mode === 'practice';
       if (!practising || !key) result = undefined;
@@ -296,19 +306,14 @@ export function golfHud() {
         frameMap(next);
       } else if (next.phase === 'stopped' && next.last?.penalty) frameMap(next);
       state = next;
+      who = player;
       route = way;
       paint();
     },
     // Call every frame. Touches the page only when what it shows has changed.
     frame(live: Live) {
-      if (live.connected !== connected || live.touring !== touring) {
-        connected = live.connected;
-        hadPhone ||= connected;
-        // Before play there is nothing for it to interrupt.
-        lost.hidden = connected || !hadPhone || live.touring;
-      }
-      if (live.touring !== touring) {
-        touring = live.touring;
+      if (live.resting !== resting) {
+        resting = live.resting;
         paint();
       }
       const swinging = state?.phase === 'ready' && state.mode !== 'choose';

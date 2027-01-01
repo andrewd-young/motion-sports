@@ -1,3 +1,5 @@
+import type { Person } from '../party.ts';
+
 // What golf's phone page and game page tell each other. The server passes it along
 // inside `action` and `state` messages without looking in.
 
@@ -28,11 +30,25 @@ export interface Choice {
 // What the phone shows. Some of these only the phone knows about, such as a result that is
 // still being read.
 export type Screen =
-  'choose' | 'aim-map' | 'grip' | 'practised' | 'result' | 'finished' | 'blocked';
+  | 'turn'
+  | 'choose'
+  | 'aim-map'
+  | 'grip'
+  | 'practised'
+  | 'result'
+  | 'finished'
+  | 'blocked'
+  // Not playing just now.
+  | 'lobby'
+  | 'pick'
+  | 'watch'
+  | 'final';
 
 export type Action =
   // The page has just connected, or is missing something. Send it everything.
   | { do: 'hello' }
+  // Which way the player swings. Said on joining, and when it changes.
+  | { do: 'hand'; left: boolean }
   // The phone shows this now. Sent by itself, so it does not mean that someone is playing.
   | { do: 'showing'; screen: Screen }
   // Leave out whatever stays the same.
@@ -42,10 +58,23 @@ export type Action =
   | { do: 'slopes'; on: boolean }
   // Take the last shot back and play it again.
   | { do: 'redo' }
+  // The rest are for whoever leads, or anyone playing alone.
+  // Go on from the lobby to choosing a hole.
+  | { do: 'start' }
+  // Look at a hole, by its place on the course from 1, or choose how many to play.
+  | { do: 'pick'; hole?: number; nine?: boolean }
+  // Play the hole chosen, or stop looking around it and go to the tee.
+  | { do: 'play' }
+  // Pass over whoever's turn it is.
+  | { do: 'skip' }
   // Play the hole again from the tee.
   | { do: 'restart' }
-  // Go on to the next hole, once this one is finished.
-  | { do: 'next' };
+  // Go on to the next hole once this one is finished, or to a new round after the last.
+  | { do: 'next' }
+  // Stop the round here and show how everyone did.
+  | { do: 'end' }
+  // After that, go back to the lobby to let others in.
+  | { do: 'lobby' };
 
 // How the club was swung.
 export interface Swing {
@@ -68,6 +97,8 @@ export interface Stroke extends Swing {
   // Degrees of sideways curve. Positive slices.
   curve: number;
   putt: boolean;
+  // Whether it was left-handed, which swaps a slice and a hook.
+  left?: boolean;
 }
 
 export interface Last extends Stroke {
@@ -136,6 +167,44 @@ export interface ShotState {
   round?: RoundTotal;
 }
 
+// How one player is doing over the round.
+export interface Standing {
+  // Over the holes they have finished: strokes, strokes over par, and how many holes.
+  strokes: number;
+  over: number;
+  holes: number;
+  // From 1. Those who are tied share a place.
+  place: number;
+  tied: boolean;
+  // Strokes on this hole so far, and how they finished it.
+  now: number;
+  done?: 'holed' | 'picked up';
+}
+
+// Who is playing and how it is going. Every phone is sent this, whole. Players go by their
+// numbers.
+export interface GroupState {
+  people: readonly Person[];
+  // Who decides for everyone.
+  leader?: number;
+  stage: 'lobby' | 'pick' | 'play' | 'scores' | 'final';
+  // Whether to play the whole course or one hole.
+  nine: boolean;
+  // The hole on show. The practice hole is number 0.
+  hole: { number: number; name: string; par: number };
+  // Whether the camera is still showing it off.
+  touring: boolean;
+  // Whether this is the last hole.
+  last: boolean;
+  // Those playing this hole, best first.
+  standings: readonly (Standing & { number: number })[];
+  // Whose turn it is, and who is likely to be next.
+  turn?: number;
+  next?: number;
+  // Who can still take their last shot back.
+  redo?: number;
+}
+
 // The hole seen from above, in metres, with x to the right and z down the page.
 export interface HoleMap {
   box: { left: number; right: number; far: number; near: number };
@@ -155,7 +224,9 @@ export interface HoleMap {
 // The `state` of a state message. Any part can come alone.
 export interface State {
   map?: HoleMap;
+  // Only for the player whose turn it is.
   shot?: ShotState;
-  // The game is about to leave for another hole, and will be back.
-  loading?: boolean;
+  group?: GroupState;
+  // The game is about to leave for another hole, and will be back. What it is, if known.
+  loading?: { number: number; name?: string; par?: number };
 }

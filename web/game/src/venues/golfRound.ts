@@ -224,11 +224,14 @@ type Suggestion = Pick<
   // Metres per second off the putter.
   pace?: number;
 };
-interface Progress {
+// How far a player has got, for another round to carry on from.
+export interface Progress {
   strokes: number;
-  route: number;
   holed: boolean;
   ball: Spot;
+}
+interface Standing extends Progress {
+  route: number;
   choice: Choice;
   // Both are worked out when first asked for. Finding the pace of a putt can drop
   // frames, so it is done before the ball is hit.
@@ -250,12 +253,18 @@ export function golfRound(
   // Metres to the edge of any other ground a ball cannot be played from, negative in it.
   hazard?: Shape,
   zone?: DropZone,
+  from?: Progress,
 ) {
   const routes = [direct, ...others];
-  const start: Progress = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
-  let now = { ...start },
+  const start: Standing = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
+  let now: Standing = { ...start },
     // How things stood before the last shot.
-    before: Progress | undefined;
+    before: Standing | undefined;
+  if (from) {
+    const { strokes, holed, ball } = from;
+    // Played again from the tee, it is still the tee.
+    now = { ...now, strokes, holed, ball: ball.every((v, i) => v === tee[i]) ? tee : ball };
+  }
   const sketched = sketch(ground);
   const suggested = () => (now.suggested ??= suggest(now.ball));
   const stance = () => (now.stance ??= address(now.ball, suggested()));
@@ -447,7 +456,7 @@ export function golfRound(
 
   return {
     strokes: () => now.strokes,
-    holed: () => now.holed,
+    progress: (): Progress => ({ strokes: now.strokes, holed: now.holed, ball: now.ball }),
     stance,
     // Aim along the next way to the pin, or the one before.
     turn(by: 1 | -1) {
