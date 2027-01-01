@@ -340,6 +340,11 @@ input:focus-visible {
   line-height: 26px;
 }
 
+/* There is no first place alone. */
+#final li:only-child small {
+  display: none;
+}
+
 .people {
   margin-top: calc(24 * var(--v));
   padding: calc(8px + 8 * var(--v)) 20px;
@@ -870,21 +875,163 @@ dd {
     transition: none !important;
   }
 }
-#derby svg {
-  width: min(42vw, 26vh);
-  margin: auto auto 0;
+
+#sports {
+  --top: 76%;
+  --tall: 26%;
+
+  gap: calc(14 * var(--v));
 }
-#derby button {
-  margin-top: auto;
+
+#sports p {
+  margin-top: calc(-10 * var(--v));
+  color: #dcebfa;
+  font-size: 18px;
 }
-#derby p {
-  margin-bottom: auto;
+
+#sports .sheet {
+  position: relative;
+  display: grid;
+  flex: 0 1 260px;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-height: 120px;
+  padding: 0 0 12px;
+  overflow: hidden;
+  text-align: left;
 }
-body.baseball main > section::before {
-  background: url('../../shared/src/stitches.svg') no-repeat right 87%/100% auto;
+
+#sports img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#sports :is(b, small) {
+  padding: 0 20px;
+  font-weight: inherit;
+}
+
+#sports b {
+  margin-top: 8px;
+  font-size: 24px;
+  line-height: 30px;
+}
+
+#sports small {
+  color: #4f657a;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+#sports svg {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  width: 84px;
+}
+
+#mascots {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  margin-top: calc(30 * var(--v));
+}
+
+#mascots svg {
+  width: min(110px, 15vh);
+}
+
+#mascots + p {
+  text-align: center;
+}
+
+#menu-at {
+  min-height: 24px;
+  color: #dcebfa;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+#hold svg {
+  width: 100%;
+  margin-top: calc(20 * var(--v));
+}
+
+.left #hold svg {
+  transform: scaleX(-1);
+}
+
+#hold ul {
+  margin: calc(20 * var(--v)) 0 0;
+  padding-left: 22px;
+  font-size: 18px;
+  line-height: 36px;
+}
+
+#bat .mascot svg {
+  width: min(56vw, 30vh);
+  margin-top: calc(50 * var(--v));
+}
+
+#hit h1 {
+  font-size: min(44px, 11.3vw);
+}
+
+#hit > p {
+  min-height: 26px;
+  margin-top: 6px;
+  color: #dcebfa;
+  font-size: 19px;
+  line-height: 26px;
+}
+
+#measured {
+  margin: calc(30 * var(--v)) 0;
+  padding: 12px 20px;
+  font-size: 18px;
+}
+
+#measured .row {
+  min-height: 36px;
+}
+
+#measured .height {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 2px solid #e6eef5;
+}
+
+#timing {
+  position: relative;
+  height: 14px;
+  margin: 6px 0;
+  border-radius: 7px;
+  background: #e6eef5;
+}
+
+#timing :is(i, b) {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: #8cc665;
+}
+
+#timing b {
+  top: -6px;
+  width: 8px;
+  height: 26px;
+  border-radius: 4px;
+  background: #16324f;
+  translate: -50%;
+}
+
+.derby main > section:not(#turn, #join)::before {
+  background: url('../../shared/src/stitches.svg') no-repeat right 87% / 100% auto;
+  mask: none;
   opacity: 0.16;
 }
-body.baseball .club-only,
-body:not(.baseball) .bat-only {
+
+.derby .club-only,
+body:not(.derby) .bat-only {
   display: none;
 }

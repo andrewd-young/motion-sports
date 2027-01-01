@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a nine-hole course and a practice par 3, with a club that follows the phone. Up to eight people play together around one computer, each on their own phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport: nine holes and a practice par 3, with a club that follows the phone. The other so far is baseball, a home run derby. One person can play alone, and up to eight can take turns around one computer, each on their own phone.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -49,6 +49,14 @@ each game page opens its room again under the same code, and the phones come bac
 scores are kept by the game page, and last until its tab is closed. The server passes messages along
 without reading them, and only the game page knows the rules.
 
+Scan the code, type a name, choose a hand and pick a sport. That is all one player needs. Others can
+scan at any time. The first phone to join is the host's. It picks the sport, and only it can skip a
+turn, start over, go on, change the sport or end the game. The game ignores anyone else who asks. The
+computer has the same choices, and only there can a player be removed. Only the phone of whoever's turn
+it is can swing. If a phone drops out, wake it or scan the code again to carry on, or skip its turn.
+The button in the computer's corner, or Escape, opens its menu. Left-handed swings are read as the
+mirror image of right-handed ones, and have yet to be tested on recorded ones.
+
 ## Deploying to Fly.io
 
 Fill in the placeholders marked in `web/shared/public/about.html` first. In `fly.toml`, set the app's
@@ -63,18 +71,54 @@ fly deploy --ha=false   # one machine, since rooms are in memory
 
 A deploy restarts the server, which pauses every game for a few seconds.
 
-## Home Run Derby
+## Baseball
 
-Choose Play derby on the computer or open `/?sport=derby`. Scan the QR code with one phone and enable motion. Tap Step up, then Pitch. Grip the phone securely with both hands. Stand side-on like a right-handed batter and point the top of the phone across the plate, where you would meet the ball. Hold still until Bat back appears. That sets which way you face. Bring the bat back, then swing through the ball. The phone controls the angle of the bat and the game estimates the position of your hands, taking most of its tilt as you reaching for the ball. Only a forward sweep through the pitch counts. To play without a phone, press Space to step up, again to pitch and again to swing.
+Pick Baseball, or open `/?sport=derby`. Everyone gets the same six pitches, and the batter changes
+after each one. Someone who joins late bats from the pitch the others have got to.
 
-Each run has the same six pitches. Clear the wall between the yellow poles for one point, or the orange section for two. An early swing pulls left, a late one goes right. A faster swing carries farther, but a well-timed moderate one can clear the wall. Meeting the ball off its middle costs distance. The last pitch doubles either award. Play again to chase the best score on this page. Reloading clears it.
+Tap I'm ready, grip the phone securely with both hands, stand side-on and point the top of the phone
+across the plate, where you would meet the ball. Hold still until Bat back appears. That sets which way
+you face. Bring the bat back, then swing through the ball. The phone controls the angle of the bat, and
+the game estimates the position of your hands, taking most of its tilt as you reaching for the ball.
+Only a forward sweep through the pitch counts.
+
+Clear the wall between the yellow poles for one point, or the orange section for two. The last pitch
+doubles either. An early swing pulls the ball, a late one goes the other way. A faster swing carries
+farther, but a well-timed moderate one can clear the wall. Meeting the ball off its middle costs
+distance.
+
+## Working on the game
+
+Under `npm run dev` the page looks and works as it does for players until you press the backtick key
+(`` ` ``) or open it with `?dev`. That turns on the development tools and a panel that lists their keys
+and shows the sensor rate, delay and last swing. Press it again to turn them off. None of it is in
+the production build (`web/game/src/dev.ts`).
+
+- N adds a player with no phone and Shift+N takes one away, to try turns and scores alone.
+- T swings for whoever is up, adding a player if there is none. It makes the readings a phone would, so
+  they go through the same swing detection, prediction and drawing as a real swing. Shift+T chooses the
+  next kind of swing. In golf each press takes a whole swing, or a putt at a good pace on the green. In
+  baseball, press once for a pitch and again to swing.
+- R records test swings. It speaks each cue, then saves the phone's motion and the webcam video to
+  `recordings/`, which git ignores. Press R again to stop early.
+- In golf, W and S change the club, A and D turn the aim, P switches to practice swings, and the
+  left and right arrows choose the hole, or the way to the pin. `[` and `]` open the hole before or
+  after, even during play. 1 to 5 are the hole's views, 6 goes back to the ball and 0 shows off the hole.
 
 For a second dev session, give all four ports distinct values, for example
 `GAME_PORT=5187 CONTROLLER_PORT=5188 GAME_ADDR=127.0.0.1:8087 CONTROLLER_ADDR=127.0.0.1:8088 npm run dev`.
 
 ### Adding sports
 
-The desktop entry point selects a sport and owns the renderer, environment, phone connection and frame loop. Each sport supplies its venue, controls and presentation through `web/game/src/sport.ts`. The phone chooses its controls from the state the game sends. The relay treats actions and state as opaque.
+Joining, turns, permissions, the menus and the final scores are shared. A new sport needs:
+
+- An entry in `web/shared/src/sports.ts`: its name, mascot and picture.
+- A `Sport` in the list at the top of `web/game/src/main.ts`. `web/game/src/sport.ts` says what it must
+  supply: its match, built on `turns.ts`, and its scene. One played in parts, as golf is in holes, also
+  has a score table to show between them.
+- `Screens` for the phone, in `web/controller/src/main.ts`, for what is on it during a turn.
+
+The relay treats actions and state as opaque.
 
 ## Testing on a phone
 
@@ -92,7 +136,12 @@ The phone must also trust the root certificate, `rootCA.pem`, found in the folde
 the QR code on the game page, or open `https://<your-lan-ip>:5181` on the phone. Without the certificate files the controller falls back
 to HTTP, which loads but cannot read sensors.
 
-To try it, open the game on the computer, scan its QR code with the phone, type a name, choose which hand you swing with and tap the button, which also turns on motion. The host picks the hole, on the phone or the computer. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
+School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,
+put the computer on the phone's hotspot and make a new certificate for its new address.
+
+## Golf
+
+The host picks the hole, on the phone or the computer. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
 Play shot, grip the phone like a handle and hold still as if over the ball. Swings do not count before that. The club lines itself up, then
 follows the phone. Tap Cancel or lift the phone to change the shot.
 
@@ -110,25 +159,21 @@ with no drop nearer the hole. A red cross on the map shows where it was lost.
 Everything out of bounds is darker on the map, past a dashed white line.
 Trunks and branches can deflect the ball, and leaves slow it down.
 
-With more than one player, everyone tees off in turn, then whoever is farthest from the hole plays. Only the phone
-of whoever's turn it is can swing. Each player's ball and marker have their color. Redo shot takes a shot back until the next
-player starts theirs. A player who reaches twice par picks up. If a phone drops out, wake it or scan the code again to
-carry on, or skip its turn. The first phone to join is the host's. Only it has buttons to start, pick the hole, go to the
-next one, skip a turn, restart the hole or end the round, and the game ignores anyone else who asks. Anyone who joins during a hole plays from the next one. The button in the
-computer's corner, or Escape, opens a menu to add or remove players, restart the hole or end the round.
-Left-handed swings are read as the mirror image of right-handed ones, and have yet to be tested on recorded ones.
+With more than one player, everyone tees off in turn, then whoever is farthest from the hole plays.
+Each player's ball and marker have their color. Redo shot takes a shot back until the next player
+starts theirs. A player who reaches twice par picks up. Anyone who joins during a hole plays from the
+next one.
 
 While a hole is being picked, the camera shows it off behind a panel with its map and details. The
-arrows or numbers there, or the arrow keys, choose another, which loads once you rest on it. Choose nine holes or
+arrows or numbers there choose another, which loads once you rest on it. Choose nine holes or
 only this one, then press Play to go to the tee. Between holes the same view plays for ten seconds and then
-goes there by itself. On the keyboard, W and S change the club, and A and D the
-direction. In development they also start a hole without a phone. Press I to show the sensor rate, delay and last swing.
+goes there by itself.
 
 Next hole, on the phone or the scorecard, goes on through the nine holes and keeps score to par. After
 the last comes the total, then a new round. Nine holes start from the one picked and come back around to it.
 
 A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
-`?hole=horseshoe-bay`. With `npm run dev`, `[` and `]` open the hole before or after, even during play:
+`?hole=horseshoe-bay`:
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |
@@ -142,28 +187,9 @@ A practice par 3 opens by default. A hole's name in the game's address opens it 
 | 8    | `broken-canyon`   | 5   | Over a canyon twice, then onto a rock tower        |
 | 9    | `the-falls`       | 5   | Up three terraces to a green between waterfalls    |
 
-Every hole starts aimed straight at the pin, which is not always the best way to play it. At the ball, where
-there are other ways, the left and right arrow keys choose. Each hole is one
+Every hole starts aimed straight at the pin, which is not always the best way to play it. Each hole is one
 file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mountains get them from
 `mountains.ts`, which carves them as the hole loads.
 
 The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
 swing set the distance.
-
-In development, T swings without a phone in either sport. It makes the readings a phone would, so
-they go through the same swing detection, prediction and drawing as a real swing. Shift+T chooses
-the next kind of swing and shows what each one measured in the corner. I shows or hides that.
-
-- Golf: each press takes a whole swing at the ball. Choose from straight, hook, slice and half. On the
-  green it putts at a good pace. Press P first to practice them instead.
-- Home Run Derby: press once for a pitch and again to swing. The barrel gets to the plate 150 ms after
-  the press, or 375 ms for the easy swing. Choose from full, easy, under the ball and over it.
-
-Press 1 to 5 in golf, in development only, for the hole's views, 6 to go back to the ball and
-0 to show off the hole again.
-
-Press R in either sport, in development only, to record test swings. It speaks each cue, then saves the
-phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.
-
-School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,
-put the computer on the phone's hotspot and make a new certificate for its new address.

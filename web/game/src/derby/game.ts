@@ -1,164 +1,240 @@
-import type { DerbyState } from 'shared/derby';
+import type { Action, BatState, Call } from 'shared/derby/messages';
 import * as T from 'three';
 import { random } from '../graphics/random';
 import { flightTrail } from '../graphics/trail';
-import { recorder } from '../recorder';
-import type { Sport, SportContext } from '../sport';
-import { testSwing } from '../testSwing';
-import { park } from './park';
-import { drawnRadius, fence, hit, miss, pitches, radius, score, step, type Result } from './rules';
+import { keep, kept } from '../keep';
+import type { Player } from '../party';
+import type { Scene, Sport, SportContext } from '../sport';
 import { derbyHud, feet, type Phase } from './hud';
+import { derbyMatch, type DerbyMatch, type Match } from './match';
+import { park } from './park';
+import {
+  drawnRadius,
+  fence,
+  hit,
+  miss,
+  pitches,
+  radius,
+  step,
+  window as opening,
+  type Result,
+} from './rules';
 import { batSwing, pitchAt } from './swing';
-import { batPose, level, load, swings } from './testSwings';
 import './style.css';
 
 // Metres the ball goes before the camera leaves the plate after it.
 const leaving = 14;
 // The camera never cuts.
 const nowhere: T.Vector3[] = [];
-const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`;
+// The most seconds off time that a hit can be.
+const latest = 0.22;
+const sides = ['left', 'center', 'right'];
+// What to do about a miss.
+const advice: Record<string, string> = {
+  'No swing': 'Swing as it gets to you',
+  'Too slow': 'Swing faster',
+  Early: 'Swing later',
+  Late: 'Swing sooner',
+  'Too high': 'Swing lower',
+  'Too low': 'Swing higher',
+};
+const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
-export async function derby({
-  scene,
-  camera,
-  pose,
-  focus,
-  showCode,
-  painted,
-  send,
-  test: feed,
-  splash,
-  phoneHere,
-}: SportContext): Promise<Sport> {
-  await painted;
-  document.title = 'Home Run Derby · Motion Sports';
+export function derby(context: SportContext): Sport {
+  const match = derbyMatch((context.saved ?? undefined) as Match | undefined),
+    state = match.match;
+  let playable: ReturnType<typeof derbyGame> | undefined;
+  // The pitch they are at, from 1. Once it is over it is still theirs until the next turn.
+  const pitchNow = () => {
+    const taken = match.turn()?.results.length ?? 0;
+    return Math.min(pitches.length, match.unplayed() ? taken + 1 : Math.max(1, taken));
+  };
+  return {
+    match,
+    describe() {
+      const pitch = `Pitch ${pitchNow()} of ${pitches.length}`,
+        final = state.stage === 'final';
+      return {
+        at: pitch,
+        heading: final ? 'Breakwater Park' : pitch,
+        late: 'Next game',
+        headline: final && !match.group() ? playable?.headline() : undefined,
+        standings: match.standings().map(({ id, points: score, longest, done, ...row }) => ({
+          id,
+          place: row.place,
+          tied: row.tied,
+          score: `${score}`,
+          detail: longest ? feet(longest) : '',
+          summary: points(score) + (longest ? ` · Longest ${feet(longest)}` : ''),
+          note: '',
+          finished: done,
+        })),
+      };
+    },
+    open: context.begin,
+    act(given, from) {
+      const action = given as Action;
+      if (action.do === 'pitch' && state.stage === 'play' && from.id === state.turn)
+        playable?.pitch();
+    },
+    load() {
+      const made = (playable = derbyGame(context, match));
+      return Promise.resolve({
+        ...made.scene,
+        tools: import.meta.env.DEV
+          ? async () => (await import('./tools')).derbyTools(made.phase, made.pitch)
+          : undefined,
+      });
+    },
+  };
+}
+
+// Joins the batter's swing, the ball, the park, the screen and the phone.
+function derbyGame(
+  { scene, camera, focus, party, send, changed, advance, splash, lined, note }: SportContext,
+  match: DerbyMatch,
+) {
   const { venue, machine, ball, bat, fans, sparks, target } = park(scene);
   const trail = flightTrail(scene, step),
-    swing = batSwing();
-  const hud = derbyHud();
-  const { button, prompt, cursor } = hud;
-  const shot = document.querySelector<HTMLElement>('#shot')!;
-  // Real swings to tune the bat's path and the hit against.
-  const recordings = recorder(
-    [
-      ['Full swing', 10],
-      ['Easy swing', 5],
-      ['High pitch', 3],
-      ['Low pitch', 3],
-      ['Waggle and load, no swing', 3],
-    ],
-    'Hold the bat still where you would meet the ball. At the beep, load and swing.',
-  );
-  // A swing to try without a phone. It goes through all that a real one does.
-  const test = testSwing(feed, batPose);
-  let chosen = 0,
-    // One swing a pitch.
-    swingSent = false;
-  function swingTest() {
-    if (phase === 'intro' || phase === 'final') advance();
-    if (phase === 'ready') {
-      advance(true);
-      test.play(level);
-    } else if (phase === 'pitch' && test.playing() && !swingSent) {
-      swingSent = true;
-      test.play(swings[chosen].keys);
-    }
-  }
-  function chooseTest() {
-    chosen = (chosen + 1) % swings.length;
-    const { name, reach } = swings[chosen];
-    shot.hidden = false;
-    shot.textContent = `T: ${name}, at the plate ${Math.round(1000 * reach)} ms after the press`;
-  }
-  let phase: Phase = 'intro',
-    usingPhone = false,
-    calibrated = false;
-  // How the phone was held when Pitch was tapped, and whether it has moved since.
+    swing = batSwing(),
+    hud = derbyHud();
+  let phase: Phase = 'rest',
+    // Whose turn it is.
+    who: Player | undefined,
+    call: Call | undefined,
+    headline: string | undefined,
+    // Whether the bat follows the phone yet.
+    calibrated = false,
+    // Whether the batter's phone is still to be told of a change, and seconds since it was.
+    stale = true,
+    age = 0;
+  // How the phone is held, and how it was when the batter said they were ready. Then
+  // whether it has moved since.
+  const pose = new T.Quaternion();
   const tapped = new T.Quaternion();
   let raised = false,
     still = 0,
     last = -Infinity,
     // When the last reading from the phone came in.
     heard = -Infinity;
-  const results: Result[] = [];
-  let best = 0,
-    plate = 0,
+  let plate = 0,
     started = 0,
     // Seconds into the flight, which runs slower than the clock near the wall.
     flown = 0,
     // How fast the machine's wheels turn, in radians per second.
     turning = 0,
-    // When the bat met the ball, when the ball came to rest, and when a swing without
-    // a phone began.
+    // When the bat met the ball, and when the ball came to rest.
     struck = 0,
     rested = 0,
-    swung = -Infinity,
     flight: ReturnType<typeof hit>['flight'],
-    pending: Result;
-  let state: DerbyState;
+    pending: Result | undefined;
   const now = () => performance.now() / 1000,
     // How far the ball has gone.
     away = () => Math.hypot(ball.position.x, ball.position.z);
-  const pitch = () => pitches[Math.min(results.length, pitches.length - 1)];
-  function display(title: string, detail = '', button = '') {
-    state = { sport: 'derby', title, detail, button };
-    hud.show(phase, state, results, best, phoneHere);
-    send(state);
+  const results = () => match.entry(who?.id)?.results ?? [],
+    // Which pitch this is, from 0. One that is over is still it until the next turn.
+    index = () =>
+      Math.min(pitches.length - 1, Math.max(0, results().length - Number(phase === 'result'))),
+    pitch = () => pitches[index()],
+    final = () => index() === pitches.length - 1,
+    goal = () => `Bonus over ${sides[pitch().target + 1]}`;
+  const kind = () => {
+    const { duration } = pitch();
+    return duration < 1.05 ? 'Fastball' : duration > 1.26 ? 'Changeup' : 'Standard';
+  };
+  function display() {
+    stale = true;
+    const last = final();
+    hud.show({
+      phase,
+      who: match.group() ? who : undefined,
+      pitch: index(),
+      results: results(),
+      kind: last ? 'Last pitch' : kind(),
+      target: pitch().target,
+      goal: goal(),
+      awards: last ? 'Over the wall 2 · bonus 4' : 'Over the wall 1 · bonus 2',
+      ask:
+        phase === 'align'
+          ? 'Hold still'
+          : phase === 'pitch' && !released
+            ? 'Bat back'
+            : phase === 'ready' && !match.group()
+              ? 'Tap I’m ready on your phone'
+              : '',
+      call,
+      more: call?.points || call?.height ? where : '',
+    });
   }
+  // The side of the field the last ball went to.
+  let where = '';
   function ready() {
-    test.stop();
     phase = 'ready';
     view();
-    const { target: side, duration } = pitch();
-    target(side);
-    const speed = duration < 1.05 ? 'Fastball' : duration > 1.26 ? 'Changeup' : 'Standard';
-    const goal = ['Left · swing early', 'Center · on time', 'Right · swing late'][side + 1];
-    display(
-      results.length === pitches.length - 1 ? 'Double points!' : speed,
-      results.length ? goal : goal + '. Point the top of your phone across the plate.',
-      'Pitch',
-    );
+    target(pitch().target);
+    display();
   }
   let released = false;
   function pitchBall() {
-    released = swingSent = false;
+    released = false;
     phase = 'pitch';
-    plate = now() + (usingPhone ? 1.65 : 1.2) + pitch().duration;
-    if (test.playing()) test.play(load);
-    display('Bat back', 'Swing through the ball');
+    plate = now() + 1.65 + pitch().duration;
+    display();
+    lined();
   }
-  function advance(phone = false) {
-    if (!loaded) return;
-    showCode(false);
-    if (phase === 'intro' || phase === 'final') {
-      results.length = 0;
-      ready();
-    } else if (phase === 'ready') {
-      usingPhone = phone;
-      if (phone) {
-        phase = 'align';
-        still = 0;
-        tapped.copy(pose);
-        raised = false;
-        last = -Infinity;
-        started = now();
-        display(
-          'Bat over the plate',
-          'Point the top of the phone where you would meet the ball. Hold still.',
-        );
-      } else pitchBall();
-    }
-  }
-  function finish(result: Result) {
-    phase = 'result';
+  // The batter is ready, and now has to line up.
+  function align() {
+    if (phase !== 'ready') return;
+    phase = 'align';
+    still = 0;
+    tapped.copy(pose);
+    raised = false;
+    last = -Infinity;
     started = now();
-    results.push(result);
-    display(
-      result.points
-        ? `${result.bonus ? 'Bonus homer' : result.call}  +${result.points}`
-        : result.call,
-      [result.timing, result.distance ? feet(result.distance) : ''].filter(Boolean).join(' · '),
-    );
+    hud.settled(0);
+    display();
+  }
+  // `off` is how many seconds late the bat was, and `under` how far it met the ball beneath
+  // its middle, if it did.
+  function finish(result: Result, off?: number, under?: number) {
+    const [from, to] = opening(pitch().target, who?.left),
+      share = (seconds: number) => T.MathUtils.clamp(0.5 + seconds / (2 * latest), 0, 1);
+    const missed = result.call === 'Miss';
+    where = missed || result.call === 'Foul' ? '' : result.timing;
+    call = {
+      title: result.points ? 'Home run!' : result.call,
+      detail: missed ? (advice[result.timing] ?? '') : feet(result.distance),
+      points: result.points,
+      bonus: result.bonus,
+      ...(off !== undefined && {
+        timing: {
+          at: share(off),
+          from: share(from),
+          to: share(to),
+          word:
+            off >= from && off <= to
+              ? 'Just right'
+              : (Math.min(Math.abs(off - from), Math.abs(off - to)) < 0.06 ? 'A little ' : '') +
+                (off < from ? 'early' : 'late'),
+        },
+      }),
+      ...(under !== undefined && {
+        height: Math.abs(under) < 0.35 ? 'Right on it' : under > 0 ? 'Under it' : 'Over it',
+      }),
+    };
+    if (call.timing) call.timing.word = call.timing.word.replace(/^./, (c) => c.toUpperCase());
+    started = now();
+    if (who) match.played(who.id, result);
+    phase = 'result';
+    // Alone, the only one to beat is yourself.
+    if (match.over() && !match.group()) {
+      const [{ points }] = match.standings(),
+        best = kept('best derby') as number | null;
+      headline = best !== null && points > best ? 'New best!' : undefined;
+      keep('best derby', Math.max(points, best ?? 0));
+    }
+    display();
+    changed();
     if (result.bonus) jackpot();
     if (result.points) celebrate(result.points, result.bonus);
     else if (result.call === 'Off the wall') fans.cheer(0.45);
@@ -211,27 +287,30 @@ export async function derby({
   function strike(
     error: number,
     speed: number,
-    contact?: { y: number; z: number; under: number },
-    late = 0,
+    contact: { y: number; z: number; under: number },
+    late: number,
   ) {
     const played = hit(
-      results.length,
+      index(),
       error,
       speed,
       venue.top ?? venue.height,
       venue.waterline,
       contact,
+      who?.left,
     );
     const off = Math.round(1000 * error);
-    shot.textContent =
-      `${speed.toFixed(0)}°/s · ${Math.abs(off)} ms ${off < 0 ? 'early' : 'late'}` +
-      (contact ? ` · ${contact.under.toFixed(2)} under` : '');
+    if (import.meta.env.DEV)
+      note(
+        `${speed.toFixed(0)}°/s · ${Math.abs(off)} ms ${off < 0 ? 'early' : 'late'} · ${contact.under.toFixed(2)} under`,
+      );
     if (!played.flight) {
-      finish(played.result);
+      finish(played.result, error, contact.under);
       return;
     }
     flight = played.flight;
     pending = played.result;
+    met = [error, contact.under];
     phase = 'flight';
     started = now();
     struck = started - late;
@@ -242,39 +321,10 @@ export async function derby({
     // Up at the crack of the bat, while the stands are still in view.
     fans.cheer(0.5);
     sparks.start(...ball.position.toArray(), 0.55, 0xffe2a8, 0.4);
-    display('');
+    display();
   }
-  prompt.onclick = () => {
-    if (phase === 'ready' && !phoneHere) advance(false);
-  };
-  button.onclick = () => {
-    button.blur();
-    advance();
-  };
-  window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
-    if (!import.meta.env.DEV || repeat || metaKey || ctrlKey) return;
-    if (key === 't') swingTest();
-    if (key === 'T') chooseTest();
-    if (key === 'r') recordings.toggle();
-  });
-  window.addEventListener('keydown', (event) => {
-    if (event.key !== ' ' || event.metaKey || event.ctrlKey) return;
-    event.preventDefault();
-    if (event.repeat) return;
-    if (phase === 'pitch' && !usingPhone) {
-      // Nothing to swing at until the machine lets go.
-      if (!released) return;
-      swung = now();
-      strike(swung - plate, 640);
-    } else if (phase === 'align') ready();
-    else advance();
-  });
   target(0);
-  let loaded = false;
-  const intro = `${pitches.length} pitches`,
-    loading = 'Loading…';
-  button.disabled = true;
-  display('Home Run Derby', intro, loading);
+  let met: [off: number, under: number] = [0, 0];
   const spun = new T.Quaternion(),
     look = new T.Vector3(),
     gaze = new T.Vector3(),
@@ -287,8 +337,9 @@ export async function derby({
   }
   view();
   function resetBat() {
-    bat.position.set(-0.74, 1, 0.05);
-    bat.rotation.set(0.5, 0, 0.45);
+    const side = who?.left ? -1 : 1;
+    bat.position.set(-0.74 * side, 1, 0.05);
+    bat.rotation.set(0.5, 0, 0.45 * side);
   }
   resetBat();
   // Follow the ball. It leaves the bat at once and at its true speed, and slows only where it
@@ -346,33 +397,79 @@ export async function derby({
         .add(wanted.set(Math.sin(time * 95), Math.cos(time * 80), 0).multiplyScalar(4 * knock)),
     );
     focus.set(x, Math.max(0, venue.height(x, z)), z);
-    if (phase === 'flight') hud.distance(feet(gone));
+    if (phase === 'flight') hud.distance(gone);
   }
-  return {
+  function bats(): BatState {
+    return {
+      // While resting there is nobody to send it to.
+      phase: phase === 'rest' ? 'ready' : phase,
+      pitch: index() + 1,
+      kind: kind() + (final() ? ' · Double points' : ''),
+      goal: goal(),
+      released,
+      call,
+    };
+  }
+  // Nobody is batting. The ball goes away.
+  function clear() {
+    phase = 'rest';
+    who = call = flight = undefined;
+    trail.hide();
+    display();
+  }
+  const wide = () => phase === 'rest' || match.match.stage !== 'play';
+  display();
+
+  const shown: Scene = {
     venue,
     weather: { time: 17 * 60 + 40, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
-    connect() {
-      send(state);
+    take(entry) {
+      const player = party.get(entry?.id);
+      flight = headline = undefined;
+      trail.hide();
+      const changed = player !== who;
+      who = player;
+      if (!who) {
+        clear();
+        return;
+      }
+      if (changed) {
+        call = undefined;
+        swing.hand(who.left);
+        calibrated = false;
+        resetBat();
+      }
+      ready();
     },
-    disconnect() {
-      calibrated = false;
-      if (usingPhone && (phase === 'align' || phase === 'pitch')) ready();
+    phase: () =>
+      phase === 'result' ? 'over' : phase === 'pitch' || phase === 'flight' ? 'moving' : 'ready',
+    clear,
+    tour: () => undefined,
+    play: () => undefined,
+    touring: () => match.match.stage !== 'play',
+    refresh: display,
+    hello() {
+      stale = true;
     },
-    align() {
+    showing: () => ({
+      swing: phase === 'align' || phase === 'pitch' || phase === 'flight',
+      between: match.group() && phase === 'result',
+    }),
+    hand(left) {
+      swing.hand(left);
+      resetBat();
+    },
+    align(phone) {
+      pose.copy(phone);
       swing.calibrate(pose);
       calibrated = true;
-      recordings.calibrated();
+      lined();
     },
-    action(action) {
-      const command = (action as { do?: string }).do;
-      if (command === 'hello') send(state);
-      if (command === 'pitch') advance(true);
-    },
-    motion(m, late) {
+    motion(phone, m, late) {
+      pose.copy(phone);
       heard = now();
-      recordings.motion(m);
       if (phase === 'align') {
         const dt = m.time - last;
         last = m.time;
@@ -383,12 +480,13 @@ export async function derby({
         still = level && dt > 0 && dt < 100 && Math.hypot(...m.rotationRate) < 18 ? still + dt : 0;
         // Wait longer on a phone that has not moved since the tap. The player may still be
         // looking at it.
-        if (still >= (raised ? 400 : 1500)) {
+        const wait = raised ? 400 : 1500;
+        hud.settled(still / wait);
+        if (still >= wait) {
           swing.calibrate(pose);
-          recordings.calibrated();
           pitchBall();
         }
-      } else if (phase === 'pitch' && usingPhone) {
+      } else if (phase === 'pitch') {
         const contact = swing.read(
           pose,
           m.time,
@@ -399,19 +497,25 @@ export async function derby({
         if (contact) strike(contact.error, contact.speed, contact, Math.max(0, late));
       }
     },
-    frame(delta, likely, connected) {
+    frame(delta, likely) {
       const time = now(),
         seconds = Math.min(0.1, delta);
+      // Ended early.
+      if (match.match.stage !== 'play' && phase !== 'rest') clear();
       fans.update(seconds);
       sparks.update(seconds);
-      if (connected !== phoneHere) {
-        phoneHere = connected;
-        hud.show(phase, state, results, best, phoneHere);
+      // The phone is told again now and then, in case a message was lost.
+      age += delta;
+      if ((stale || age > 1) && who?.connected && phase !== 'rest') {
+        stale = false;
+        age = 0;
+        send({ bat: bats() }, who.slot);
       }
-      if (!loaded) {
-        loaded = true;
-        button.disabled = false;
-        display('Home Run Derby', intro, 'Step up');
+      // A phone that has gone gets the pitch again.
+      if ((phase === 'align' || phase === 'pitch') && !who?.connected) {
+        ready();
+        // Or to someone else, if its player has left.
+        if (!who || who.gone) advance();
       }
       machine.lamp.emissive.setHex(
         phase === 'pitch' &&
@@ -422,75 +526,65 @@ export async function derby({
       );
       // Up to speed for a pitch, and idling between them.
       turning = T.MathUtils.damp(turning, phase === 'pitch' ? 38 : 3, 2.5, seconds);
-      const left = pitches.length - results.length;
+      const left = pitches.length - results().length;
       if (phase !== 'pitch' && phase !== 'flight') machine.feed(-Infinity, left);
       machine.spin(turning * seconds);
       if (!flight) ball.rotation.set(time * 4, 0, time * 2);
-      const wide = phase === 'intro' || phase === 'final';
-      bat.visible = !wide && (!flight || away() < leaving);
+      const far = wide();
+      bat.visible = !far && (!flight || away() < leaving);
       // A ball that was missed carries on past.
       const passing = phase === 'result' && time - plate < 0.3;
       ball.visible = phase === 'pitch' || passing;
-      const tracking =
-        calibrated && likely && (phase === 'ready' || phase === 'align' || usingPhone);
       // Until the player has lined up, the bat is straight across whichever way they face.
-      if (phase === 'align' && likely) swing.calibrate(likely);
-      if (tracking && !wide) swing.draw(likely, bat, delta);
-      // Follow through after a swing without a phone.
-      if (!tracking && time - swung < 3 && (phase === 'flight' || phase === 'result'))
-        bat.rotation.set(0, Math.min(2, (time - swung) * 9), -1.57);
-      if (wide) {
+      if (phase === 'align' && likely) {
+        swing.calibrate(likely);
+        calibrated = true;
+      }
+      if (calibrated && likely && !far) swing.draw(likely, bat, delta);
+      if (far) {
         focus.set(0, 0, 0);
         const turn = Math.sin(time * 0.1);
         camera.position.set(9 * turn, 9 + 1.5 * Math.cos(time * 0.13), 17);
         camera.lookAt(-14 - 12 * turn, 8, -90);
-      } else if (phase === 'ready') {
-        if (!tracking) resetBat();
       } else if (phase === 'align') {
         if (time - started > 10) ready();
       } else if (phase === 'pitch') {
         const error = time - plate;
         if (error >= -pitch().duration && !released) {
           released = true;
-          display('Swing through the ball', 'Watch the computer.');
+          display();
         }
-        cursor.style.left = T.MathUtils.clamp(50 + (error * 100) / 0.68, 0, 100) + '%';
         ball.scale.setScalar(pitchAt(error, pitch().duration, ball.position));
         machine.feed(error + pitch().duration, left, ball);
         if (error > 0.35) {
           // A phone that went quiet gets the pitch again.
-          if (usingPhone && time - heard > 0.5) ready();
-          else finish(miss(usingPhone ? swing.feedback() : 'No swing'));
+          if (time - heard > 0.5) ready();
+          else {
+            const why = swing.feedback();
+            finish(miss(why), why === 'Early' ? -latest : why === 'Late' ? latest : undefined);
+          }
         }
       } else if (phase === 'flight' && flight) {
         fly(flight, seconds);
         machine.feed(time - plate + pitch().duration, left, ball);
-        if (flown >= flight.called) finish(pending);
+        if (flown >= flight.called && pending) finish(pending, ...met);
       } else if (phase === 'result') {
         if (flight) fly(flight, seconds);
         else if (passing) pitchAt(time - plate, pitch().duration, ball.position);
         // Longer for a home run, to see the fireworks.
         // A long roll need not hold up the next pitch.
         if (flight && flown < flight.stopped && time - started < 7) return;
-        if (time - started <= (results[results.length - 1].points ? 3.4 : 1.9)) return;
+        if (time - started <= (call?.points ? 3.4 : match.group() ? 2.6 : 1.9)) return;
         if (flight && time - rested < 0.8) return;
-        flight = undefined;
-        trail.hide();
-        if (results.length < pitches.length) ready();
-        else {
-          test.stop();
-          phase = 'final';
-          const { points, homers, longest } = score(results);
-          const record = points > best;
-          best = Math.max(best, points);
-          if (record) celebrate(4);
-          display(
-            record ? 'New best!' : 'Round over',
-            `${count(points, 'point')} · ${count(homers, 'homer')} · Longest ${feet(longest)}`,
-            'Play again',
-          );
-        }
+        advance();
+        if (match.match.stage === 'final' && (headline || match.group())) celebrate(4);
       }
     },
+  };
+  return {
+    scene: shown,
+    pitch: align,
+    headline: () => headline,
+    phase: () => phase,
   };
 }

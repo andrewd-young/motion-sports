@@ -221,7 +221,7 @@ export function golfHud() {
         : now.turn
           ? `Aim ${turnName(now.turn)}`
           : mode === 'choose' && route
-            ? `${route} · ← → to change`
+            ? route
             : '',
     );
     find('#slope-key').hidden = !(putting && now.slopes);
@@ -281,8 +281,6 @@ export function golfHud() {
   }
 
   return {
-    // Pressed to play the hole again.
-    again: find<HTMLButtonElement>('#again'),
     map(next: HoleMap) {
       hole = next;
       map.hole(hole);

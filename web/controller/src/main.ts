@@ -1,6 +1,11 @@
+import type { State } from 'shared/group';
 import { connect, version, type Message, type Refusal } from 'shared/socket';
+import { sportIds, sports, type SportId } from 'shared/sports';
+import { derby } from './derby';
 import { golf } from './golf/golf';
+import { groupScreens } from './group';
 import { load, newId, store } from './join';
+import { room, type Screens } from './room';
 import { show } from './screens';
 import { allowSensors, keepAwake, readSensors } from './sensors';
 
@@ -15,6 +20,8 @@ const patience = 3;
 // Seconds to keep asking for a room that the server does not know, which may only mean that
 // the server has just started again and the game is not back yet.
 const returning = 30;
+// Milliseconds to believe that the game is only loading.
+const loadsWithin = 30_000;
 
 const refusals: Record<Exclude<Refusal, 'name' | 'old'>, string> = {
   code: 'Wrong code. Check the big screen',
@@ -52,13 +59,56 @@ let link: ReturnType<typeof connect> | undefined,
   // The screen the game was last told of.
   told: string | undefined;
 
-const sport = golf(
-  (action) => {
-    link?.send({ type: 'action', action });
+const send = (action: object) => {
+  link?.send({ type: 'action', action });
+};
+const people = room(),
+  screens: Record<SportId, Screens> = {
+    golf: golf(send, update, people),
+    derby: derby(send, update, people),
   },
-  update,
-  closeMenu,
-);
+  shared = groupScreens(people, send, {
+    changed: update,
+    closeMenu,
+    ready: () => {
+      sport.ready();
+    },
+    call: () => sport.call(),
+  });
+let sport = screens.golf,
+  // When the game left for another page, until it is back, and for what.
+  left = -Infinity,
+  leaving: State['loading'];
+function play(id: SportId) {
+  if (sport !== screens[id]) sport.forget();
+  sport = screens[id];
+  for (const each of sportIds) document.body.classList.toggle(each, each === id);
+}
+const loading = () => performance.now() - left < loadsWithin;
+// What the game says, which is different after every page it opens.
+function forget() {
+  people.forget();
+  sport.forget();
+}
+function take(state: State) {
+  const { group } = state;
+  if (state.loading) {
+    left = performance.now();
+    leaving = state.loading;
+    if (leaving.sport in sports) play(leaving.sport);
+  }
+  if (group) {
+    // The page that is leaving may have more to say, but nothing it said is kept.
+    if (!people.group()) left = -Infinity;
+    if (!loading()) play(group.sport);
+    if (people.set(group)) sport.turn();
+  }
+  sport.state(state);
+}
+function screen() {
+  if (slot === undefined || !game || loading() || !people.me()) return;
+  return sport.screen() ?? (people.mine() ? undefined : shared.screen());
+}
 
 function greeting(more: { slot?: number; new?: boolean } = {}): Message {
   const { code = '', id = '', name } = saved;
@@ -83,7 +133,7 @@ function leave(why = '') {
   link = slot = place = undefined;
   clearTimeout(again);
   belonged = menuOpen = game = false;
-  sport.forget();
+  forget();
   element('#refusal').textContent = why;
   update();
 }
@@ -103,20 +153,24 @@ function receive(message: Message) {
       refuse(message.reason, message.slot);
       return;
     case 'game':
-      if (game && !message.here) sport.forget();
+      if (game && !message.here) forget();
       game = message.here;
       if (game) hello();
       break;
     case 'state':
-      sport.state(message.state);
+      take(message.state as State);
       break;
   }
   update();
 }
 function hello() {
   if (slot === undefined) return;
-  sport.hello(slot);
-  sport.hand(saved.left);
+  people.as(slot);
+  send({ do: 'hello' });
+  sayHand();
+}
+function sayHand() {
+  send({ do: 'hand', left: saved.left });
 }
 function refuse(reason: Refusal, other: number | null) {
   if (reason === 'name' && other !== null) {
@@ -162,23 +216,28 @@ function update() {
     return;
   }
   const online = slot !== undefined,
-    loading = online ? sport.loading() : undefined,
     [title, more] = !online
       ? ['Reconnecting', '']
-      : (loading ?? (game ? ['Connecting', ''] : ['Open the game', 'on your computer']));
+      : loading() && leaving
+        ? [leaving.title, leaving.detail]
+        : game
+          ? ['Connecting', '']
+          : ['Open the game', 'on your computer'];
   element('#wait h1').textContent = title!;
   element('#wait p').textContent = more!;
-  const playing = online && game && sport.screen();
+  const playing = screen();
   // A turn closes the menu, as does anything else new to see.
-  if (playing && playing !== under && !['lobby', 'watch'].includes(playing)) menuOpen = false;
-  if (!menuOpen) under = playing || undefined;
-  const screen = silent >= patience ? 'blocked' : playing && menuOpen ? 'menu' : playing;
-  show(screen || 'wait');
-  if (playing) sport.paint();
-  if (menuOpen) sport.menu();
-  if (playing && screen && screen !== 'menu' && screen !== told) {
-    told = screen;
-    sport.showing(screen);
+  if (playing && playing !== under && !['lobby', 'sports', 'watch'].includes(playing))
+    menuOpen = false;
+  if (!menuOpen) under = playing;
+  const shown = silent >= patience ? 'blocked' : playing && menuOpen ? 'menu' : playing;
+  show(shown ?? 'wait');
+  sport.paint(playing);
+  if (playing) shared.paint(playing);
+  if (menuOpen) shared.menu();
+  if (playing && shown && shown !== 'menu' && shown !== told) {
+    told = shown;
+    send({ do: 'showing', screen: shown });
   }
 }
 
@@ -206,6 +265,7 @@ press('#other', () => {
 
 function setHand(left: boolean) {
   saved.left = left;
+  document.body.classList.toggle('left', left);
   for (const pair of document.querySelectorAll('#setup .hands, #menu .hands'))
     [...pair.children].forEach((button, i) => {
       button.setAttribute('aria-pressed', `${!i === left}`);
@@ -216,14 +276,14 @@ for (const pair of document.querySelectorAll('#setup .hands, #menu .hands'))
     button.addEventListener('click', () => {
       setHand(!i);
       store(saved);
-      sport.hand(saved.left);
+      sayHand();
     });
   });
 
 press('.menu', () => {
   menuOpen = true;
   rename.value = saved.name;
-  sport.menu(true);
+  shared.menu(true);
   update();
 });
 function closeMenu() {
@@ -267,9 +327,9 @@ async function turnOn() {
   readSensors((frame, orientation, time) => {
     frames++;
     // The others are only checked, so that blocked motion shows before their turn.
-    if (!sport.moves()) return;
+    if (!people.mine()) return;
     link?.sendMotion(frame);
-    sport.pose(orientation, time);
+    sport.pose?.(orientation, time);
   });
   document.addEventListener('visibilitychange', () => void keepAwake());
   update();
@@ -281,7 +341,7 @@ setInterval(() => {
   // A hidden page is sent no motion, which is not a fault.
   silent = !started || frames || document.visibilityState !== 'visible' ? 0 : silent + 1;
   frames = 0;
-  if (game && !sport.screen() && !sport.loading()) hello();
+  if (game && !screen() && !loading()) hello();
   // Say it again now and then, for a game that has just opened or missed it.
   told = undefined;
   update();
@@ -292,6 +352,7 @@ document.addEventListener('contextmenu', (event) => {
   event.preventDefault();
 });
 
+play('golf');
 setHand(saved.left);
 nameField.value = saved.name;
 // Scanned, so there is no code to type.

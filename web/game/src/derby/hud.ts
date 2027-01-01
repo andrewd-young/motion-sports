@@ -1,32 +1,50 @@
-import { baseball, type DerbyState } from 'shared/derby';
-import { pitches, score, type Result } from './rules';
+import type { Call } from 'shared/derby/messages';
+import { badge, nameTag, type Person } from 'shared/party';
+import { pitches, type Result } from './rules';
 
-export type Phase = 'intro' | 'ready' | 'align' | 'pitch' | 'flight' | 'result' | 'final';
+export type Phase = 'rest' | 'ready' | 'align' | 'pitch' | 'flight' | 'result';
 
 // Baseball is measured in feet.
-export const feet = (metres: number) => Math.round(metres * 3.281) + '\u00a0ft';
+export const feet = (metres: number) => `${Math.round(metres * 3.281)}\u00a0ft`;
 
+const write = (element: Element, text: string) => {
+  if (element.textContent !== text) element.textContent = text;
+};
+
+export interface Shown {
+  phase: Phase;
+  // Who is batting, when there are several.
+  who?: Person;
+  // From 0.
+  pitch: number;
+  results: readonly (Result | null)[];
+  kind: string;
+  // The side of the field that is worth more.
+  target: number;
+  goal: string;
+  awards: string;
+  // What to do next.
+  ask: string;
+  call?: Call;
+  // Something more about the call, for the corner.
+  more: string;
+}
+
+// What baseball draws over the scene: the pitch to come, where it is worth more, and how it
+// went. Nothing covers the pitch itself.
 export function derbyHud() {
   const hud = document.createElement('section');
   hud.id = 'derby';
   hud.innerHTML = `
- <div class="pill stat"></div>
- <section class="panel play-card">
-   <h2></h2><div class="body">
-   <p class="metric"></p><p class="choice"></p><p class="note"></p>
-   <div class="innings"></div></div>
+ <section class="panel play-card" hidden>
+   <h2></h2>
+   <div class="body">
+     <p class="metric"></p><p class="choice"></p><p class="note"></p>
+     <div class="innings" aria-hidden="true"></div>
+   </div>
  </section>
- <section class="panel summary">
-   ${baseball}<h2>Breakwater Park</h2>
-   <div class="body"><h3></h3><div class="copy"></div>
-    <div class="awards"><p>Over the wall<span>1 pt</span></p>
-     <p class="bonus">Over the orange<span>2 pts</span></p></div>
-    <p class="cue"></p><button class="primary"></button></div>
- </section>
- <div class="result-banner"></div>
- <div class="pill play-prompt"></div>
- <section class="panel field">
-   <svg viewBox="-106 -4 212 135" aria-label="Bonus section">
+ <section class="panel field" hidden>
+   <svg viewBox="-106 -4 212 135" role="img">
     <path d="M0 122L-87 35A123 123 0 0 1 87 35Z" fill="#7bbe56" stroke="white" stroke-width="3"/>
     <g fill="none" stroke="#1e5b3c" stroke-width="15" transform="translate(0 122)">
      <path d="M-81  -81A115 115 0 0 1 -31 -111"/>
@@ -37,85 +55,80 @@ export function derbyHud() {
     <path d="M0 122L-87 35 M0 122L87 35" stroke="white" stroke-width="2"/>
     <path d="M-5 117h10v6l-5 4-5-4Z" fill="white"/>
    </svg>
-   <div class="timing"><b></b><i></i></div>
-   <div class="ends"><span>Early</span><span>Late</span></div>
  </section>`;
-  document.body.append(hud);
+  document.querySelector('#prompt')!.before(hud);
   const find = (s: string) => hud.querySelector<HTMLElement>(s)!;
-  const button = hud.querySelector('button')!,
-    cursor = find('.timing i'),
-    prompt = find('.play-prompt');
-  const strip = find('.innings');
-  const slots = pitches.map(() => strip.appendChild(document.createElement('span')));
-  let shown = '';
+  const card = find('.play-card'),
+    title = find('h2'),
+    metric = find('.metric'),
+    choice = find('.choice'),
+    note = find('.note'),
+    field = find('.field'),
+    walls = field.querySelectorAll('g path'),
+    strip = find('.innings'),
+    slots = pitches.map(() => strip.appendChild(document.createElement('span')));
+  const prompt = document.querySelector<HTMLElement>('#prompt')!,
+    ringBox = prompt.querySelector('svg')!,
+    ring = prompt.querySelector('circle + circle')!,
+    banner = document.querySelector<HTMLElement>('#banner')!,
+    [headline, chip] = banner.children;
+  let named = '',
+    share = -1;
   return {
-    button,
-    prompt,
-    cursor,
     // How far a ball in the air has gone.
-    distance(text: string) {
-      if (text === shown) return;
-      shown = prompt.textContent = text;
+    distance(metres: number) {
+      write(metric, feet(metres));
     },
-    show(phase: Phase, state: DerbyState, results: Result[], best: number, phone: boolean) {
-      const wide = phase === 'intro' || phase === 'final',
-        result = phase === 'result';
-      const { homers, points, longest } = score(results);
-      const index = Math.min(results.length - Number(result), pitches.length - 1);
-      const pitch = pitches[index];
-      hud.className = phase;
-      hud.classList.toggle('phone', phone);
-      find('.stat').textContent = wide
-        ? 'Best · ' + best + ' pts'
-        : homers + ' HR  ·  ' + points + (points === 1 ? ' pt' : ' pts');
-      find('.summary').hidden = !wide;
-      find('.play-card').hidden = wide;
-      find('.field').hidden = wide || result || phase === 'flight';
-      find('.result-banner').hidden = !result;
-      prompt.hidden = wide || result;
-      shown = '';
-      if (wide) {
-        find('h3').textContent = state.title;
-        find('.copy').textContent = state.detail;
-        find('.awards').hidden = phase !== 'intro';
-        // The phone has the button, so point to it there.
-        const cue = phone && !button.disabled;
-        find('.cue').hidden = !cue;
-        find('.cue').textContent = `Tap ${state.button} on your phone`;
-        button.hidden = cue;
-        button.textContent =
-          phase === 'intro' && !button.disabled ? 'Play without a phone' : state.button;
-      } else {
-        find('.play-card h2').textContent = 'Pitch ' + (index + 1) + ' of ' + pitches.length;
-        find('.metric').textContent = points + (points === 1 ? ' pt' : ' pts');
-        find('.choice').textContent = result
-          ? results[index].timing
-          : ['Left field', 'Center field', 'Right field'][pitch.target + 1];
-        find('.note').textContent = result
-          ? 'Longest · ' + feet(longest)
-          : index === pitches.length - 1
-            ? 'Double points'
-            : 'Bonus zone';
+    // The ring fills while the batter holds still.
+    settled(part: number) {
+      const now = Math.round(100 * Math.min(1, part));
+      if (now === share) return;
+      share = now;
+      ring.setAttribute('visibility', now ? 'visible' : 'hidden');
+      ring.setAttribute('stroke-dasharray', `${now} 999`);
+    },
+    show(now: Shown) {
+      const { phase, who, pitch, results, call } = now,
+        waiting = phase === 'ready' || phase === 'align',
+        done = phase === 'result';
+      card.hidden = phase === 'rest' || phase === 'pitch';
+      field.hidden = !waiting;
+      prompt.hidden = !now.ask;
+      write(prompt.querySelector('span')!, now.ask);
+      ringBox.toggleAttribute('hidden', phase !== 'align');
+      banner.hidden = !done;
+      const heading = `Pitch ${pitch + 1} of ${pitches.length}`,
+        key = `${who?.number} ${who?.name} ${heading}`;
+      if (key !== named) {
+        named = key;
+        title.replaceChildren(
+          ...(who ? [badge(who.number), nameTag(who.name), ' · '] : []),
+          heading,
+        );
+      }
+      strip.hidden = !waiting;
+      if (waiting) {
+        write(metric, now.kind);
+        write(choice, now.goal);
+        write(note, now.awards);
         slots.forEach((slot, i) => {
-          slot.className = results[i]?.points ? 'scored' : i === index ? 'current' : '';
-          slot.textContent = results[i] ? String(results[i].points) : '';
+          slot.className = results[i]?.points ? 'scored' : i === pitch ? 'current' : '';
+          write(slot, results[i] ? `${results[i].points}` : '');
         });
-        const banner = find('.result-banner');
-        banner.textContent = state.title;
-        banner.classList.toggle('bonus', result && results[index].bonus);
-        if (result) banner.appendChild(document.createElement('small')).textContent = state.detail;
-        prompt.textContent = result
-          ? ''
-          : phase === 'ready'
-            ? state.title + ' · ' + (phone ? `Tap ${state.button} on your phone` : 'Space to pitch')
-            : state.title;
-        find('.field')
-          .querySelectorAll('g path')
-          .forEach((path, i) =>
-            path.setAttribute('stroke', i === pitch.target + 1 ? '#ff732e' : '#1e5b3c'),
-          );
-        find('.timing b').style.left = 50 + (pitch.target * 100) / 6 + '%';
-        cursor.hidden = phase !== 'pitch';
+        walls.forEach((wall, i) => {
+          wall.setAttribute('stroke', i === now.target + 1 ? '#ff732e' : '#1e5b3c');
+        });
+        field.querySelector('svg')!.setAttribute('aria-label', now.goal);
+      } else if (phase === 'flight') {
+        write(choice, '');
+        write(note, '');
+      } else if (done && call) {
+        write(metric, call.detail);
+        write(choice, now.more);
+        write(note, call.bonus ? 'Over the bonus section' : '');
+        write(headline, call.title);
+        write(chip, call.points ? `+${call.points}` : '');
+        banner.classList.toggle('bonus', call.bonus);
       }
     },
   };

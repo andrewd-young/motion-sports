@@ -5,8 +5,8 @@ import { golfMatch, type Match } from './golfMatch.ts';
 const ids = ['Mika', 'Theo', 'Ana'];
 function start(people = ids, holes = ['one', 'two', 'three'], par = 4) {
   const match = golfMatch();
-  match.begin(holes, people);
-  match.arrive(par, people);
+  match.begin(people, holes);
+  match.arrive(people, par);
   match.advance();
   return match;
 }
@@ -46,7 +46,7 @@ void test('the best score tees off first on the next hole, and ties keep their o
   play(match, 0, 3);
   play(match, 0, 5);
   match.onward();
-  match.arrive(3, ids);
+  match.arrive(ids, 3);
   assert.equal(match.hole(), 'two');
   match.advance();
   assert.equal(turn(match), 'Theo');
@@ -120,13 +120,13 @@ void test('a shot can be taken back, even the last', () => {
 
 void test('someone who joins late starts on the next hole', () => {
   const match = start(['Mika', 'Theo']);
-  assert.equal(match.arrive(4, [...ids]), true, 'nobody has played yet');
+  assert.equal(match.arrive([...ids], 4), true, 'nobody has played yet');
   play(match, 0, 4);
-  assert.equal(match.arrive(4, [...ids, 'Sam']), false);
+  assert.equal(match.arrive([...ids, 'Sam'], 4), false);
   play(match, 0, 5);
   play(match, 0, 5);
   match.onward();
-  match.arrive(3, [...ids, 'Sam']);
+  match.arrive([...ids, 'Sam'], 3);
   match.advance();
   for (const score of [3, 3, 3, 4]) play(match, 0, score);
   const sam = match.standings().find(({ id }) => id === 'Sam')!;
@@ -140,7 +140,7 @@ void test('ties share a place, and missing most of the round comes last', () => 
   assert.ok(match.standings()[0].tied && !match.standings()[2].tied);
   for (let hole = 0; hole < 2; hole++) {
     match.onward();
-    match.arrive(4, hole ? [...ids, 'Sam'] : ids);
+    match.arrive(hole ? [...ids, 'Sam'] : ids, 4);
     match.advance();
     while (match.turn()) play(match, 0, turn(match) === 'Sam' ? 2 : 4);
   }
@@ -151,8 +151,12 @@ void test('ties share a place, and missing most of the round comes last', () => 
 void test('leaving keeps the scores of anyone who has played', () => {
   const match = start();
   play(match, 50);
-  assert.equal(match.leave('Mika'), true);
-  assert.equal(match.leave('Ana'), false);
+  match.leave('Mika');
+  match.leave('Ana');
+  assert.deepEqual(
+    match.match.entries.map(({ id }) => id),
+    ['Mika', 'Theo'],
+  );
   match.advance();
   play(match, 0);
   assert.ok(match.over());
@@ -165,7 +169,7 @@ void test('someone who has left gets no turn on later holes', () => {
   play(match, 0);
   play(match, 0);
   match.onward();
-  match.arrive(4, ['Theo', 'Ana']);
+  match.arrive(['Theo', 'Ana'], 4);
   match.advance();
   assert.notEqual(turn(match), 'Mika');
 });
@@ -175,7 +179,7 @@ void test('someone waiting for the next hole takes over if all the others leave'
   play(match, 50);
   for (const id of ids) match.leave(id);
   assert.equal(match.advance(), undefined);
-  assert.ok(match.arrive(4, ['Sam']));
+  assert.ok(match.arrive(['Sam'], 4));
   match.advance();
   assert.equal(turn(match), 'Sam');
 });

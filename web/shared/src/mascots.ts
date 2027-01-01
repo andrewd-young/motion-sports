@@ -1,15 +1,23 @@
-export interface DerbyState {
-  sport: 'derby';
-  title: string;
-  detail: string;
-  button: string;
-}
-export interface DerbyAction {
-  do: 'hello' | 'pitch';
-}
+// Each sport's mascot in the design, as markup for an svg element.
 
-// The ball in the design, mitt up and bat ready. It stands on the scorecard and greets the
-// batter on the phone. Drawn to match the turf on golf's scorecard.
+// Turf, arms up.
+export const turf = `<svg aria-hidden="true" viewBox="-6 4 212 216">
+<path d="M80 176v22M120 176v22" stroke="#74503B" stroke-width="10"/>
+<path d="M58 214q0 -18 22 -18h10v18ZM110 214v-18h10q22 0 22 18Z" fill="#fff"/>
+<path d="M46 136q-26 -10 -26 -40M154 136q26 -10 26 -40" fill="none" stroke="#74503B" stroke-width="10" stroke-linecap="round"/>
+<g stroke="#3C7A30" stroke-width="1.5" stroke-linejoin="round">
+<path d="M39 92Q46.9 68.1 47 56Q67 74.1 65 92ZM71 92Q78.9 57 89 34Q99 63 97 92ZM103 92Q110.9 57.9 130 36Q131 63.9 129 92ZM135 92Q142.9 67.2 172 54Q163 73.2 161 92Z" fill="#69AE4C"/>
+<path d="M55 92Q62.9 61.6 68 43Q83 67.6 81 92ZM87 92Q94.9 54.2 109 28Q115 60.2 113 92ZM119 92Q126.9 61.6 151 43Q147 67.6 145 92Z" fill="#4C8F3C"/>
+</g>
+<path d="M42 92Q36 180 74 184h52Q164 180 158 92Z" fill="#8A6047"/>
+<path d="M38 88Q100 76 162 88L160 108q-8 12 -17 2q-9 14 -19 1q-10 12 -22 0q-11 13 -21 0q-10 11 -20 -1q-10 11 -21 -2Z" fill="#5DA344"/>
+<circle cx="62" cy="152" r="7" fill="#B9806A"/>
+<circle cx="138" cy="152" r="7" fill="#B9806A"/>
+<path d="M67 136q11 -16 22 0M111 136q11 -16 22 0" fill="none" stroke="#16324F" stroke-width="6" stroke-linecap="round"/>
+<path d="M82 148h36q-2 22 -18 22t-18 -22Z" fill="#fff" stroke="#16324F" stroke-width="5" stroke-linejoin="round"/>
+</svg>`;
+
+// The ball in the design, mitt up and bat ready. Drawn to match the turf.
 export const baseball = `<svg aria-hidden="true" viewBox="-6 4 212 216">
 <g fill="none" stroke-linecap="round">
 <path d="M82 176v24M118 176v24" stroke="#1B6FD0" stroke-width="13"/>

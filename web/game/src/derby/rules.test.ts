@@ -296,3 +296,14 @@ void test('a missed pitch reports which way to adjust', () => {
     assert.equal(swing.feedback(), reason);
   }
 });
+
+void test('a left-handed batter pulls the other way', () => {
+  for (const error of [-0.12, 0.05]) {
+    const right = hit(0, error, 650),
+      left = hit(0, error, 650, undefined, undefined, undefined, true);
+    // Where each first comes down.
+    const side = ({ flight }: typeof left) => flight!.path[3 * Math.round(flight!.landed / step)];
+    assert.ok(Math.abs(side(right)) > 5);
+    assert.ok(Math.abs(side(left) + side(right)) < 0.01);
+  }
+});

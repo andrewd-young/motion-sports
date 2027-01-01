@@ -41,6 +41,15 @@ export function score(results: readonly Result[]) {
   return { points, longest, homers };
 }
 
+// Degrees to the side that the ball goes for each second off time.
+const pull = 265;
+// How early and late a hit can be, in seconds, to go over this part of the wall.
+export function window(target: number, left = false) {
+  const middle = (target * 30 * (left ? -1 : 1)) / pull,
+    half = 15 / pull;
+  return [middle - half, middle + half] as const;
+}
+
 // The side of the field a fair ball went to, since a good pitch to pull is not "early".
 const fields = ['Left field', 'Center field', 'Right field'] as const;
 // Metres per second off the bat: what a pitch gives back off one that barely moves, and the
@@ -91,15 +100,15 @@ const points = new Float32Array(3 * (longest / step + 1)),
   turns = new Float32Array(4 * (longest / step + 1)),
   normal = { x: 0, y: 1, z: 0 };
 
-// Error in seconds from the plate. The barrel pulls early contact to left field. Under
-// runs from -1, where the barrel topped the ball, to 1, where it cut beneath it.
-// The whole flight is worked out at once, until the ball is at rest or in the water.
 // Metres from where the ball was a second ago.
 function moved(frame: number, { x, y, z }: Ball) {
   const k = 3 * Math.max(0, frame - Math.round(1 / step));
   return Math.hypot(x - points[k], y - points[k + 1], z - points[k + 2]);
 }
 
+// Error in seconds from the plate. The barrel pulls early contact to left field. Under
+// runs from -1, where the barrel topped the ball, to 1, where it cut beneath it.
+// The whole flight is worked out at once, until the ball is at rest or in the water.
 export function hit(
   index: number,
   error: number,
@@ -107,8 +116,10 @@ export function hit(
   ground: (x: number, z: number) => number = () => 0,
   water: (x: number, z: number) => number = () => -Infinity,
   contact = { y: 1, z: 0, under: 0 },
+  // A left-handed batter pulls to the right.
+  left = false,
 ) {
-  const degrees = error * 265,
+  const degrees = error * (left ? -pull : pull),
     angle = (degrees * Math.PI) / 180;
   if (Math.abs(error) > 0.22) return { result: miss(error < 0 ? 'Early' : 'Late') };
   const { under } = contact;

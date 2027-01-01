@@ -4,7 +4,6 @@ import {
   type RoundTotal,
   type ShotState,
   type Size,
-  type Standing,
   type Stroke,
 } from './messages.ts';
 
@@ -78,12 +77,6 @@ export function toPar(strokes: number, par: number) {
 }
 // The same where there is little room.
 export const shortPar = (over: number) => (over ? `${over > 0 ? '+' : '−'}${Math.abs(over)}` : 'E');
-export function ordinal(place: number) {
-  const ends: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
-  return `${place}${ends[new Intl.PluralRules('en', { type: 'ordinal' }).select(place)]}`;
-}
-export const placeName = ({ place, tied }: Pick<Standing, 'place' | 'tied'>) =>
-  `${place}${tied ? '=' : ''}`;
 // What to call the score so far, and the score.
 export function roundScore({ holes, strokes, par, done }: RoundTotal) {
   const over = toPar(strokes, par);

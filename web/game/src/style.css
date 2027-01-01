@@ -92,50 +92,6 @@ h2 {
   font-weight: inherit;
 }
 
-/* Readouts for debugging. */
-#phone,
-#shot {
-  position: fixed;
-  top: 4.5rem;
-  left: 16px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: rgb(0 0 0 / 55%);
-  color: white;
-  font:
-    13px system-ui,
-    sans-serif;
-  font-variant-numeric: tabular-nums;
-}
-
-#shot {
-  top: calc(4.5rem + 32px);
-}
-
-#recorder {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  width: min(40vw, 560px);
-  border-radius: 8px;
-  overflow: hidden;
-  background: rgb(0 0 0 / 70%);
-  color: white;
-  font:
-    600 24px system-ui,
-    sans-serif;
-}
-
-#recorder video {
-  display: block;
-  width: 100%;
-}
-
-#recorder output {
-  display: block;
-  padding: 12px 16px;
-}
-
 .panel {
   position: fixed;
   border-radius: 1.375rem;
@@ -152,7 +108,8 @@ h2 {
   line-height: 1.4375rem;
 }
 
-:is(#card, #holes, #scorecard, #lost) h2 {
+.golf .panel h2,
+#lobby .panel h2 {
   background:
     radial-gradient(circle, rgb(255 255 255 / 6%) 0 0.3rem, transparent 0.375rem) 0 0 / 1rem 1.75rem,
     radial-gradient(circle, rgb(255 255 255 / 6%) 0 0.3rem, transparent 0.375rem) 0.5rem 0.8625rem /
@@ -335,46 +292,118 @@ li button {
   text-shadow: 0 0.125rem 0.625rem rgb(10 25 40 / 45%);
 }
 
-#players {
-  bottom: 2.75rem;
-  left: 3.5rem;
-  width: 25rem;
+#lobby .ask {
+  top: 3.75rem;
+  font-size: 3.5rem;
 }
 
-#players .body {
-  padding: 1rem 1.25rem 1.125rem;
+/* With nobody here yet, there is only the way in. */
+#lobby.empty :is(.ask, #sports),
+#lobby:not(.empty) h1:not(.ask) {
+  display: none;
+}
+
+#sports {
+  position: fixed;
+  top: 10rem;
+  right: 24.5rem;
+  left: 3.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.75rem;
+}
+
+#sports article {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 0 1.25rem 1.125rem 7.5rem;
+}
+
+#sports img {
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: calc(100% + 8.75rem);
+  height: 14rem;
+  margin: 0 -1.25rem 1.125rem -7.5rem;
+  border-radius: 1.375rem 1.375rem 0 0;
+  object-fit: cover;
+}
+
+#sports svg {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  width: 5.75rem;
+}
+
+#sports h2 {
+  display: block;
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+}
+
+#sports p {
+  color: #4f657a;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+#sports .main {
+  width: auto;
+  padding: 0 1.75rem;
+}
+
+#picking {
+  top: 34rem;
+  left: 28.75rem;
+  gap: 0.625rem;
+  padding: 0.5rem 1.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  box-shadow: 0 0.25rem 0 rgb(22 50 79 / 20%);
+  translate: -50%;
+  white-space: pre;
+}
+
+#lobby aside {
+  position: fixed;
+  top: 50%;
+  right: 3.5rem;
+  display: grid;
+  gap: 1rem;
+  width: 19rem;
+  translate: 0 -50%;
+}
+
+#lobby .panel {
+  position: relative;
 }
 
 /* Down, then across, as they join. */
 #players ul {
   display: grid;
   grid-template-rows: repeat(4, auto);
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: 0.625rem;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 1rem 0.875rem;
 }
 
-#nobody {
-  color: #4f657a;
-  font-size: 1.0625rem;
-  line-height: 1.5rem;
-}
-
-#players .badge {
-  width: 1.875rem;
-  height: 1.875rem;
+#players li {
+  gap: 0.5rem;
+  min-width: 0;
   font-size: 1rem;
 }
 
-#players .main {
-  margin-top: 1rem;
-}
-
-#join {
-  top: 50%;
-  right: 3.5rem;
-  width: 17.5rem;
-  translate: 0 -50%;
+#players bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #join h2 {
@@ -383,8 +412,8 @@ li button {
 
 #join .body {
   display: grid;
-  gap: 0.75rem;
-  padding: 1.25rem;
+  gap: 0.625rem;
+  padding: 1rem 1.25rem;
   color: #4f657a;
   font-size: 0.9375rem;
   text-align: center;
@@ -400,22 +429,10 @@ li button {
 }
 
 #about {
-  position: fixed;
-  right: 3.5rem;
-  bottom: 2.75rem;
-  width: 17.5rem;
   color: white;
   font-size: 0.9375rem;
   text-align: center;
   text-shadow: 0 0.0625rem 0.375rem rgb(10 25 40 / 60%);
-}
-
-#gathered {
-  right: 1.5rem;
-  bottom: 1.875rem;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  box-shadow: 0 0.25rem 0 rgb(22 50 79 / 20%);
 }
 
 /* Above its own corner, which is where it is placed, with a point down to the ball. */
@@ -521,13 +538,13 @@ li button {
   border-bottom: 0.0625rem solid #e6eef5;
 }
 
-#table tr:nth-child(-n + 2) {
+#table .head {
   height: 2.125rem;
   color: #4f657a;
   font-size: 0.9375rem;
 }
 
-#table .par {
+#table .under {
   background: #f0f4f8;
 }
 
@@ -551,7 +568,7 @@ li button {
   margin-right: 0.75rem;
 }
 
-#table .under {
+#table .good {
   display: inline-block;
   width: 2rem;
   border-radius: 50%;
@@ -585,6 +602,11 @@ li button {
 
 #final .place {
   width: 1.625rem;
+}
+
+/* There is no first place alone. */
+#final li:only-child .place {
+  display: none;
 }
 
 #final .score {
@@ -1069,7 +1091,7 @@ li button {
   width: 18.75rem;
 }
 
-#turf {
+[data-mascot] {
   position: absolute;
   right: 1.25rem;
   bottom: calc(100% - 0.125rem);

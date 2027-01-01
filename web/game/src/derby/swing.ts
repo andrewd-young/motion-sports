@@ -148,15 +148,25 @@ export function batSwing() {
     actual = follower(),
     ball = new T.Vector3(),
     relative = new T.Vector3();
-  let feedback = 'No swing',
+  // Another player's swing is read as the mirror image of a right-handed one.
+  let left = false,
+    feedback = 'No swing',
     last = -Infinity,
     back = false;
+  const mirrored = new T.Quaternion();
+  // Left and right of the plate change places, and with them every turn but a nod.
+  const mirror = (phone: T.Quaternion) =>
+    left ? mirrored.set(phone.x, -phone.y, -phone.z, phone.w) : phone;
   return {
     feedback: () => feedback,
+    hand(lefty: boolean) {
+      if (lefty !== left) shown.restart(true);
+      left = lefty;
+    },
     // The phone points across the plate. Only its heading is taken from this. Gravity
     // already tells how far the bat tilts, and the phone's top edge is the barrel's.
     calibrate(phone: T.Quaternion) {
-      direction.copy(up).applyQuaternion(phone);
+      direction.copy(up).applyQuaternion(mirror(phone));
       if (Math.hypot(direction.x, direction.z) > 0.1)
         stance.setFromAxisAngle(up, Math.atan2(direction.z, direction.x));
       shown.restart(false);
@@ -167,14 +177,16 @@ export function batSwing() {
     },
     // Place the bat for a frame, this many seconds after the last.
     draw(phone: T.Quaternion, bat: T.Object3D, seconds = 1 / 60) {
-      bat.quaternion.multiplyQuaternions(stance, phone);
-      direction.copy(up).applyQuaternion(bat.quaternion);
+      rotation.multiplyQuaternions(stance, mirror(phone));
+      direction.copy(up).applyQuaternion(rotation);
       shown.follow(direction, seconds);
+      bat.quaternion.copy(mirror(rotation));
       bat.position.copy(shown.hands);
+      if (left) bat.position.x *= -1;
     },
     // Sweep the barrel between measured poses. Predictions are only for drawing.
     read(phone: T.Quaternion, time: number, error: number, duration: number, turn: number) {
-      rotation.multiplyQuaternions(stance, phone);
+      rotation.multiplyQuaternions(stance, mirror(phone));
       direction.copy(up).applyQuaternion(rotation);
       const dt = (time - last) / 1000;
       last = time;

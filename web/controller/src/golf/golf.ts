@@ -1,10 +1,11 @@
+import { ordinal } from 'shared/group';
 import type { Quaternion } from 'shared/motion';
 import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import {
   fullBackswing,
   sizes,
   type Action,
-  type GroupState,
+  type CourseState,
   type HoleMap,
   type Mode,
   type Practice,
@@ -20,8 +21,6 @@ import {
   isWood,
   missedBy,
   nextName,
-  ordinal,
-  placeName,
   practiceKey,
   roundScore,
   scoreName,
@@ -31,7 +30,7 @@ import {
   turnName,
   windSpeed,
 } from 'shared/golf/words';
-import { badge, nameTag, possessive } from 'shared/party';
+import type { Room, Screens } from '../room';
 import { finish } from './aim';
 import { liftDetector } from './lift';
 import { aimMap } from './map';
@@ -58,13 +57,14 @@ const clubMark = (name: string) =>
 const trust = 1000;
 // Milliseconds between turns sent while a button is held. The game smooths over them.
 const often = 50;
-// Milliseconds to believe that the game is only loading a hole.
-const loadsWithin = 30_000;
-
 export type Choice = Partial<Pick<ShotState, 'club' | 'goal' | 'turn'>>;
 
 // Golf's screens. The game keeps the state of play, and these show it and ask for changes.
-export function golf(send: (action: Action) => void, changed: () => void, closeMenu: () => void) {
+export function golf(
+  send: (action: Action) => void,
+  changed: () => void,
+  { group, me, mine, alone, leads, standing, called, answer, expect }: Room,
+): Screens {
   let hole: HoleMap | undefined,
     sent: ShotState | undefined,
     // The player's choices, shown at once while the game catches up.
@@ -76,21 +76,10 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     // Strokes when the last result was dealt with, and whether one is waiting to be read.
     counted: number | undefined,
     landed = false,
-    shown: Screen | undefined,
-    group: GroupState | undefined,
-    // Which of the room's phones this is.
-    slot = -1,
-    // Whether this player has yet to answer that it is their turn.
-    called = false,
-    // Whether the turn came back because they asked for it.
-    redoing = false,
-    // Which of the host's buttons was tapped once, and does its work on the next tap.
-    sure: 'restart' | 'end' | undefined,
+    shown: string | undefined,
+    course: CourseState | undefined,
     // The hole number tapped, until the game shows it.
-    picked: number | undefined,
-    // When the game left for another hole, until it is back, and for which.
-    left = -Infinity,
-    leaving: State['loading'];
+    picked: number | undefined;
   const lift = liftDetector(),
     dial = golfDial(find('#dial')),
     setSpeed = speedBar(find('#speed')),
@@ -121,42 +110,22 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     send({ do: 'mode', mode });
   };
 
-  const loading = () => performance.now() - left < loadsWithin;
-  const me = () => group?.people.find((each) => each.connected && each.slot === slot),
-    person = (number?: number) => group?.people.find((each) => each.number === number),
-    standing = () => group?.standings.find(({ number }) => number === me()?.number),
-    leads = () => !!group && group.leader === me()?.number,
-    mine = () => !!group && group.stage === 'play' && group.turn === me()?.number,
-    alone = () => !!group && group.standings.length < 2;
-  function name(): Exclude<Screen, 'blocked'> | undefined {
-    if (!group || !me() || loading()) return;
-    const { stage } = group;
-    if (stage === 'pick') return leads() ? 'pick' : 'lobby';
+  const score = () => course?.scores.find(({ number }) => number === me()?.number);
+  function name(): Screen | 'turn' | 'watch' | undefined {
+    const stage = group()?.stage;
+    if (stage === 'pick') return leads() && course ? 'pick' : undefined;
     if (stage === 'scores') return 'finished';
-    if (stage !== 'play') return stage;
+    if (stage !== 'play') return;
+    if (!mine()) return landed ? 'result' : undefined;
     // Until the ball has been looked at, nobody knows who is next.
-    if (!mine() || (sent?.phase === 'stopped' && !alone())) return landed ? 'result' : 'watch';
+    if (sent?.phase === 'stopped' && !alone()) return landed ? 'result' : 'watch';
     if (!sent || !hole) return;
     if (sent.phase === 'holed') return 'finished';
     if (sent.phase === 'moving') return 'grip';
     if (landed) return 'result';
     if (sent.mode !== 'choose') return practice ? 'practised' : 'grip';
-    if (called) return 'turn';
+    if (called()) return 'turn';
     return mapping ? 'aim-map' : 'choose';
-  }
-  function setGroup(next: GroupState) {
-    const wasMine = mine(),
-      before = group;
-    group = next;
-    if (next.hole.number === picked) picked = undefined;
-    if (mine() && !wasMine) {
-      // Whatever was on show from the last turn is old.
-      landed = mapping = false;
-      called = !alone() && !redoing;
-      redoing = false;
-    }
-    // On a new hole there is nothing left to read.
-    if (before?.stage === 'play' && next.stage !== 'play') landed = false;
   }
 
   function drawClub(svg: Element, now: ShotState) {
@@ -165,30 +134,10 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     svg.classList.toggle('driving', isWood(name));
     for (const mark of svg.querySelectorAll('text')) mark.textContent = clubMark(name);
   }
-  // These need only the group.
+  // These need nothing about the shot in hand.
   const gather = {
-    lobby() {
-      const { people, stage, leader } = group!,
-        { number, name } = me()!;
-      find('#lobby h1').replaceChildren(badge(number), nameTag(name));
-      const first = person(leader)?.name ?? '';
-      find('#lobby p').replaceChildren(
-        ...(leads()
-          ? [people.length > 1 ? `${people.length} players` : 'Others can join too']
-          : [nameTag(first), stage === 'pick' ? ' is picking a hole' : ' starts the game']),
-      );
-      find('#lobby ul').replaceChildren(
-        ...people.map(({ number, name, connected }) => {
-          const line = document.createElement('li');
-          line.append(badge(number), nameTag(name));
-          line.classList.toggle('away', !connected);
-          return line;
-        }),
-      );
-      find('#start-game').hidden = !leads();
-    },
     pick() {
-      const { nine, hole } = group!,
+      const { nine, hole } = course!,
         number = picked ?? hole.number;
       const [all, one] = document.querySelectorAll('#pick .hands button');
       all!.setAttribute('aria-pressed', `${nine}`);
@@ -203,61 +152,11 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
         button.setAttribute('aria-pressed', `${i + 1 === number}`);
       });
     },
-    watch() {
-      const { turn, next, touring } = group!,
-        player = mine() ? undefined : person(turn),
-        row = standing();
-      find('#whose').replaceChildren(...(player ? [badge(player.number)] : []));
-      find('#watch h1').replaceChildren(
-        ...(player ? [nameTag(possessive(player.name)), ' turn'] : ['One moment']),
-      );
-      const [when, score] = document.querySelectorAll('#watch dd');
-      when!.textContent = !row
-        ? 'Next hole'
-        : row.done
-          ? 'Hole finished'
-          : next === me()!.number
-            ? 'Next'
-            : 'Soon';
-      score!.textContent = row?.holes ? shortPar(row.over) : '–';
-      find('#tee').hidden = !(leads() && touring);
-    },
-    final() {
-      const { standings, people } = group!,
-        row = standing();
-      write(
-        '#final h1',
-        row?.place === 1
-          ? row.tied
-            ? 'Joint winner!'
-            : 'You win!'
-          : row
-            ? `${ordinal(row.place)} place`
-            : 'Final scores',
-      );
-      write(
-        '#final p',
-        row?.holes ? `${row.strokes} strokes · ${toPar(row.over, 0)}` : 'Nothing to count',
-      );
-      find('#final ol').replaceChildren(
-        ...standings.flatMap((each) => {
-          const player = people.find(({ number }) => number === each.number);
-          if (!player) return [];
-          const line = document.createElement('li'),
-            place = document.createElement('small'),
-            score = document.createElement('span');
-          place.textContent = placeName(each);
-          score.textContent = each.holes ? shortPar(each.over) : '–';
-          score.className = 'score';
-          line.append(place, badge(player.number), nameTag(player.name), score);
-          return [line];
-        }),
-      );
-      find('#new-round').hidden = find('#new-players').hidden = !leads();
-    },
     finished() {
-      const row = standing(),
-        { hole, stage, standings } = group!,
+      if (!course) return;
+      const row = score(),
+        { hole } = course,
+        { stage, standings } = group()!,
         solo = alone();
       const round = solo ? sent?.round : undefined;
       if (row?.done) {
@@ -275,7 +174,7 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
         round
           ? roundScore(round).join(' · ')
           : !solo && row?.holes
-            ? `${ordinal(row.place)} of ${standings.length} · ${row.strokes} (${shortPar(row.over)})`
+            ? `${ordinal(standing()?.place ?? 1)} of ${standings.length} · ${row.strokes} (${shortPar(row.over)})`
             : '',
       );
       write('#next-hole', solo ? nextName(round) : 'Next hole');
@@ -284,12 +183,9 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     },
   };
   const paint: Record<
-    Exclude<Screen, 'blocked' | keyof typeof gather>,
+    Exclude<Screen, 'blocked' | 'turn' | keyof typeof gather>,
     (now: ShotState) => void
   > = {
-    turn(now) {
-      write('#turn p', `Stroke ${now.strokes + 1} · ${distance(now.toPin, now.putting)} to pin`);
-    },
     choose(now) {
       write('#to-pin', `${distance(now.toPin, now.putting)} to pin`);
       const slopes = find('#slopes');
@@ -353,7 +249,7 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     },
     result({ last, putting }) {
       if (!last) return;
-      find('#redo').hidden = group!.redo !== me()!.number;
+      find('#redo').hidden = course?.redo !== me()?.number;
       const { toPin, ended, penalty, putt, backswing, curve } = last;
       // The next shot is a putt from the green.
       write('#result h1', distance(toPin, putting));
@@ -450,48 +346,18 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
     mode('swing');
   });
   press('#redo', () => {
-    redoing = true;
+    expect();
     send({ do: 'redo' });
   });
   press('#next', () => {
     landed = false;
     changed();
   });
-  for (const button of ['#next-hole', '#new-round'])
-    press(button, () => {
-      send({ do: 'next' });
-    });
-  press('#start-game', () => {
-    send({ do: 'start' });
+  press('#next-hole', () => {
+    send({ do: 'next' });
   });
   press('#play', () => {
     send({ do: 'play' });
-  });
-  press('#tee', () => {
-    send({ do: 'play' });
-  });
-  press('#ready', () => {
-    called = false;
-    // Leave the look around the hole, if it is still going.
-    if (group?.touring) send({ do: 'play' });
-    changed();
-  });
-  press('#skip', () => {
-    send({ do: 'skip' });
-    closeMenu();
-  });
-  for (const what of ['restart', 'end'] as const)
-    press(`#${what}`, () => {
-      if (sure !== what) {
-        sure = what;
-        changed();
-        return;
-      }
-      send({ do: what });
-      closeMenu();
-    });
-  press('#new-players', () => {
-    send({ do: 'lobby' });
   });
   const [all, one] = document.querySelectorAll('#pick .hands button');
   all!.addEventListener('click', () => {
@@ -517,49 +383,28 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
   });
 
   return {
-    // Start, or start over, as this one of the room's phones.
-    hello(as: number) {
-      slot = as;
-      send({ do: 'hello' });
+    call: () =>
+      sent ? `Stroke ${sent.strokes + 1} · ${distance(sent.toPin, sent.putting)} to pin` : '',
+    ready() {
+      // Leave the look around the hole, if it is still going.
+      if (group()?.touring) send({ do: 'play' });
     },
-    hand(left: boolean) {
-      send({ do: 'hand', left });
+    turn() {
+      // Whatever was on show from the last turn is old.
+      landed = mapping = false;
     },
-    // Whether the game has a use for this phone's motion.
-    moves: mine,
-    // Bring the host's buttons in the menu up to date.
-    menu(opened = false) {
-      if (opened) sure = undefined;
-      const stage = group?.stage;
-      const player = person(group?.turn),
-        skip = find('#skip');
-      skip.hidden = !player || !leads() || alone() || mine();
-      if (player) skip.replaceChildren('Skip ', nameTag(possessive(player.name)), ' turn');
-      find('#restart').hidden = !leads() || stage !== 'play';
-      find('#end').hidden = !leads() || (stage !== 'play' && stage !== 'scores');
-      write('#restart', sure === 'restart' ? 'Tap again to restart' : 'Restart hole');
-      write('#end', sure === 'end' ? 'Tap again to end' : 'End round');
-    },
-    // Tell the game what the phone shows, so that its own words match.
-    showing(screen: string) {
-      send({ do: 'showing', screen: screen as Screen });
-    },
-    // Drop what a game said before it left.
     forget() {
-      hole = sent = practice = seen = counted = group = picked = undefined;
-      landed = mapping = called = redoing = false;
+      hole = sent = practice = seen = counted = course = picked = undefined;
+      landed = mapping = false;
       choice = {};
     },
     state(state: unknown) {
-      const { map: seenHole, shot, group: seenGroup, loading } = state as State;
-      if (loading) {
-        left = performance.now();
-        leaving = loading;
-      }
-      if (seenGroup) {
-        // The page that is leaving may have more to say, but nothing it said is kept.
-        if (!group) left = -Infinity;
-        setGroup(seenGroup);
+      const { map: seenHole, shot, course: seenCourse } = state as State;
+      if (seenCourse) {
+        course = seenCourse;
+        if (course.hole.number === picked) picked = undefined;
+        // On another hole there is nothing left to read.
+        if (group()?.stage !== 'play') landed = false;
       }
       if (seenHole) {
         hole = seenHole;
@@ -582,7 +427,10 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
         if (shot.strokes > (counted ?? (shot.phase === 'stopped' ? -1 : Infinity)))
           landed = !!shot.last && shot.phase !== 'holed';
         else if (shot.strokes < (counted ?? 0)) landed = false;
-        if (shot.phase === 'ready' && shot.mode !== 'choose') landed = called = false;
+        if (shot.phase === 'ready' && shot.mode !== 'choose') {
+          landed = false;
+          answer();
+        }
         counted = shot.strokes;
       }
     },
@@ -590,26 +438,14 @@ export function golf(send: (action: Action) => void, changed: () => void, closeM
       if (shown !== 'grip' || sent?.phase !== 'ready') return;
       if (lift.read(orientation, time)) mode('choose');
     },
-    // The hole the game has gone to load, if that is all.
-    loading() {
-      if (!loading() || !leaving) return;
-      const { number, name, par } = leaving;
-      return [
-        name ?? (number ? `Hole ${number}` : 'Practice'),
-        name && par ? `${number ? `Hole ${number} · ` : ''}Par ${par}` : 'Loading',
-      ];
-    },
-    // The screen to show, or none until the game has sent everything.
     screen: name,
-    // Bring that screen up to date once it is on the page.
-    paint() {
-      const next = name(),
-        now = current();
-      if (next !== shown) lift.reset();
-      shown = next;
-      if (!next) return;
-      if (next in gather) gather[next as keyof typeof gather]();
-      else if (now) paint[next as keyof typeof paint](now);
+    paint(screen) {
+      const now = current();
+      if (screen !== shown) lift.reset();
+      shown = screen;
+      if (!screen) return;
+      if (screen in gather) gather[screen as keyof typeof gather]();
+      else if (now && screen in paint) paint[screen as keyof typeof paint](now);
     },
   };
 }

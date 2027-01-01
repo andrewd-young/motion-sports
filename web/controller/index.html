@@ -155,14 +155,23 @@
         <p></p>
       </section>
 
+      <!-- Picking a sport. The cards come from sports.ts. -->
+      <section id="sports" hidden>
+        <div class="row">
+          <h1>Pick a sport</h1>
+          <button type="button" class="dark round-end menu">Menu</button>
+        </div>
+        <p id="sports-more"></p>
+      </section>
+
       <section id="lobby" hidden>
         <div class="row me">
           <h1></h1>
           <button type="button" class="dark round-end menu">Menu</button>
         </div>
+        <div id="mascots" aria-hidden="true"></div>
         <p></p>
         <ul class="sheet people"></ul>
-        <button id="start-game" type="button" class="yellow foot">Start</button>
       </section>
 
       <section id="pick" hidden>
@@ -191,7 +200,6 @@
           </div>
         </dl>
         <div class="stack foot">
-          <button id="tee" type="button" class="yellow">Go to the tee</button>
           <button type="button" class="dark menu">Menu</button>
         </div>
       </section>
@@ -210,9 +218,10 @@
         <p></p>
         <ol class="sheet people"></ol>
         <div class="stack foot">
-          <button id="new-players" type="button">New players</button>
-          <button id="new-round" type="button" class="yellow">Play again</button>
+          <button id="change-sport" type="button">Change sport</button>
+          <button id="play-on" type="button" class="yellow">Play again</button>
         </div>
+        <p class="hint foot"></p>
       </section>
 
       <section id="menu" hidden>
@@ -220,6 +229,7 @@
           <h1>Menu</h1>
           <button id="close-menu" type="button" class="dark round-end">Close</button>
         </div>
+        <p id="menu-at"></p>
         <form>
           <label>
             Nickname
@@ -233,6 +243,7 @@
         <div id="host" class="stack">
           <button id="skip" type="button"></button>
           <button id="restart" type="button"></button>
+          <button id="change" type="button"></button>
           <button id="end" type="button"></button>
         </div>
         <button id="leave-game" type="button" class="dark foot">Leave game</button>
@@ -425,6 +436,69 @@
           <button type="button" class="dark menu">Menu</button>
           <button id="play-again" type="button">Play again</button>
           <button id="next-hole" type="button" class="yellow">Next hole</button>
+        </div>
+      </section>
+
+      <!-- Baseball. -->
+      <section id="hold" hidden>
+        <h1>Hold it like a bat</h1>
+        <svg class="plate" aria-hidden="true" viewBox="0 0 342 230">
+          <rect width="342" height="230" rx="24" fill="#0E4486" />
+          <path
+            d="M245 24V66M230 52l15 16l15-16"
+            fill="none"
+            stroke="#9CC3EE"
+            stroke-width="7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+          <path d="M218 122H272V142L245 166L218 142Z" fill="#fff" />
+          <g id="batter">
+            <ellipse cx="102" cy="142" rx="50" ry="56" fill="#4FB3E8" />
+            <circle cx="92" cy="142" r="28" fill="#1B6FD0" />
+            <path d="M104 116A28 28 0 0 1 120 142" fill="none" stroke="#FFD24A" stroke-width="9" />
+            <path
+              d="M136 112L158 134M136 172L158 150"
+              stroke="#4FB3E8"
+              stroke-width="18"
+              stroke-linecap="round"
+            />
+            <rect x="150" y="128" width="66" height="28" rx="7" fill="#fff" />
+            <rect x="168" y="133" width="42" height="18" rx="3" fill="#9CC3EE" />
+            <circle cx="160" cy="134" r="10" fill="#F4D3B3" />
+            <circle cx="160" cy="150" r="10" fill="#F4D3B3" />
+          </g>
+        </svg>
+        <ul>
+          <li>Both hands, tight grip</li>
+          <li>Stand side-on</li>
+          <li>Top of the phone over the plate</li>
+        </ul>
+        <button id="held" type="button" class="yellow foot">Got it</button>
+      </section>
+
+      <section id="bat" class="centred" hidden>
+        <h1 role="status"></h1>
+        <p></p>
+        <div class="mascot" aria-hidden="true"></div>
+        <div class="stack foot">
+          <button type="button" class="dark menu">Menu</button>
+          <button id="up" type="button" class="yellow">I’m ready</button>
+        </div>
+      </section>
+
+      <section id="hit" hidden>
+        <h1 role="status"></h1>
+        <p></p>
+        <div id="measured" class="sheet">
+          <div class="row"><span>Timing</span><span id="timing-word"></span></div>
+          <div id="timing" aria-hidden="true"><i></i><b></b></div>
+          <p class="ends" aria-hidden="true"><span>Early</span><span>Late</span></p>
+          <div class="row height"><span>Height</span><span></span></div>
+        </div>
+        <p class="next"></p>
+        <div class="stack foot">
+          <button id="again-up" type="button" class="yellow"></button>
         </div>
       </section>
     </main>

@@ -3,48 +3,63 @@ import { decodeMotion, motionFrameLength, type Motion } from 'shared/motion';
 import { connect, version, type Phone, type Refusal } from 'shared/socket';
 import { keep, kept } from './keep';
 import { prediction } from './prediction';
+import { upright } from './upright';
 
-// The phone reports its pose with Z up. three.js has Y up.
-const upright = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
 // Milliseconds of silence after which a phone may be held in any way again. They only send
 // motion while they have something to do.
 const quiet = 1000;
 const slots = 8;
+// The slots after those are for players without a phone. See dev.ts.
+export const standIn = slots;
 // Where the room is kept, to return to it after a reload.
 const room = 'room';
 
-// Open a room, follow the phones in it and show how well one is getting through. Poses turn
-// a phone's axes (x right, y top edge, z out of the screen) to the world's.
-export function phones(
-  label: HTMLElement,
-  on: {
-    // The room is open, and this is its code.
-    open: (code: string) => void;
-    // The server cannot be reached. It keeps trying.
-    closed: () => void;
-    // The server does not want this page, and it will not try again.
-    refused: (reason: Refusal) => void;
-    // Everyone in the room, whenever that changes.
-    roster: (phones: readonly Phone[]) => void;
-    // This player has gone for good.
-    left: (id: string) => void;
-    // The first reading after a pause, when the phone may be held in any way.
-    align: (slot: number) => void;
-    // Something a player chose on their phone.
-    action: (slot: number, action: unknown) => void;
-    // Every reading, and how many seconds ago it will have happened once seen.
-    motion: (slot: number, motion: Motion, late: number) => void;
-  },
-) {
-  const each = Array.from({ length: slots }, () => ({
+// Open a room and follow the phones in it. Poses turn a phone's axes (x right, y top edge, z out of the screen) to the world's.
+export function phones(on: {
+  // The room is open, and this is its code.
+  open: (code: string) => void;
+  // The server cannot be reached. It keeps trying.
+  closed: () => void;
+  // The server does not want this page, and it will not try again.
+  refused: (reason: Refusal) => void;
+  // Everyone in the room, whenever that changes.
+  roster: (phones: readonly Phone[]) => void;
+  // This player has gone for good.
+  left: (id: string) => void;
+  // The first reading after a pause, when the phone may be held in any way.
+  align: (slot: number) => void;
+  // Something a player chose on their phone.
+  action: (slot: number, action: unknown) => void;
+  // Every reading, and how many seconds ago it will have happened once seen.
+  motion: (slot: number, motion: Motion, late: number) => void;
+}) {
+  const each = Array.from({ length: 2 * slots }, () => ({
     pose: new T.Quaternion(),
     predicted: prediction(),
     at: -Infinity,
     roundTrip: 0,
+    // Whether its readings are made up just now.
+    made: false,
   }));
   let frames = 0,
     fastest = 0,
-    newest = each[0];
+    newest = each[0],
+    quality = '';
+  function read(slot: number, latest: Motion) {
+    const phone = each[slot],
+      now = performance.now(),
+      first = now - phone.at > quiet;
+    phone.at = now;
+    phone.pose.fromArray(latest.orientation).premultiply(upright);
+    fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
+    frames++;
+    newest = phone;
+    if (first) {
+      phone.predicted.reset();
+      on.align(slot);
+    }
+    on.motion(slot, latest, phone.predicted.read(now, phone.pose, latest));
+  }
   const link = connect({
     greet: () => ({ type: 'host', version, ...(kept(room) as { code: string; key: string }) }),
     message(message) {
@@ -74,26 +89,13 @@ export function phones(
     },
     motion(frame) {
       if (frame.byteLength !== 1 + motionFrameLength) return;
-      const slot = new DataView(frame).getUint8(0),
-        phone = each[slot],
-        now = performance.now(),
-        first = now - phone.at > quiet;
-      const latest = decodeMotion(frame, 1);
-      phone.at = now;
-      phone.pose.fromArray(latest.orientation).premultiply(upright);
-      fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
-      frames++;
-      newest = phone;
-      if (first) {
-        phone.predicted.reset();
-        on.align(slot);
-      }
-      on.motion(slot, latest, phone.predicted.read(now, phone.pose, latest));
+      const slot = new DataView(frame).getUint8(0);
+      if (!each[slot].made) read(slot, decodeMotion(frame, 1));
     },
     closed: on.closed,
   });
   setInterval(() => {
-    label.textContent = frames
+    quality = frames
       ? `${frames} readings/s · ${Math.round(newest.roundTrip / 2)} ms delay · peak ${Math.round(fastest)}°/s`
       : 'No motion';
     frames = fastest = 0;
@@ -106,7 +108,18 @@ export function phones(
     predict: (slot: number, at: number) => each[slot]?.predicted.at(at),
     // Tell one phone what to show, or all of them.
     show(state: unknown, slot?: number) {
+      if (slot !== undefined && slot >= standIn) return;
       link.send({ type: 'state', slot, state });
+    },
+    // How well they are getting through.
+    quality: () => quality,
+    // Take this reading in place of the phone's, or none to go back to the phone.
+    test(slot: number, frame?: ArrayBuffer) {
+      const phone = each[slot];
+      // Either way it may be held in any way now.
+      if (phone.made !== !!frame) phone.at = -Infinity;
+      phone.made = !!frame;
+      if (frame) read(slot, decodeMotion(frame));
     },
     remove(id: string) {
       link.send({ type: 'remove', id });
