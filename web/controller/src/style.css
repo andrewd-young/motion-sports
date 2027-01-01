@@ -344,6 +344,7 @@ button[aria-pressed='true'] {
 #compass {
   width: 170px;
   height: 84px;
+  overflow: visible;
   stroke: #9cc3ee;
   stroke-width: 4;
   stroke-linecap: round;
