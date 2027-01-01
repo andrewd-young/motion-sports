@@ -1,5 +1,6 @@
 import type { HoleMap } from 'shared/golf/messages';
 import type { Venue } from '../graphics/venue';
+import type { DropZone } from './golfHole';
 import type { Point, Shape } from './shapes';
 
 type Kind = HoleMap['areas'][number]['kind'];
@@ -10,6 +11,7 @@ interface Hole {
   shore: Shape;
   // The same for ground a ball cannot be played from.
   hazard?: Shape;
+  drop?: DropZone;
   venue: Pick<Venue, 'area' | 'height' | 'surfaces' | 'rock' | 'snow' | 'water' | 'trees'>;
 }
 
@@ -35,7 +37,7 @@ const turf: readonly Kind[] = ['fairway', 'green', 'sand'];
 
 // Look down on a hole and trace what is there, for a map. Can take a few hundred milliseconds, so
 // do it once.
-export function holeMap({ tee, pin, shore, hazard, venue }: Hole): HoleMap {
+export function holeMap({ tee, pin, shore, hazard, drop, venue }: Hole): HoleMap {
   const { area, height, surfaces, rock, snow, water, trees } = venue;
   // Signed distances to each kind's edge, negative inside.
   const edges = (x: number, z: number) => {
@@ -142,6 +144,7 @@ export function holeMap({ tee, pin, shore, hazard, venue }: Hole): HoleMap {
     box,
     tee,
     pin,
+    ...(drop && { drop: drop.at }),
     areas,
     // To the nearest half metre.
     trees: shown.flatMap(({ x, z, radius }) => [x, z, radius].map((v) => Math.round(v * 2) / 2)),

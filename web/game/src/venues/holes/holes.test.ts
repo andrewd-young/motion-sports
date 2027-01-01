@@ -11,9 +11,9 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 // The usual breeze, as the average of the one in wind.ts.
 const breeze = () => [3.2, -1.85] as const;
 const start = (
-  { venue, tee: [x, z], pin, routes, hazard }: typeof horseshoeBay,
+  { venue, tee: [x, z], pin, routes, hazard, drop }: typeof horseshoeBay,
   wind?: typeof breeze,
-) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard);
+) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard, drop);
 
 // Usual swings of the size and club the game suggests, along every route or else at the
 // pin, stay dry and in bounds and end on short grass, with the breeze or without.
@@ -54,9 +54,9 @@ void test('only a strong drive carries the bay to the green', () => {
       [x, , z] = round.stance().at;
     return result === 'lies' ? surfaceAt(horseshoeBay.venue, x, z).name : result;
   };
-  assert.equal(over(620), 'water');
-  assert.notEqual(over(700), 'Green');
-  for (const speed of [740, 770]) assert.equal(over(speed), 'Green', `${speed}`);
+  assert.equal(over(700), 'water');
+  assert.notEqual(over(750), 'Green');
+  for (const speed of [800, 830]) assert.equal(over(speed), 'Green', `${speed}`);
 });
 
 void test('a drive past the bend leaves only the pin to aim for', () => {
@@ -100,6 +100,30 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
       }
   }
   for (const each of ['water drop', 'hazard drop', 'out again']) assert.ok(seen.has(each), each);
+});
+
+void test('a ball lost in water with a drop zone is played from there, or again if hit from nearer', () => {
+  for (const hole of holes) {
+    const { drop, venue, pin, name } = hole;
+    if (!drop) continue;
+    const [x, z] = drop.at;
+    assert.equal(surfaceAt(venue, x, z).name, 'Fairway', name);
+    // Hit at the pin from just outside the zone, from it, then from just inside it.
+    for (const share of [1.05, 1, 0.95]) {
+      const from = [pin[0] + share * (x - pin[0]), pin[1] + share * (z - pin[1])] as const,
+        round = start({ ...hole, tee: [...from], routes: undefined });
+      const lost = [450, 500, 550, 600, 650, 700].some((speed) => {
+        round.restart();
+        const { shot, result } = round.play({ ...full, speed, backswing: 240 }),
+          [endX, , endZ] = shot.path.subarray(-3);
+        return result === 'water' && drop.water(endX, endZ) < 0;
+      });
+      assert.ok(lost, `${name}: no ball was lost`);
+      const { at } = round.stance(),
+        to = share > 1 ? [x, z] : from;
+      assert.ok(Math.hypot(at[0] - to[0], at[2] - to[1]) < 1e-9, `${name}, from ${share}`);
+    }
+  }
 });
 
 void test('every hole starts aimed straight at the pin', () => {

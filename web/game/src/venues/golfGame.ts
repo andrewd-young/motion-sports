@@ -123,7 +123,15 @@ export function golfGame(
       // A ball played again has not moved.
       ...(now !== 'lies' &&
         now !== 'holed' && {
-          penalty: { at: [x, z], dropped: at[0] !== from[0] || at[2] !== from[1] },
+          penalty: {
+            at: [x, z],
+            next:
+              at[0] === from[0] && at[2] === from[1]
+                ? 'again'
+                : at[0] === hole.drop?.at[0] && at[2] === hole.drop.at[1]
+                  ? 'zone'
+                  : 'drop',
+          },
         }),
     };
     struck = undefined;

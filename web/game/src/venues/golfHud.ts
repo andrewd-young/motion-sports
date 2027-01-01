@@ -199,9 +199,9 @@ export function golfHud() {
         true,
         // The banner says how a penalty ended.
         penalty
-          ? penalty.dropped
-            ? `Drop · ${now.lie}`
-            : 'Same spot again'
+          ? penalty.next === 'again'
+            ? 'Same spot again'
+            : `${penalty.next === 'zone' ? 'Drop zone' : 'Drop'} · ${now.lie}`
           : (endings[last.ended] ?? last.ended),
         [last.putt ? '' : curveName(last.curve), paceName(last)].filter(Boolean).join(' · '),
       );

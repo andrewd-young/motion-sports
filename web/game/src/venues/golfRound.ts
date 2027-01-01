@@ -22,7 +22,7 @@ import {
   type Shot,
   type Surface,
 } from './golfFlight.ts';
-import type { Route } from './golfHole.ts';
+import type { DropZone, Route } from './golfHole.ts';
 import type { Strike } from './golfSwing.ts';
 import { mix, path, type Shape } from './shapes.ts';
 
@@ -249,6 +249,7 @@ export function golfRound(
   wind?: () => readonly [x: number, z: number],
   // Metres to the edge of any other ground a ball cannot be played from, negative in it.
   hazard?: Shape,
+  zone?: DropZone,
 ) {
   const routes = [direct, ...others];
   const start: Progress = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
@@ -425,6 +426,14 @@ export function golfRound(
     const crossed = [path[i], path[i + 2]] as const,
       away = fromPin(...crossed),
       before = fromPin(fromX, fromZ);
+    // A committee can have a drop zone take the place of every way but playing again from the
+    // same place (procedure 2I). The edge of its water is only good to a few metres.
+    const endX = path[path.length - 3],
+      endZ = path[path.length - 1];
+    if (zone && zone.water(endX, endZ) < 3) {
+      const [x, z] = zone.at;
+      return fromPin(x, z) < before ? [x, ground.height(x, z) + radius, z] : undefined;
+    }
     // Within two clubs of there. If that is all water or nearer the hole, as on the far side
     // of a pond, then within one of the first playable point straight back from the hole.
     let spot = dropNear(crossed, 2 * clubLength);

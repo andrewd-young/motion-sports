@@ -4,11 +4,11 @@ import { mountains } from '../mountains.ts';
 import { box, ellipse, join, mix, path, smooth, wobble } from '../shapes.ts';
 import type { Ellipse, Point, Shape } from '../shapes';
 
-// A par 4 along the rim of an old volcano to a green on an island in its lake, 269 m
+// A par 4 along the rim of an old volcano to a green on an island in its lake, 287 m
 // straight ahead. The left rim is wide. The right rim is thin, with sand below it, but
-// leaves a shorter second shot.
+// leaves a shorter second shot. A drive lost in the lake comes back to the near rim.
 const pin: Point = [12.5, -207.5],
-  tee: Point = [0, 61],
+  tee: Point = [0, 79],
   middle: Point = [0, -202.5],
   rim = 107.5;
 const lobes: Ellipse[] = [
@@ -29,7 +29,7 @@ const lake: Shape = (x, z) =>
     7 - green(x, z) - 4 * wobble(x, z, 0.1),
   );
 
-const halfWidth = (x: number) => mix(17.5, 10, smooth(-62, 62, x));
+const halfWidth = (x: number) => mix(21, 11, smooth(-62, 62, x));
 const fairway: Shape = (x, z) => {
   const a = around(x, z),
     half = halfWidth(x) * smooth(0.55, 1.2, a);
@@ -41,9 +41,9 @@ const bounds: Shape = (x, z) =>
   Math.min(
     ellipse(x, z, { at: middle, size: [152, 147], turn: 0 }),
     path(x, z, [
-      [0, 69],
+      [0, 87],
       [0, -75],
-    ]) - mix(23, 62, smooth(69, -75, z)),
+    ]) - mix(23, 62, smooth(87, -75, z)),
   ) +
   12 * wobble(x, -z, 0.024);
 // Lava outside the grassy rim, and all the way down to the lake on the far side. It has run
@@ -139,12 +139,12 @@ export default golfHole({
   name: 'The Crater',
   par: 4,
   seed: 'the crater',
-  area: { left: -190, right: 190, far: -385, near: 105 },
+  area: { left: -190, right: 190, far: -385, near: 123 },
   tees: [{ at: tee, half: [3.5, 4], raise: 0.6, ease: 8 }],
   pin,
   routes: [
-    { name: 'Wide left rim', via: [[-96, -142]] },
-    { name: 'Thin right rim', via: [[87, -146]] },
+    { name: 'Wide left rim', via: [[-97, -134]] },
+    { name: 'Thin right rim', via: [[78, -133]] },
   ],
   land,
   fairway,
@@ -245,8 +245,9 @@ export default golfHole({
   clouds: 0.31,
   cloudBase: 88,
   landmark: { kind: 'lookout', at: [141, -281], yaw: -0.4 },
+  drop: { at: [0, -95], water: lake },
   views: [
-    [[0, 64], 5, pin, 9],
+    [[0, 82], 5, pin, 9],
     [[-91, -145], 1.8, pin],
     [[91, -145], 1.8, pin],
     [[8, -190], 1.8, [0, -330]],

@@ -17,6 +17,13 @@ export interface Route {
   name: string;
   via: readonly Point[];
 }
+// Where to drop a ball lost in some of the water, instead of where it crossed the edge. One
+// hit from here or nearer is played again from the same place. Like a real one, it is no
+// nearer the hole than the usual drop and still leaves the water to cross.
+export interface DropZone {
+  at: Point;
+  water: Shape;
+}
 // What makes one hole different from the next. The rest is worked out below.
 export interface Plan {
   name: string;
@@ -47,6 +54,7 @@ export interface Plan {
   woods?: Shape;
   // Ground inside the bounds that a ball cannot be played from, such as a canyon.
   hazard?: Shape;
+  drop?: DropZone;
   // Every tree in play. The woods fill themselves in.
   trees: readonly Point[];
   // Trees big enough to play around, even in a fairway.
@@ -445,6 +453,7 @@ export function golfHole(plan: Plan) {
     routes: plan.routes,
     shore,
     hazard: plan.hazard,
+    drop: plan.drop,
     haze: plan.haze,
     time: plan.time,
     clouds: plan.clouds,

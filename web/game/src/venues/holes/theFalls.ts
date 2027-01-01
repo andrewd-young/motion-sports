@@ -329,6 +329,9 @@ export default golfHole({
   time: 9 * 60,
   cloudBase: 115,
   landmark: { kind: 'lookout', at: [37, -426], yaw: -0.3 },
+  // For the pool, the falls and the lake. A ball lost at the top crossed the edge at the cliff
+  // face, where there is nowhere to play from but the foot of it.
+  drop: { at: [26, -275], water: (_, z) => z + 283 },
   views: [
     [[tee[0] + 0.5, 97], 2.1, first],
     [first, 1.8, second],

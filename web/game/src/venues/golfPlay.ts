@@ -109,9 +109,9 @@ export function golfPlay(
   // The spray goes about 1.5 m up at size 1.
   splash?: (x: number, z: number, size: number) => void,
 ) {
-  const { venue, pin, routes, hazard } = hole;
+  const { venue, pin, routes, hazard, drop } = hole;
   const { x, y, z } = ball.position;
-  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard);
+  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard, drop);
   const at = ball.position.clone(),
     rest = new T.Vector3();
   // The camera and the shadows' focus glide between these.

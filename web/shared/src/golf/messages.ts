@@ -77,8 +77,8 @@ export interface Last extends Stroke {
   // Where it ended: 'Fairway', 'In the water', 'Holed' and so on.
   ended: string;
   // Set if that cost a stroke on top of its own: where the ball was lost, and whether the
-  // next is dropped nearby or played again from the same place.
-  penalty?: { at: readonly [x: number, z: number]; dropped: boolean };
+  // next is dropped nearby, dropped in the hole's drop zone or played again from the same place.
+  penalty?: { at: readonly [x: number, z: number]; next: 'drop' | 'zone' | 'again' };
 }
 
 // The score over every hole of the course played so far.
@@ -141,6 +141,8 @@ export interface HoleMap {
   box: { left: number; right: number; far: number; near: number };
   tee: readonly [x: number, z: number];
   pin: readonly [x: number, z: number];
+  // Where a ball lost in some of the water is dropped, if that is a set place.
+  drop?: readonly [x: number, z: number];
   // Closed outlines as x, z, x, z and so on, in the order to paint them.
   areas: {
     kind: 'fairway' | 'green' | 'sand' | 'cliff' | 'sandstone' | 'lava' | 'snow' | 'water';
