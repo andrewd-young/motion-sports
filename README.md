@@ -41,9 +41,9 @@ When deployed, point one hostname at each port, such as `game.example.com` to 80
 
 ## Home Run Derby
 
-Choose Play derby on the computer or open `/?sport=derby`. Scan the QR code with one phone and enable motion. Tap Step up, then Pitch. Grip the phone securely with both hands. Stand side-on like a right-handed batter and point the top of the phone level across the plate. Hold still until Bat back appears. Bring the bat back, then swing level through the ball. The phone controls the angle of the bat and the game estimates the position of your hands. Only a forward sweep through the pitch counts. To play without a phone, press Space to step up, again to pitch and again to swing.
+Choose Play derby on the computer or open `/?sport=derby`. Scan the QR code with one phone and enable motion. Tap Step up, then Pitch. Grip the phone securely with both hands. Stand side-on like a right-handed batter and point the top of the phone across the plate, where you would meet the ball. Hold still until Bat back appears. That sets which way you face. Bring the bat back, then swing through the ball. The phone controls the angle of the bat and the game estimates the position of your hands, taking most of its tilt as you reaching for the ball. Only a forward sweep through the pitch counts. To play without a phone, press Space to step up, again to pitch and again to swing.
 
-Each run has the same six pitches. Clear the wall between the yellow poles for one point, or the orange section for two. An early swing pulls left, a late one goes right. A faster swing carries farther, and meeting the ball off its middle costs distance. The last pitch doubles either award. Play again to chase the best score on this page. Reloading clears it.
+Each run has the same six pitches. Clear the wall between the yellow poles for one point, or the orange section for two. An early swing pulls left, a late one goes right. A faster swing carries farther, but a well-timed moderate one can clear the wall. Meeting the ball off its middle costs distance. The last pitch doubles either award. Play again to chase the best score on this page. Reloading clears it.
 
 For a second dev session, give all four ports distinct values, for example
 `GAME_PORT=5187 CONTROLLER_PORT=5188 GAME_ADDR=127.0.0.1:8087 CONTROLLER_ADDR=127.0.0.1:8088 npm run dev`.
@@ -117,13 +117,19 @@ file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mounta
 The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
 swing set the distance.
 
-Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
-hook, a slice, then a half swing. On the green it putts at a good pace. Press P first to practice them instead.
+In development, T swings without a phone in either sport. It makes the readings a phone would, so
+they go through the same swing detection, prediction and drawing as a real swing. Shift+T chooses
+the next kind of swing and shows what each one measured in the corner. I shows or hides that.
 
-Press 1 to 5 in the game, in development only, for the hole's views, 6 to go back to the ball and
+- Golf: each press takes a whole swing at the ball. Choose from straight, hook, slice and half. On the
+  green it putts at a good pace. Press P first to practice them instead.
+- Home Run Derby: press once for a pitch and again to swing. The barrel gets to the plate 150 ms after
+  the press, or 375 ms for the easy swing. Choose from full, easy, under the ball and over it.
+
+Press 1 to 5 in golf, in development only, for the hole's views, 6 to go back to the ball and
 0 to show off the hole again.
 
-Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
+Press R in either sport, in development only, to record test swings. It speaks each cue, then saves the
 phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.
 
 School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,

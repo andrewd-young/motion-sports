@@ -46,7 +46,7 @@ export function flightTrail(scene: T.Scene, step: number) {
     now: { value: 0 },
     landed: { value: 0 },
     opacity: { value: 1 },
-    color: { value: red },
+    color: { value: red.clone() },
   };
   const line = new T.Mesh(
     new T.BufferGeometry(),
@@ -67,6 +67,7 @@ export function flightTrail(scene: T.Scene, step: number) {
   return {
     start(shot: { path: Float32Array; landed: number; stopped: number; wet: boolean }) {
       stopped = shot.stopped;
+      uniforms.color.value.copy(red);
       uniforms.landed.value = shot.landed;
       fade = shot.wet ? 0.35 : 1.6;
       const { path } = shot;
@@ -102,6 +103,10 @@ export function flightTrail(scene: T.Scene, step: number) {
         1 - T.MathUtils.smoothstep(seconds, stopped + 0.12 * fade, stopped + fade);
       line.geometry.setDrawRange(0, 6 * Math.floor(Math.min(seconds, stopped) / step));
       line.visible = uniforms.opacity.value > 0;
+    },
+    // Another color for the rest of this flight.
+    tint(color: number) {
+      uniforms.color.value.set(color);
     },
     hide() {
       line.visible = false;

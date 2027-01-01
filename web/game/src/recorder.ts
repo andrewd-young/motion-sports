@@ -22,7 +22,11 @@ function beep(audio: AudioContext) {
 // Development tool. Talks a player through a list of moves while recording the
 // phone and the webcam, then has the dev server save both in recordings/.
 // Every time in the trace is in milliseconds from the start of the video.
-export function recorder(moves: [name: string, times: number][]) {
+export function recorder(
+  moves: [name: string, times: number][],
+  // What to do before each.
+  first = 'Get set and hold still.',
+) {
   let session: AbortController | undefined;
   let trace: Trace | undefined;
   let start = 0;
@@ -69,7 +73,7 @@ export function recorder(moves: [name: string, times: number][]) {
       await pause(15);
       for (const [name, times] of moves)
         for (let i = 1; i <= times && !stopped.aborted; i++) {
-          show(`${name}, ${i} of ${times}. Get set and hold still.`);
+          show(`${name}, ${i} of ${times}. ${first}`);
           events.push({ at: now(), name: `ready: ${name}` });
           await pause(4.5);
           if (stopped.aborted) break;

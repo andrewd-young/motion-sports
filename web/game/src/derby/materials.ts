@@ -113,3 +113,92 @@ export function paintedStone(bands: readonly string[]) {
     weather(context, rand, wide, tall, 2.2);
   });
 }
+
+// Ash for a bat, from the knob at the bottom to the tip. Grain runs its length and meets
+// itself around the back. Bands are where paint goes, as shares of the length.
+export function ash(bands: readonly (readonly [from: number, to: number, color: string])[]) {
+  const wide = 512,
+    tall = 2048,
+    rand = random('ash');
+  return drawn(wide, tall, (context) => {
+    context.fillStyle = '#c4803c';
+    context.fillRect(0, 0, wide, tall);
+    // Broad light and dark growth, then fine pores.
+    for (const [count, width, dark] of [
+      [26, 30, 0.3],
+      [60, 7, 0.55],
+      [420, 2, 0.5],
+    ]) {
+      for (let i = 0; i < count; i++) {
+        const x = rand() * wide,
+          from = count > 100 ? rand() * tall : -20,
+          to = count > 100 ? from + 60 + 340 * rand() : tall + 20,
+          bend = 34 * (rand() - 0.5),
+          tone = rand() < 0.72 ? '84 40 12' : '246 196 128';
+        context.strokeStyle = `rgb(${tone} / ${dark * (0.35 + 0.65 * rand())})`;
+        context.lineWidth = width * (0.4 + 0.8 * rand());
+        for (const around of [-wide, 0, wide]) {
+          context.beginPath();
+          context.moveTo(x + around, from);
+          context.bezierCurveTo(
+            x + around + bend,
+            from + (to - from) / 3,
+            x + around - bend,
+            from + (2 * (to - from)) / 3,
+            x + around,
+            to,
+          );
+          context.stroke();
+        }
+      }
+    }
+    // The maker's mark, burned in on both sides of the barrel.
+    context.fillStyle = context.strokeStyle = 'rgb(62 28 10 / 82%)';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const x of [0.25, 0.75]) {
+      context.save();
+      context.translate(x * wide, 0.33 * tall);
+      context.rotate(-Math.PI / 2);
+      // The barrel is as wide around as it is, but the texture is not.
+      context.scale(1, 0.95);
+      context.lineWidth = 5;
+      context.beginPath();
+      context.ellipse(0, 0, 190, 62, 0, 0, 7);
+      context.stroke();
+      context.font = '700 46px Georgia, serif';
+      context.fillText('BREAKWATER', 0, -8, 320);
+      context.font = '700 24px Georgia, serif';
+      context.fillText('ASH', 0, 32);
+      context.restore();
+    }
+    for (const [from, to, color] of bands) {
+      context.fillStyle = color;
+      context.fillRect(0, (1 - to) * tall, wide, (to - from) * tall);
+    }
+  });
+}
+
+// Tape wound around a handle, overlapping as it climbs.
+export function tape() {
+  const size = 128;
+  const texture = drawn(size, size, (context) => {
+    context.fillStyle = '#1d3a5c';
+    context.fillRect(0, 0, size, size);
+    // One turn of tape climbs as far as it is wide, so the edges meet.
+    for (let y = 0; y < size; y++) {
+      const edge = y / size;
+      context.fillStyle = `rgb(${edge > 0.9 ? '120 150 185' : '5 14 26'} / ${edge > 0.9 ? 0.3 : 0.5 * (1 - edge)})`;
+      for (const up of [0, size]) {
+        context.beginPath();
+        context.moveTo(0, y + up);
+        context.lineTo(size, y + up - size);
+        context.lineTo(size, y + up - size + 1.5);
+        context.lineTo(0, y + up + 1.5);
+        context.fill();
+      }
+    }
+  });
+  texture.wrapT = T.RepeatWrapping;
+  return texture;
+}

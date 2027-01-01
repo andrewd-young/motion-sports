@@ -1,10 +1,8 @@
-import * as T from 'three';
+import type * as T from 'three';
 import { decodeMotion, type Motion } from 'shared/motion';
 import { connect } from 'shared/socket';
 import { prediction } from './prediction';
-
-// The phone reports its pose with Z up. three.js has Y up.
-const upright = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+import { upright } from './upright';
 
 // Follow the phone and show how well it is getting through. Poses turn the
 // phone's axes (x right, y top edge, z out of the screen) to the world's.
@@ -27,13 +25,28 @@ export function phone(
     phones = 0,
     frames = 0,
     fastest = 0,
-    roundTrip = 0;
+    roundTrip = 0,
+    // Whether a test swing stands in for the phone.
+    testing = false;
+  // Start over with a phone that may be held in any way, and has its own clock.
+  function forget() {
+    latest = undefined;
+    predicted.reset();
+  }
+  function read(frame: ArrayBuffer) {
+    const first = !latest;
+    latest = decodeMotion(frame);
+    orientation.fromArray(latest.orientation).premultiply(upright);
+    fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
+    frames++;
+    if (first) on.align();
+    on.motion(latest, predicted.read(performance.now(), orientation, latest));
+  }
   const link = connect({
     message(message) {
       if (message.type === 'peers') {
         if (message.count > phones) {
-          latest = undefined;
-          predicted.reset();
+          if (!testing) forget();
           on.connect();
         } else if (phones && !message.count) on.disconnect();
         phones = message.count;
@@ -41,14 +54,7 @@ export function phone(
       else if (message.type === 'action' && message.action) on.action(message.action);
     },
     motion(frame) {
-      const first = !latest;
-      latest = decodeMotion(frame);
-      orientation.fromArray(latest.orientation).premultiply(upright);
-      fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
-      frames++;
-      // A new phone starts from however it is held now.
-      if (first) on.align();
-      on.motion(latest, predicted.read(performance.now(), orientation, latest));
+      if (!testing) read(frame);
     },
     closed() {
       if (phones) on.disconnect();
@@ -68,6 +74,12 @@ export function phone(
     // The likely pose in a frame at this time, for drawing. Call once per frame.
     predict: (at: number) => predicted.at(at),
     connected: () => phones > 0,
+    // Take this reading in place of the phone's, or none to go back to the phone.
+    test: (frame: ArrayBuffer | undefined) => {
+      if (testing !== !!frame) forget();
+      testing = !!frame;
+      if (frame) read(frame);
+    },
     show: (state: unknown) => {
       link.send({ type: 'state', state });
     },

@@ -8,6 +8,8 @@ export interface SportContext {
   focus: T.Vector3;
   pose: T.Quaternion;
   send: (state: unknown) => void;
+  // Take a made-up reading in place of the phone's. See testSwing.ts.
+  test: (frame: ArrayBuffer | undefined) => void;
   // Show or hide the code that opens the phone page.
   showCode: (on: boolean) => void;
   // Whether a phone is here, or was as the last page closed.

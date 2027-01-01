@@ -279,6 +279,10 @@ export function golfGame(
     club,
     restart,
     setMode,
+    // Let a swing count, as practice if that is what was chosen.
+    swing() {
+      if (mode === 'choose') setMode('swing');
+    },
     // Aim along another way to the pin.
     route(by: 1 | -1) {
       choose(() => {

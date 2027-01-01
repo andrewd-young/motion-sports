@@ -18,14 +18,17 @@ export function derbyHud() {
  </section>
  <section class="panel summary">
    ${baseball}<h2>Breakwater Park</h2>
-   <div class="body"><h3></h3><div class="copy"></div><button class="primary"></button></div>
+   <div class="body"><h3></h3><div class="copy"></div>
+    <div class="awards"><p>Over the wall<span>1 pt</span></p>
+     <p class="bonus">Over the orange<span>2 pts</span></p></div>
+    <p class="cue"></p><button class="primary"></button></div>
  </section>
  <div class="result-banner"></div>
  <div class="pill play-prompt"></div>
  <section class="panel field">
    <svg viewBox="-106 -4 212 135" aria-label="Bonus section">
     <path d="M0 122L-87 35A123 123 0 0 1 87 35Z" fill="#7bbe56" stroke="white" stroke-width="3"/>
-    <g fill="none" stroke="#1b6fd0" stroke-width="15" transform="translate(0 122)">
+    <g fill="none" stroke="#1e5b3c" stroke-width="15" transform="translate(0 122)">
      <path d="M-81  -81A115 115 0 0 1 -31 -111"/>
      <path d="M-28 -112A115 115 0 0 1 28 -112"/>
      <path d="M31 -111A115 115 0 0 1 81 -81"/>
@@ -54,13 +57,14 @@ export function derbyHud() {
       if (text === shown) return;
       shown = prompt.textContent = text;
     },
-    show(phase: Phase, state: DerbyState, results: Result[], best: number) {
+    show(phase: Phase, state: DerbyState, results: Result[], best: number, phone: boolean) {
       const wide = phase === 'intro' || phase === 'final',
         result = phase === 'result';
       const { homers, points, longest } = score(results);
       const index = Math.min(results.length - Number(result), pitches.length - 1);
       const pitch = pitches[index];
       hud.className = phase;
+      hud.classList.toggle('phone', phone);
       find('.stat').textContent = wide
         ? 'Best · ' + best + ' pts'
         : homers + ' HR  ·  ' + points + (points === 1 ? ' pt' : ' pts');
@@ -73,6 +77,14 @@ export function derbyHud() {
       if (wide) {
         find('h3').textContent = state.title;
         find('.copy').textContent = state.detail;
+        find('.awards').hidden = phase !== 'intro';
+        // The phone has the button, so point to it there.
+        const cue = phone && !button.disabled;
+        find('.cue').hidden = !cue;
+        find('.cue').textContent = `Tap ${state.button} on your phone`;
+        button.hidden = cue;
+        button.textContent =
+          phase === 'intro' && !button.disabled ? 'Play without a phone' : state.button;
       } else {
         find('.play-card h2').textContent = 'Pitch ' + (index + 1) + ' of ' + pitches.length;
         find('.metric').textContent = points + (points === 1 ? ' pt' : ' pts');
@@ -90,21 +102,21 @@ export function derbyHud() {
         });
         const banner = find('.result-banner');
         banner.textContent = state.title;
+        banner.classList.toggle('bonus', result && results[index].bonus);
         if (result) banner.appendChild(document.createElement('small')).textContent = state.detail;
         prompt.textContent = result
           ? ''
           : phase === 'ready'
-            ? state.title + ' · ' + state.button + ' (Space)'
+            ? state.title + ' · ' + (phone ? `Tap ${state.button} on your phone` : 'Space to pitch')
             : state.title;
         find('.field')
           .querySelectorAll('g path')
           .forEach((path, i) =>
-            path.setAttribute('stroke', i === pitch.target + 1 ? '#ff732e' : '#1b6fd0'),
+            path.setAttribute('stroke', i === pitch.target + 1 ? '#ff732e' : '#1e5b3c'),
           );
         find('.timing b').style.left = 50 + (pitch.target * 100) / 6 + '%';
         cursor.hidden = phase !== 'pitch';
       }
-      button.textContent = state.button + '  ·  Space';
     },
   };
 }

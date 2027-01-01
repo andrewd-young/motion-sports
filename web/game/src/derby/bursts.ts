@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { random } from '../graphics/random';
 
-const most = 12,
+const most = 24,
   sparks = 80,
   // Points along the tail of each spark.
   tail = 7;

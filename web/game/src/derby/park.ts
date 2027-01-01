@@ -5,10 +5,11 @@ import { bursts } from './bursts';
 import { coast, light, sea } from './coast';
 import { crowd, type Seat } from './crowd';
 import { lighthouse } from './lighthouse';
-import { boards } from './materials';
+import { ash, boards, tape } from './materials';
 import { merged } from './merged';
 import { pitcher } from './pitcher';
 import { fence, wallHeight } from './rules';
+import { barrel, batProfile } from './swing';
 
 export function park(scene: T.Scene) {
   const venue = coast();
@@ -54,7 +55,11 @@ export function park(scene: T.Scene) {
     pad = material(0x24463a);
   planks.repeat.set(5, 1);
   const panels = [-1, 0, 1].map((part) => {
-    const stain = new T.MeshStandardMaterial({ map: planks, roughness: 0.88, side: T.DoubleSide });
+    const stain = new T.MeshStandardMaterial({
+      map: planks,
+      roughness: 0.88,
+      side: T.DoubleSide,
+    });
     // Angles of a cylinder run from +z, and this looks at it from inside.
     const from = part === 0 ? 165 : part < 0 ? 195 : 135;
     const mesh = new T.Mesh(
@@ -158,35 +163,34 @@ export function park(scene: T.Scene) {
   scene.add(beacon);
 
   const bat = new T.Group();
-  const profile = [
-    [0, 0.022],
-    [0.022, 0.022],
-    [0.03, 0.014],
-    [0.32, 0.015],
-    [0.65, 0.035],
-    [0.84, 0.035],
-    [0.855, 0.029],
-    [0.855, 0],
-  ];
-  const wood = new T.Mesh(
-    new T.LatheGeometry(
-      profile.map(([y, r]) => new T.Vector2(r, y)),
-      24,
-    ),
-    material(0xe99c50),
+  const long = barrel.to;
+  const turned = new T.LatheGeometry(
+    batProfile.map(([y, r]) => new T.Vector2(r, y)),
+    32,
   );
+  // Spread the grain by length, not by point of the outline.
+  const { position, uv } = turned.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, position.getY(i) / long);
+  const wood = new T.Mesh(
+    turned,
+    new T.MeshStandardMaterial({
+      map: ash([
+        [0.7 / long, 0.718 / long, '#d8341f'],
+        [0.742 / long, 0.76 / long, '#d8341f'],
+      ]),
+      roughness: 0.38,
+    }),
+  );
+  const wrap = tape();
+  wrap.repeat.set(1, 11);
+  const handle = new T.Mesh(
+    new T.CylinderGeometry(0.0165, 0.016, 0.26, 24, 1, true),
+    // No shine at all, beside the lacquered wood.
+    new T.MeshLambertMaterial({ map: wrap }),
+  );
+  handle.position.y = 0.17;
   wood.castShadow = true;
-  bat.add(wood);
-  for (const [y, h, mat] of [
-    [0.17, 0.26, navy],
-    [0.71, 0.018, red],
-    [0.75, 0.018, red],
-  ] as const) {
-    const r = y < 0.3 ? 0.016 : 0.036;
-    const ring = new T.Mesh(new T.CylinderGeometry(r, r, h, 24), mat);
-    ring.position.y = y;
-    bat.add(ring);
-  }
+  bat.add(wood, handle);
   scene.add(bat);
   const ball = new T.Mesh(
     new T.SphereGeometry(1, 24, 16),

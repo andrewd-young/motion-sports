@@ -1,3 +1,5 @@
+import { fly, touch, turn, type Ball, type Surface } from '../ball.ts';
+
 // All batters see the same pitches in the same order. Negative angles go left.
 export const pitches = [
   { duration: 1.25, target: 0 },
@@ -41,13 +43,57 @@ export function score(results: readonly Result[]) {
 
 // The side of the field a fair ball went to, since a good pitch to pull is not "early".
 const fields = ['Left field', 'Center field', 'Right field'] as const;
-const gravity = 8.5,
-  // Seconds a ball may bounce and roll after it lands.
-  rolling = 1.8;
+// Metres per second off the bat: what a pitch gives back off one that barely moves, and the
+// most a swing can add. It adds 63% of that at the pace, in degrees per second. A phone is
+// easier to hold on to in a moderate swing, so that can clear the wall, and a faster one
+// always goes farther, by less and less. Fit this again to recorded baseball swings.
+const rebound = 7.6,
+  power = 50,
+  pace = 430;
+export const radius = 0.037;
+// The ball is drawn larger than life, and turns as a ball of that size would. Then it does
+// not skid as it rolls, and its backspin is slow enough to see.
+export const drawnRadius = 0.23;
+const rpm = (radius * Math.PI) / 30,
+  density = 0.0174,
+  air = {
+    drag: (spin: number) => 0.3 + (0.029 * spin) / (1000 * rpm),
+    lift: (ratio: number) => 1 / (2.32 + 0.4 / ratio),
+  };
+const grass: Surface = { bounce: 0.5, soft: 0.012, grip: 0.4, drag: 3 },
+  dirt: Surface = { bounce: 0.55, soft: 0.012, grip: 0.45, drag: 2 },
+  boards: Surface = { bounce: 0.35, soft: 0, grip: 0.4, drag: 0 };
+// From the face of the wall to the back of its posts.
+const wallDepth = 0.3;
+// Seconds a ball rolls freely once it lands. Then the ground slows it more and more, so one
+// circling in a hollow or creeping down a bank does not hold up the game.
+const patience = 6,
+  // Room for any flight.
+  longest = 30;
+
+// Matches the dirt painted in diamond.glsl.
+function surfaceAt(x: number, z: number) {
+  const plate = Math.hypot(x, z),
+    mound = Math.hypot(x, z + 18.44),
+    diamond = (Math.abs(x) + Math.abs(z + 19.4)) * Math.SQRT1_2,
+    foul = (Math.abs(x) + z) * Math.SQRT1_2;
+  return plate < 4 ||
+    mound < 2.75 ||
+    Math.abs(diamond - 13.72) < 1.55 ||
+    (mound < 28 && diamond > 15) ||
+    (Math.abs(plate - 98) < 2.6 && foul < 3)
+    ? dirt
+    : grass;
+}
+
+// Used again for every hit.
+const points = new Float32Array(3 * (longest / step + 1)),
+  turns = new Float32Array(4 * (longest / step + 1)),
+  normal = { x: 0, y: 1, z: 0 };
 
 // Error in seconds from the plate. The barrel pulls early contact to left field. Under
 // runs from -1, where the barrel topped the ball, to 1, where it cut beneath it.
-// Integrate quadratic drag with a little lift from backspin.
+// The whole flight is worked out at once, until the ball is at rest or in the water.
 export function hit(
   index: number,
   error: number,
@@ -59,82 +105,117 @@ export function hit(
   const degrees = error * 265,
     angle = (degrees * Math.PI) / 180;
   if (Math.abs(error) > 0.22) return { result: miss(error < 0 ? 'Early' : 'Late') };
-  // A lazy swing drops in the outfield. Only a full one clears the wall with room to spare.
-  const power = Math.min(1, Math.max(0, (speed - 120) / 480));
-  const exit = (24 + 27 * power) * (1 - 6 * error * error);
-  const loft =
-    ((31 - 200 * error * error + (contact.under > 0 ? 34 : 20) * contact.under) * Math.PI) / 180;
-  let across = exit * Math.cos(loft),
-    up = exit * Math.sin(loft),
-    distance = 0,
-    y = contact.y,
-    cleared = false,
+  const { under } = contact;
+  // Off time or off center, the ball comes off slower.
+  const exit =
+    (rebound + power * (1 - Math.exp(-speed / pace))) *
+    (1 - 6 * error * error) *
+    (1 - 0.3 * under * under);
+  const loft = ((28 + 30 * under) * Math.PI) / 180,
+    backspin = (2000 + 2500 * under) * rpm;
+  const ball: Ball = {
+    x: 0,
+    y: contact.y,
+    z: contact.z,
+    vx: exit * Math.cos(loft) * Math.sin(angle),
+    vy: exit * Math.sin(loft),
+    vz: -exit * Math.cos(loft) * Math.cos(angle),
+    sx: backspin * Math.cos(angle),
+    sy: 0,
+    sz: backspin * Math.sin(angle),
+    qx: 0,
+    qy: 0,
+    qz: 0,
+    qw: 1,
+  };
+  // How far it would carry over a level field, whatever it really hits.
+  const free = { ...ball };
+  while (free.y > radius) fly(free, density, air, step);
+  const carry = Math.hypot(free.x, free.z);
+
+  const foul = Math.abs(degrees) > 45;
+  let cleared = false,
     wall = false,
     hopped = false,
     wet = false,
-    carry = 0,
+    resting = false,
     // Metres above the wall as the ball got there, for a fair ball that did.
     margin: number | undefined,
     landed = Infinity,
     // When everyone can see what it was.
-    called = Infinity;
-  const path = [0, y, contact.z];
-  const foul = Math.abs(degrees) > 45;
-  for (let frame = 1; frame < 12 / step; frame++) {
-    const drag = 0.0043 * Math.hypot(across, up);
-    across -= drag * across * step;
-    up -= (gravity + drag * up) * step;
-    const last = distance;
-    distance += step * across;
-    y += step * up;
-    if (!foul && last < fence && distance >= fence) {
-      const flying = landed === Infinity;
-      if (flying) margin = y - wallHeight;
-      if (y > wallHeight) {
+    called = Infinity,
+    away = Math.hypot(ball.x, ball.z),
+    frame = 0;
+  for (; ; frame++) {
+    points[3 * frame] = ball.x;
+    points[3 * frame + 1] = ball.y;
+    points[3 * frame + 2] = ball.z;
+    turns[4 * frame] = ball.qx;
+    turns[4 * frame + 1] = ball.qy;
+    turns[4 * frame + 2] = ball.qz;
+    turns[4 * frame + 3] = ball.qw;
+    if (resting || wet || frame >= longest / step) break;
+    const time = (frame + 1) * step,
+      flying = landed === Infinity,
+      last = away,
+      { x, z } = ball;
+    fly(ball, density, air, step);
+    away = Math.hypot(ball.x, ball.z);
+    if (!foul && last < fence !== away < fence) {
+      const over = ball.y - radius - wallHeight,
+        out = last < fence;
+      if (out && flying && !wall) margin = over;
+      if (over > 0) {
         // Only a ball that has not touched the field counts.
-        if (flying) {
-          cleared = true;
-          called = (frame + 8) * step;
-        } else hopped = true;
-      } else {
-        // Drop back onto the warning track.
-        if (flying) {
-          wall = true;
-          landed = frame * step;
-          carry = fence;
+        if (out && !wall) {
+          if (flying) cleared = true;
+          else hopped ||= !cleared;
+          called = Math.min(called, time + 8 * step);
         }
-        distance = fence - 0.3;
-        across *= -0.25;
+      } else {
+        if (out && flying) {
+          wall = true;
+          called = time;
+        }
+        normal.x = ((out ? -1 : 1) * ball.x) / away;
+        normal.y = 0;
+        normal.z = ((out ? -1 : 1) * ball.z) / away;
+        const to = out ? fence - radius : fence + wallDepth + radius;
+        ball.x *= to / away;
+        ball.z *= to / away;
+        away = to;
+        touch(ball, normal, boards, step);
       }
     }
-    const x = distance * Math.sin(angle),
-      z = contact.z - distance * Math.cos(angle);
-    const land = distance > fence ? ground(x, z) : 0,
-      level = distance > fence ? water(x, z) : -Infinity,
-      floor = Math.max(land, level);
-    const down = y <= floor;
-    // Measured where it comes back to the height of the field, not in the sea below.
-    if (y <= 0) carry ||= distance;
-    if (down) {
-      // Against a cliff it stays where it hit.
-      if (floor - y < 1) y = floor;
-      if (landed === Infinity) {
-        landed = frame * step;
-        carry ||= distance;
-      }
-      up = up < -1.5 ? -0.4 * up : 0;
-      across *= up ? 0.62 : 0.985;
+    const land = ground(ball.x, ball.z),
+      level = water(ball.x, ball.z);
+    if (level > land && ball.y <= level) {
+      // Into the face of a waterfall it goes in where it hit, not up at the brim.
+      if (level - ball.y < 0.5) ball.y = level;
+      wet = true;
+    } else if (ball.y <= land + radius) {
+      const across = (ground(ball.x + 0.1, ball.z) - ground(ball.x - 0.1, ball.z)) / 0.2,
+        along = (ground(ball.x, ball.z + 0.1) - ground(ball.x, ball.z - 0.1)) / 0.2;
+      normal.y = 1 / Math.hypot(across, 1, along);
+      normal.x = -across * normal.y;
+      normal.z = -along * normal.y;
+      // Against a cliff it bounces from where it hit, rather than up onto the top.
+      if (land + radius - ball.y > 0.5) {
+        ball.x = x;
+        ball.y = points[3 * frame + 1];
+        ball.z = z;
+        away = last;
+      } else ball.y = land + radius;
+      const slowing = 1 + Math.max(0, time - landed - patience);
+      resting = touch(ball, normal, surfaceAt(ball.x, ball.z), step, slowing);
     }
-    path.push(x, y, z);
-    if (down && distance > fence) {
-      wet = level > land;
-      break;
-    }
-    // One that hopped the wall still has to come down.
-    if (!hopped && frame * step > landed + rolling) break;
+    if ((wet || ball.y <= land + radius) && flying) landed = time;
+    turn(ball, drawnRadius, step);
   }
+  // A ball that hopped the wall is not called before it does.
+  if (!hopped) called = Math.min(called, landed);
   const bonus = cleared && sector(degrees) === pitches[index].target;
-  const points = cleared ? (bonus ? 2 : 1) * (index === pitches.length - 1 ? 2 : 1) : 0;
+  const scored = cleared ? (bonus ? 2 : 1) * (index === pitches.length - 1 ? 2 : 1) : 0;
   const result: Result = {
     call: foul
       ? 'Foul'
@@ -146,18 +227,20 @@ export function hit(
             ? 'Bounced over'
             : 'Short',
     distance: Math.round(carry),
-    points,
+    points: scored,
     bonus,
     timing: foul ? (error < 0 ? 'Early' : 'Late') : fields[sector(degrees) + 1],
   };
-  const stopped = (path.length / 3 - 1) * step;
   return {
     result,
     flight: {
-      path: new Float32Array(path),
-      stopped,
+      // Center of the ball as x, y, z at every step, from the bat to rest.
+      path: points.slice(0, 3 * (frame + 1)),
+      // Which way up the ball is at every step, as quaternions.
+      turns: turns.slice(0, 4 * (frame + 1)),
+      stopped: frame * step,
       landed,
-      called: Math.min(called, landed),
+      called,
       wet,
       margin,
     },

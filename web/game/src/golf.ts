@@ -3,11 +3,13 @@ import { usualHaze } from './graphics/daylight';
 import { keep, take } from './keep';
 import { recorder } from './recorder';
 import type { Sport, SportContext } from './sport';
+import { testSwing } from './testSwing';
 import { golfCourse } from './venues/golfCourse';
 import { putter } from './venues/golfFlight';
 import { golfGame } from './venues/golfGame';
 import { golfMenu } from './venues/golfMenu';
 import type { Strike } from './venues/golfSwing';
+import { clubPose, strokeKeys, strokes } from './venues/golfTestSwings';
 import { holes, loadHole } from './venues/holes';
 
 export async function golf({
@@ -15,6 +17,7 @@ export async function golf({
   camera,
   focus,
   send,
+  test: feed,
   splash,
   showCode,
   phoneHere,
@@ -77,20 +80,21 @@ export async function golf({
       [...name(aim, 'Right', 'Left'), ...name(curve, 'Slice', 'Hook')].join(' · ') || 'Straight';
     shot.textContent = `${shape} · ${speed.toFixed(0)}°/s · ${backswing.toFixed(0)}° backswing`;
   }
-  // Shots to try without a phone: straight, hook, slice and half swing, or on the
-  // green a putt at a good pace.
-  const samples: Strike[] = [
-    { backswing: 240, speed: 700, aim: 0, curve: 0 },
-    { backswing: 240, speed: 700, aim: 0, curve: -20 },
-    { backswing: 240, speed: 700, aim: 0, curve: 20 },
-    { backswing: 130, speed: 530, aim: 0, curve: 0 },
-  ];
-  let nextSample = 0;
-  function sample() {
-    const { club, full } = play.round.stance();
+  // Swings to try without a phone. Each goes through all that a real one does.
+  const test = testSwing(feed, clubPose);
+  let chosen = 0;
+  function swingTest() {
+    takeOver();
     if (play.finished()) game.restart();
-    else if (club === putter) hit({ backswing: 60, speed: full, aim: 0, curve: 0 });
-    else hit(samples[nextSample++ % samples.length]);
+    if (test.playing() || !play.ready()) return;
+    game.swing();
+    const { club, full } = play.round.stance();
+    test.play(club === putter ? strokeKeys(60, full) : strokes[chosen].keys, test.stop);
+  }
+  function chooseTest() {
+    chosen = (chosen + 1) % strokes.length;
+    shot.hidden = false;
+    shot.textContent = `T: ${strokes[chosen].name}`;
   }
 
   // Playing without a phone, so clear the view of the ball.
@@ -119,8 +123,6 @@ export async function golf({
     }
     // On a button, Space presses it.
     if (key === ' ' && play.finished() && !(target instanceof HTMLButtonElement)) game.restart();
-    // What the last swing measured.
-    if (key === 'i') shot.hidden = !shot.hidden;
     if (!import.meta.env.DEV) return;
     if (key === '[' || key === ']') menu.step(key === '[' ? -1 : 1);
     // Views on keys 1 to 5. Key 6 returns to the ball, and 0 shows off the hole.
@@ -133,7 +135,8 @@ export async function golf({
     }
     if (key === 'p') game.setMode('practice');
     if (key === 'r') swings.toggle();
-    if (key === 't') sample();
+    if (key === 't') swingTest();
+    if (key === 'T') chooseTest();
   });
 
   return {

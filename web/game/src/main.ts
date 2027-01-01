@@ -46,6 +46,7 @@ window.addEventListener('pagehide', () => {
 let snapshot = () => still;
 // Set once the scenery is ready. Nothing is sent or splashed before then.
 let send: ReturnType<typeof phone>['show'] = () => undefined;
+let test: ReturnType<typeof phone>['test'] = () => undefined;
 let splash: Awaited<ReturnType<typeof environment>>['splash'] = undefined;
 // A phone that was here needs no code. It is back once the scenery is ready.
 const showCode = joinCode(document.querySelector('#join')!);
@@ -72,6 +73,9 @@ const game: Sport = await create({
   send: (state) => {
     send(state);
   },
+  test: (frame) => {
+    test(frame);
+  },
   splash: (...where) => {
     splash?.(...where);
   },
@@ -79,7 +83,8 @@ const game: Sport = await create({
 const scenery = await environment(renderer, scene, camera, game.venue, game.weather);
 splash = scenery.splash;
 
-const readings = document.querySelector<HTMLElement>('#phone')!;
+const readings = document.querySelector<HTMLElement>('#phone')!,
+  shot = document.querySelector<HTMLElement>('#shot')!;
 const link = phone(
   readings,
   {
@@ -106,9 +111,11 @@ const link = phone(
   pose,
 );
 send = link.show;
-// How well the phone is getting through.
+test = link.test;
+// How well the phone is getting through, and what the last swing measured.
 window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
-  if (key === 'i' && !repeat && !metaKey && !ctrlKey) readings.hidden = !readings.hidden;
+  if (key === 'i' && !repeat && !metaKey && !ctrlKey)
+    readings.hidden = shot.hidden = !(readings.hidden && shot.hidden);
 });
 
 // The first frames are slow and still finding their light, so hold still and show nothing.
