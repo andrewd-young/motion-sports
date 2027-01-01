@@ -7,7 +7,10 @@ export function joinCode(box: HTMLElement) {
     const response = await fetch('/api/phone'),
       link = response.ok ? await response.text() : '';
     if (!link) return;
-    const { data, size } = encode(link, { border: 0 });
+    const page = new URL(link, location.href);
+    const sport = new URLSearchParams(location.search).get('sport');
+    if (sport) page.searchParams.set('sport', sport);
+    const { data, size } = encode(page.href, { border: 0 });
     const squares = data.flatMap((row, y) =>
       row.flatMap((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : [])),
     );

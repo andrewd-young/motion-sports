@@ -1,3 +1,4 @@
+import { derby } from './derby';
 import { connect } from 'shared/socket';
 import { golf } from './golf/golf';
 import { show } from './screens';
@@ -8,6 +9,10 @@ const element = (selector: string) => document.querySelector<HTMLElement>(select
 // Seconds without a reading before saying that motion is blocked.
 const patience = 3;
 
+function theme(baseball: boolean) {
+  document.body.classList.toggle('baseball', baseball);
+}
+theme(new URLSearchParams(location.search).get('sport') === 'derby');
 function start() {
   let online = false,
     games = 0,
@@ -20,8 +25,12 @@ function start() {
         if (!online || !games) sport.forget();
         online = true;
         games = message.count;
-        if (games) sport.hello();
-      } else if (message.type === 'state') sport.state(message.state);
+        if (games) send({ do: 'hello' });
+      } else if (message.type === 'state') {
+        sport = (message.state as { sport?: string })?.sport === 'derby' ? baseball : clubs;
+        theme(sport === baseball);
+        sport.state(message.state);
+      }
       update();
     },
     closed() {
@@ -29,9 +38,12 @@ function start() {
       update();
     },
   });
-  const sport = golf((action) => {
+  const send = (action: unknown) => {
     link.send({ type: 'action', action });
-  }, update);
+  };
+  const clubs = golf(send, update),
+    baseball = derby(send);
+  let sport: typeof clubs | typeof baseball = clubs;
 
   // What is in the way of playing comes first.
   function update() {
@@ -57,7 +69,7 @@ function start() {
     // A hidden page is sent no motion, which is not a fault.
     silent = frames || document.visibilityState !== 'visible' ? 0 : silent + 1;
     frames = 0;
-    if (online && games && !sport.screen()) sport.hello();
+    if (online && games && !sport.screen()) send({ do: 'hello' });
     update();
   }, 1000);
   update();

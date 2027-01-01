@@ -277,9 +277,6 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   });
 
   return {
-    hello() {
-      send({ do: 'hello' });
-    },
     // Drop what a game said before it left.
     forget() {
       hole = sent = practice = seen = counted = undefined;

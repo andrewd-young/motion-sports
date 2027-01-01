@@ -1,0 +1,220 @@
+import * as T from 'three';
+import { random } from '../graphics/random';
+import { bursts } from './bursts';
+import { coast, light, sea } from './coast';
+import { crowd, type Seat } from './crowd';
+import { lighthouse } from './lighthouse';
+import { boards } from './materials';
+import { merged } from './merged';
+import { pitcher } from './pitcher';
+import { fence, wallHeight } from './rules';
+
+export function park(scene: T.Scene) {
+  const venue = coast();
+  const cube = new T.BoxGeometry();
+  const material = (color: number) => new T.MeshStandardMaterial({ color });
+  const white = material(0xfff5df),
+    red = material(0xe63724),
+    navy = material(0x122e49),
+    gold = material(0xffbe16);
+  function box(
+    mat: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    turn = 0,
+  ) {
+    const mesh = new T.Mesh(cube, mat);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, d);
+    mesh.rotation.y = turn;
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  }
+  for (const x of [-19.4, 19.4, 0])
+    box(white, x, 0.055, x ? -19.4 : -38.8, 0.45, 0.11, 0.45, Math.PI / 4);
+  box(white, 0, 0.012, -0.1, 0.44, 0.024, 0.25);
+  box(white, 0, 0.012, 0.022, 0.31, 0.024, 0.31, Math.PI / 4);
+  // The mouth sits at the first point of the pitch, facing home plate.
+  const machine = pitcher();
+  machine.group.position.set(0, 0.17, -18.44);
+  scene.add(machine.group);
+  for (const side of [-1, 1])
+    box(gold, (side * fence) / Math.SQRT2, 7, -fence / Math.SQRT2, 0.25, 14, 0.25);
+
+  // The outfield wall: stained boards between posts, under a padded rail. Each section is
+  // one curved piece, so its color can change.
+  const planks = boards(14),
+    post = material(0x3a3027),
+    pad = material(0x24463a);
+  planks.repeat.set(5, 1);
+  const panels = [-1, 0, 1].map((part) => {
+    const stain = new T.MeshStandardMaterial({ map: planks, roughness: 0.88, side: T.DoubleSide });
+    // Angles of a cylinder run from +z, and this looks at it from inside.
+    const from = part === 0 ? 165 : part < 0 ? 195 : 135;
+    const mesh = new T.Mesh(
+      new T.CylinderGeometry(
+        fence,
+        fence,
+        wallHeight,
+        24,
+        1,
+        true,
+        (from * Math.PI) / 180,
+        Math.PI / 6,
+      ),
+      stain,
+    );
+    mesh.position.y = wallHeight / 2;
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    return stain;
+  });
+  const frame = new T.Group(),
+    rail = new T.CapsuleGeometry(0.16, 4.2, 4, 10).rotateZ(Math.PI / 2);
+  for (let i = -18; i <= 18; i++) {
+    const a = (i * 2.5 * Math.PI) / 180,
+      b = a + (1.25 * Math.PI) / 180;
+    const upright = box(
+      post,
+      (fence + 0.12) * Math.sin(a),
+      wallHeight / 2,
+      -(fence + 0.12) * Math.cos(a),
+      0.2,
+      wallHeight + 0.1,
+      0.34,
+      -a,
+    );
+    frame.add(upright);
+    if (i === 18) continue;
+    const top = new T.Mesh(rail, pad);
+    top.position.set(fence * Math.sin(b), wallHeight, -fence * Math.cos(b));
+    top.rotation.y = -b;
+    top.castShadow = true;
+    frame.add(top);
+  }
+  scene.add(merged(frame));
+  // Stack the benches into the rising ground behind the foul lines.
+  const cedar = new T.MeshStandardMaterial({ color: 0xa98a68, map: boards(6), roughness: 0.9 }),
+    timber = material(0x4a3b2e);
+  const seats: Seat[] = [],
+    rand = random('seats');
+  for (const side of [-1, 1]) {
+    const stand = 0.59,
+      turn = -side * stand;
+    for (let row = 0; row < 10; row++) {
+      const distance = 102 + row * 0.94;
+      box(
+        cedar,
+        side * distance * Math.sin(stand),
+        0.6 + row * 0.52,
+        -distance * Math.cos(stand),
+        26,
+        0.46,
+        1,
+        turn,
+      );
+      for (let offset = -12.4; offset < 12.5; offset += 0.72) {
+        if (rand() < 0.42) continue;
+        const along = offset + 0.2 * (rand() - 0.5);
+        seats.push([
+          side * distance * Math.sin(stand) + along * Math.cos(stand),
+          0.83 + row * 0.52,
+          -distance * Math.cos(stand) + along * side * Math.sin(stand),
+          turn,
+        ]);
+      }
+    }
+    // Floodlight towers at the ends of the stands.
+    const x = side * 74,
+      z = -79;
+    box(timber, x, 9, z, 0.42, 18, 0.42);
+    box(navy, x, 18, z, 6.5, 2.8, 0.5);
+    for (let i = -2; i <= 2; i++)
+      for (const h of [17.4, 18.6]) box(white, x + i * 1.2, h, z + 0.28, 1, 1, 0.28);
+  }
+  // Small sailing dinghies moored off the point.
+  const sail = new T.BufferGeometry();
+  sail.setAttribute('position', new T.Float32BufferAttribute([0, 1, 0, 0, 10, 0, -4, 1, 0], 3));
+  const canvas = material(0xfff8e1);
+  canvas.side = T.DoubleSide;
+  for (const [x, z] of [
+    [-34, -173],
+    [14, -164],
+    [5, -219],
+    [-56, -202],
+  ]) {
+    box(navy, x, sea + 0.24, z, 8, 1, 2.5);
+    box(white, x, sea + 0.81, z, 8.2, 0.2, 2.6);
+    box(white, x, sea + 5.6, z, 0.12, 10, 0.12);
+    const cloth = new T.Mesh(sail, canvas);
+    cloth.position.set(x, sea + 0.9, z);
+    scene.add(cloth);
+  }
+  const beacon = lighthouse();
+  beacon.position.set(light[0], venue.height(...light) - 0.3, light[1]);
+  // Its door and windows look toward the field.
+  beacon.rotation.y = Math.atan2(-light[0], -light[1]);
+  scene.add(beacon);
+
+  const bat = new T.Group();
+  const profile = [
+    [0, 0.022],
+    [0.022, 0.022],
+    [0.03, 0.014],
+    [0.32, 0.015],
+    [0.65, 0.035],
+    [0.84, 0.035],
+    [0.855, 0.029],
+    [0.855, 0],
+  ];
+  const wood = new T.Mesh(
+    new T.LatheGeometry(
+      profile.map(([y, r]) => new T.Vector2(r, y)),
+      24,
+    ),
+    material(0xe99c50),
+  );
+  wood.castShadow = true;
+  bat.add(wood);
+  for (const [y, h, mat] of [
+    [0.17, 0.26, navy],
+    [0.71, 0.018, red],
+    [0.75, 0.018, red],
+  ] as const) {
+    const r = y < 0.3 ? 0.016 : 0.036;
+    const ring = new T.Mesh(new T.CylinderGeometry(r, r, h, 24), mat);
+    ring.position.y = y;
+    bat.add(ring);
+  }
+  scene.add(bat);
+  const ball = new T.Mesh(
+    new T.SphereGeometry(1, 24, 16),
+    new T.MeshStandardMaterial({ color: 0xfffdfa, emissive: 0x999999 }),
+  );
+  const seam = new T.TorusGeometry(0.803, 0.032, 5, 36);
+  for (const side of [-1, 1]) {
+    const stitch = new T.Mesh(seam, red);
+    stitch.rotation.y = Math.PI / 2;
+    stitch.position.x = 0.6 * side;
+    ball.add(stitch);
+  }
+  ball.castShadow = true;
+  scene.add(ball);
+  return {
+    venue,
+    machine,
+    bat,
+    ball,
+    fans: crowd(scene, seats),
+    sparks: bursts(scene),
+    target(this: void, side: number) {
+      for (const [i, stain] of panels.entries())
+        stain.color.set(i === side + 1 ? 0xf2591d : 0x3f6b55);
+    },
+  };
+}

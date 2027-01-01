@@ -12,7 +12,16 @@ const horizon = 1200;
 // What each kind of water changes from the library's own. A sheltered sea has less chop,
 // and a small lake has less still.
 const looks = {
-  sea: { calm: 0.52, rippleScale: 1.35 },
+  // Preserve the color of the bed in the shallows, with less sky reflected overhead.
+  sea: {
+    calm: 0.48,
+    rippleScale: 1.2,
+    deep: '#093759',
+    shallow: '#40b8ac',
+    absorb: 0.37,
+    mirrorBoost: 0.13,
+    scatter: 0.78,
+  },
   lake: { calm: 0.8, rippleScale: 0.8, deep: '#0b2a2c', shallow: '#47745c', absorb: 0.75 },
   river: {
     calm: 0.62,
@@ -82,6 +91,7 @@ export async function fillWater(
     preset: water.look,
     shore: {
       source: { heightmap: edged?.bed ?? height },
+      ...(water.look === 'sea' && { swash: { height: 1.95 } }),
       ...(water.look === 'river' && { flow: current(venue), flowScale: 1 }),
     },
     // Nothing floats, so nothing leaves a wake.

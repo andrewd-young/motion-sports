@@ -9,6 +9,8 @@ uniform vec4 streamHit;
 varying vec4 streamFlow;
 // Depth, how steeply it falls, fade at the ends, and -1 to 1 from bank to bank.
 varying vec4 streamBed;
+// Across the crest, metres fallen and turbulence at the impact.
+varying vec3 streamFall;
 varying vec3 streamWorld,streamNormal,streamAcross;
 
 // Sunlight that reaches this point, after shadows.
@@ -45,17 +47,30 @@ vec4 streamColor(){
 
   // Foam lies along the banks, breaks where the water runs fast, and covers what falls.
   float bank=.55*(1.-smoothstep(.02,.3,deep))*smoothstep(.6,2.,speed);
-  float amount=min(1.,max(streamFlow.w,bank));
+  float boil=streamFall.z;
+  float amount=max(bank,max(.72*streamFlow.w,boil));
   float lace=.4*small.b+.25*broad.b+.35*fine.a;
-  if(steep>0.){
-    // Falling water draws out into strands, thick ones and thin.
-    vec2 fallen=vec2(streamFlow.x,.6*(streamFlow.y-streamTime));
-    float strands=.55*texture2D(streamNoise,fallen/vec2(4.7,2.9)).a
-      +.45*texture2D(streamNoise,fallen/vec2(1.7,1.3)+.4).a;
-    lace=mix(lace,.75*strands+.25*small.a,steep);
-    amount=mix(amount,.62,.8*steep);
-  }
   float foam=smoothstep(.98-amount,1.32-amount,lace+.18*fine.b)*smoothstep(0.,.08,amount);
+  float side=1.;
+  vec3 froth=vec3(.86,.9,.92)*mix(.75,1.,small.a);
+  if(steep>0.){
+    // Deep channels persist from the crest. Separate speeds let packets of
+    // spray overtake the long strands without sliding the channels sideways.
+    float t=streamFlow.y-streamTime;
+    float air=smoothstep(.2,9.,streamFall.y);
+    float x=streamFall.x+(.08+.26*air)*(broad.a-.5)+.06*(small.a-.5);
+    float feed=texture2D(streamNoise,vec2(.075*x,.33)).a;
+    float ropes=texture2D(streamNoise,vec2(.24*x,.13*(streamFlow.y-.88*streamTime))).a;
+    float silk=texture2D(streamNoise,vec2(.78*x,.29*t)).a;
+    float mass=.38*feed+.38*ropes+.24*silk;
+    float white=smoothstep(.12,.84,mass+.19*air+.13*(fine.a-.5));
+    foam=mix(foam,.34+.66*white,steep);
+    vec3 aerated=mix(vec3(.31,.58,.64),vec3(1.18,1.26,1.29),white);
+    froth=mix(froth,aerated*(.48+.52*ropes+.39*silk+.26*fine.a),steep);
+    float edge=abs(streamBed.w)+.38*(.5-mass)+.11*(.5-fine.a);
+    float fray=smoothstep(.35,2.,streamFall.y);
+    side=(1.-smoothstep(.59,1.,edge))*mix(1.,smoothstep(.06,.32,mass+.12*air),fray);
+  }
 
   // From below, the lip of a fall lets light through rather than mirroring the sky.
   shine*=(1.-foam)*mix(.2,1.,smoothstep(-.04,.08,view.y));
@@ -69,9 +84,7 @@ vec4 streamColor(){
   hidden=mix(.92,hidden,smoothstep(-.06,.04,view.y));
   vec3 body=hidden*mix(vec3(.05,.15,.13),vec3(.012,.06,.066),hidden);
   float cover=1.-(1.-hidden)*(1.-foam)*(1.-shine);
-  vec3 color=mix(body*(1.-shine),vec3(.86,.9,.92)*mix(.75,1.,mix(small.a,lace,steep)),foam);
-  // A fall frays at its sides.
-  float side=1.-smoothstep(.55,1.,abs(streamBed.w)+.5*(broad.a-.5));
+  vec3 color=mix(body*(1.-shine),froth,foam);
   float whole=mix(smoothstep(-.02,.1,deep),side,smoothstep(.3,.7,steep))*streamBed.z;
   mirrored/=cover;
   glinting/=cover;

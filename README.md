@@ -1,6 +1,6 @@
 # Motion Sports
 
-Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. So far there is a nine-hole course and a practice par 3, with a club that follows the phone.
+Browser sports played with a phone as the club or racket. Golf is the main sport, with others to follow. Choose between golf (nine holes and a practice par 3) and a single-player Home Run Derby at Breakwater Park.
 
 | Path                | What it is                                           |
 | ------------------- | ---------------------------------------------------- |
@@ -38,6 +38,19 @@ proxies that to the matching Rust port, WebSockets included.
 
 When deployed, point one hostname at each port, such as `game.example.com` to 8080 and
 `play.example.com` to 8081, with HTTPS in front of both. `.env.example` lists every setting.
+
+## Home Run Derby
+
+Choose Play derby on the computer or open `/?sport=derby`. Scan the QR code with one phone and enable motion. Tap Step up, then Pitch. Grip the phone securely with both hands. Stand side-on like a right-handed batter and point the top of the phone level across the plate. Hold still until Bat back appears. Bring the bat back, then swing level through the ball. The phone controls the angle of the bat and the game estimates the position of your hands. Only a forward sweep through the pitch counts. To play without a phone, press Space to step up, again to pitch and again to swing.
+
+Each run has the same six pitches. Clear the wall between the yellow poles for one point, or the orange section for two. An early swing pulls left, a late one goes right. A faster swing carries farther, and meeting the ball off its middle costs distance. The last pitch doubles either award. Play again to chase the best score on this page. Reloading clears it.
+
+For a second dev session, give all four ports distinct values, for example
+`GAME_PORT=5187 CONTROLLER_PORT=5188 GAME_ADDR=127.0.0.1:8087 CONTROLLER_ADDR=127.0.0.1:8088 npm run dev`.
+
+### Adding sports
+
+The desktop entry point selects a sport and owns the renderer, environment, phone connection and frame loop. Each sport supplies its venue, controls and presentation through `web/game/src/sport.ts`. The phone chooses its controls from the state the game sends. The relay treats actions and state as opaque.
 
 ## Testing on a phone
 

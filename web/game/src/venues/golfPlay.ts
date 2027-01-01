@@ -6,7 +6,7 @@ import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
 import { golfRound, type Result, type Round } from './golfRound';
 import { wrap, type Strike } from './golfSwing';
-import { golfTrail } from './golfTrail';
+import { flightTrail } from '../graphics/trail';
 import { spring } from './spring';
 import type { Point } from './shapes';
 
@@ -99,7 +99,7 @@ export function golfPlay(
     facing = new T.Matrix4();
   const turning = spring(pull);
   // A white ball is lost against a bright sky, so it leaves a line.
-  const trail = golfTrail(scene);
+  const trail = flightTrail(scene, step);
   // Draw the ball after the line, so the line never covers it.
   ball.material.transparent = true;
   ball.renderOrder = 1;

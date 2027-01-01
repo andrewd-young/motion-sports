@@ -86,6 +86,8 @@ export function cloudLayer(light: Record<string, T.IUniform>) {
     completed = -Infinity;
   return {
     sky,
+    shape: uniforms.shape,
+    coverage,
     render(
       renderer: T.WebGLRenderer,
       camera: T.Camera,

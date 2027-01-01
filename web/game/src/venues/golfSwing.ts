@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { gripAt } from '../grip.ts';
 
 export const clubLength = 0.95;
 // Angle between the shaft and the ground when the sole sits flat.
@@ -81,8 +82,7 @@ export function golfSwing() {
   // drawn club and hands follow a predicted phone instead, and ease over whenever
   // the stance changes.
   const actual = address.clone(),
-    stance = new T.Quaternion(),
-    grip = new T.Quaternion(),
+    grip = gripAt(address, -lie),
     reached = new T.Vector3(),
     // How far the drawn club and hands still are from the new stance.
     clubEase = new T.Quaternion(),
@@ -107,17 +107,7 @@ export function golfSwing() {
 
   // Take this pose as standing over the ball with a square face.
   function ready(phone: T.Quaternion) {
-    pointing.copy(up).applyQuaternion(phone);
-    const reach = Math.hypot(pointing.x, pointing.z);
-    // Phones are often held flatter than a club, and swung flatter too. Tip the
-    // whole swing down by up to 30° and count the rest as an angled grip.
-    const steeper = T.MathUtils.clamp(-lie - Math.atan2(pointing.y, reach), -0.52, 0.52);
-    // Straight down has no heading, so keep the last stance.
-    if (reach > 0.1)
-      stance
-        .setFromAxisAngle(up, Math.atan2(pointing.z, pointing.x))
-        .premultiply(turned.setFromAxisAngle(out, steeper));
-    grip.copy(stance).multiply(phone).invert().multiply(address);
+    grip.calibrate(phone);
     turn = furthest = still = 0;
     moved = started;
     started = true;
@@ -170,7 +160,7 @@ export function golfSwing() {
       pointed.copy(up).applyQuaternion(actual);
       still = speed < 15 ? still + seconds : 0;
       if (!started || still > settling()) ready(phone);
-      actual.copy(stance).multiply(phone).multiply(grip);
+      grip.orient(phone, actual);
       turn = progress(actual);
 
       furthest = Math.min(furthest, turn);
@@ -196,7 +186,7 @@ export function golfSwing() {
     // Place the club and hands for a frame, this many seconds after the last, from
     // where the phone is likely to be. This never affects a shot.
     draw(phone: T.Quaternion, seconds: number) {
-      turned.copy(stance).multiply(phone).multiply(grip);
+      grip.orient(phone, turned);
       drawn = progress(turned);
       const across = T.MathUtils.clamp(pointing.dot(axis), -1, 1),
         arm = armTurn(drawn);

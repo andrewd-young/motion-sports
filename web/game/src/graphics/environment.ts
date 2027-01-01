@@ -2,9 +2,11 @@ import * as T from 'three';
 import { daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
+import { picturesReady } from './picture';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
 import { reflections } from './reflections';
+import { addRocks } from './rocks';
 import { splash } from './splash';
 import { runStreams } from './streams';
 import { plantTrees } from './trees';
@@ -20,6 +22,8 @@ export interface Weather {
   haze: number;
   // 0 is a clear sky and 1 is overcast.
   clouds: number;
+  // A second, shallow bank of cloud between ridges. Metres above the venue datum.
+  cloudBase?: number;
 }
 
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
@@ -29,7 +33,7 @@ export async function environment(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, haze, clouds }: Weather,
+  { time, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -39,13 +43,15 @@ export async function environment(
   const light = daylight(scene, time, haze);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
+  addRocks(scene, venue, turf);
   const water = await fillWater(renderer, scene, camera, venue, light, turf);
   const streams = runStreams(scene, venue, light);
   const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, venue, light);
   const trees = plantTrees(scene, venue, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light);
+  const present = presentation(renderer, scene, camera, light, cloudBase);
+  await picturesReady();
 
   const { left, right, far, near } = venue.area;
   const middle = new T.Vector3((left + right) / 2, 0, (far + near) / 2);
@@ -61,8 +67,9 @@ export async function environment(
   });
   let previous: number | undefined;
   // Draw one frame. Shadows are sharp within 40 m of the focus on the ground, and
-  // sharpest for things on the close layer within 1.1 m of the player's hands.
-  function draw(now: number, focus: T.Vector3, hands: T.Vector3) {
+  // sharpest for things on the close layer within 1.1 m of the player's hands. Grass is
+  // grown early at the places the camera may cut to next.
+  function draw(now: number, focus: T.Vector3, hands: T.Vector3, next: readonly T.Vector3[]) {
     const seconds = Math.min(0.1, (now - (previous ?? now)) / 1000);
     breeze.advance(seconds);
     previous = now;
@@ -70,7 +77,7 @@ export async function environment(
     viewer.setFromMatrixPosition(camera.matrixWorld);
     trees();
     plants();
-    grass();
+    grass(next);
     light.follow(focus);
     light.clouds.render(renderer, camera, light.dir, false, restored);
     light.crowns.render(renderer, scene);

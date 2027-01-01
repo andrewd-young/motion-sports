@@ -24,16 +24,18 @@ varying vec2 at,spin;
 varying float fade,above;
 void main(){
   float age=fract(mistTime/puff.w+puff.x),born=age*puff.w;
+  bool splash=puff.w<2.;
   float size=grown.x*(.5+1.5*age);
   // It billows up off the water, slows, and drifts away on the wind.
-  vec3 p=foot+vec3(0.,grown.y*(1.-exp(-1.4*born))+.25*size,0.);
+  float rise=splash ? 4.*age*(1.-age) : 1.-exp(-.85*born);
+  vec3 p=foot+vec3(0.,grown.y*rise,0.);
   p.xz+=.35*windVelocity*born*age+puff.yz*(1.-exp(-1.2*born));
   vec4 mvPosition=viewMatrix*vec4(p,1.);
   mvPosition.xy+=position.xy*size;
   at=position.xy;
   float turn=6.28*puff.x+.3*born;
   spin=vec2(cos(turn),sin(turn));
-  fade=smoothstep(0.,.15,age)*(1.-age)*(1.-age)*smoothstep(1.,5.,-mvPosition.z);
+  fade=(splash ? 2.45 : .68)*smoothstep(0.,.09,age)*(1.-age)*smoothstep(1.,5.,-mvPosition.z);
   above=p.y-foot.y+size*dot(vec2(viewMatrix[1].x,viewMatrix[1].y),position.xy);
   gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
@@ -48,10 +50,12 @@ varying float fade,above;
 void main(){
   float r=dot(at,at);
   if(r>1.)discard;
-  float cloud=texture2D(streamNoise,mat2(spin.x,spin.y,-spin.y,spin.x)*at*.11+spin*.5).a;
+  vec4 spray=texture2D(streamNoise,mat2(spin.x,spin.y,-spin.y,spin.x)*at*.34+spin*.5);
+  float cloud=smoothstep(.18,.88,spray.a);
+  float droplets=smoothstep(.74,1.,spray.b)*smoothstep(.6,1.4,fade);
   // Thin just over the water, so no edge shows where a puff goes into it.
-  float amount=.24*fade*(1.-r)*(1.-r)*smoothstep(0.,.9,cloud)*smoothstep(-.1,.9,above);
-  gl_FragColor=vec4(.95*horizon+.35*sunlight,amount);
+  float amount=fade*(1.-r)*(.34*(1.-r)*cloud+.14*droplets)*smoothstep(-.18,.26,above);
+  gl_FragColor=vec4(.95*horizon+.35*sunlight,min(amount,1.));
   #include <fog_fragment>
 }`;
 
@@ -72,12 +76,18 @@ export function mist(
     const force = Math.sqrt(drop),
       count = Math.min(90, Math.round(10 + 0.7 * width * force));
     for (let i = 0; i < count; i++) {
-      const side = (rand() - 0.5) * 1.8 * width,
-        ahead = 1 + 2 * rand(),
-        spread = (0.6 + rand()) * force;
+      // Short jets return to the pool as the finer spray blows away.
+      const splash = i % 2 === 0,
+        side = (rand() - 0.5) * 0.94 * width,
+        ahead = 0.2 + 0.7 * rand(),
+        spread = (0.25 + rand()) * force;
       foot.push(at.x - side * out.z + ahead * out.x, at.y, at.z + side * out.x + ahead * out.z);
-      puff.push(rand(), out.x * spread, out.z * spread, 2.5 + 3 * rand());
-      grown.push((0.7 + 0.8 * rand()) * (0.8 + 0.5 * force), 0.34 * drop * rand());
+      const life = splash ? 0.65 + 0.58 * rand() : 2.5 + 3 * rand();
+      puff.push(rand(), out.x * spread, out.z * spread, life);
+      grown.push(
+        (0.7 + 0.8 * rand()) * (0.8 + 0.5 * force) * (splash ? 0.52 : 1),
+        splash ? (9.81 / 8) * life * life : 0.18 * drop * rand(),
+      );
     }
   }
   const plane = new T.PlaneGeometry(2, 2),
@@ -103,6 +113,10 @@ export function mist(
         windVelocity: breeze.uniforms.windVelocity,
       },
       transparent: true,
+      // Leave the fraction of background still visible in alpha for ambient occlusion.
+      blending: T.CustomBlending,
+      blendSrcAlpha: T.ZeroFactor,
+      blendDstAlpha: T.OneMinusSrcAlphaFactor,
       depthWrite: false,
       fog: true,
     }),

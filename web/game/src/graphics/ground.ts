@@ -18,46 +18,55 @@ const woods = {
   moss: { scan: 'Ground037', tone: [0.29, 0.43, 0.45] },
   needles: { scan: 'forrest_ground_03', tone: [0.34, 0.35, 0.35] },
 };
-// Bare rock: metres per repeat, how strongly its scan leans the light, a tint toward
-// natural color, how clearly it lies in level beds, and the color of the dust on its ledges.
+// Bare rock: metres per repeat, the brightness that leaves its edge where the venue put it on
+// average, how strongly its scan leans the light, a tint toward natural color, how clearly it
+// lies in level beds, the color of the dust on its ledges, and how much green grows there.
 const rocks = {
   cliff: {
     scan: 'marble_cliff_05',
     repeat: 13,
+    shade: 0.263,
     relief: 1.1,
     tone: [0.9, 0.95, 1.03],
     beds: 0.25,
     dust: [0.42, 0.43, 0.45],
+    growth: 0.9,
   },
   sandstone: {
     scan: 'cliff_side',
     repeat: 9,
+    shade: 0.096,
     relief: 0.9,
     tone: [2.5, 2.7, 3.7],
     beds: 1,
     dust: [0.72, 0.42, 0.27],
+    growth: 0,
   },
   lava: {
     scan: 'Rock031',
     repeat: 5,
+    shade: 0.026,
     relief: 1,
     tone: [2.6, 2.4, 2.3],
     beds: 0,
     dust: [0.13, 0.12, 0.12],
+    growth: 0,
   },
 };
 const vec3 = (rgb: number[]) => `vec3(${rgb.map((c) => c.toFixed(3)).join()})`;
 
 // Stack one scan per layer so the shader needs a single sampler for them all.
 async function stack(scans: string[], suffix: string, size: number) {
+  // Each draw and read is synchronous. Reuse the same staging surface across layers.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true })!;
+  context.globalCompositeOperation = 'copy';
   const layer = size * size * 4;
   const pixels = new Uint8Array(layer * scans.length);
   await Promise.all(
     scans.map(async (name, i) => {
       const image = await new T.ImageLoader().loadAsync(files[`./textures/${name}${suffix}.webp`]);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
-      const context = canvas.getContext('2d')!;
       context.drawImage(image, 0, 0, size, size);
       pixels.set(context.getImageData(0, 0, size, size).data, i * layer);
     }),
@@ -354,9 +363,9 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
     `const vec3 woodsTone=${vec3(woods[woodland].tone)};\nconst float horizon=${horizon}.;\n` +
     (wears
       ? `#define ROCK 6
-const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)};
+const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)},rockShade=${wears.shade.toFixed(3)};
 const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
-`
+${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
       : '') +
     (snow === undefined
       ? ''
@@ -364,11 +373,13 @@ const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
   // Turf scatters light. Any specular term turns pale when facing the sun.
   const material = new T.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, maps);
-    const vary = 'varying vec3 groundWorld; varying vec2 landShade;\n';
+    Object.assign(shader.uniforms, maps, venue.paintUniforms);
+    // The terrain supplies two values (sun, sky). WebGL fills the third with zero.
+    // Detached stone adds a third value for its dry or wet albedo.
+    const vary = 'varying vec3 groundWorld; varying vec3 landShade;\n';
     shader.vertexShader =
       vary +
-      'attribute vec2 landLight;\n' +
+      'attribute vec3 landLight;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         '#include <begin_vertex>\ngroundWorld=(modelMatrix*vec4(position,1.)).xyz;landShade=landLight;',

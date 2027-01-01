@@ -633,3 +633,21 @@ button[aria-pressed='true'] {
     transition: none !important;
   }
 }
+#derby svg {
+  width: min(42vw, 26vh);
+  margin: auto auto 0;
+}
+#derby button {
+  margin-top: auto;
+}
+#derby p {
+  margin-bottom: auto;
+}
+body.baseball main > section::before {
+  background: url('../../shared/src/stitches.svg') no-repeat right 87%/100% auto;
+  opacity: 0.16;
+}
+body.baseball .club-only,
+body:not(.baseball) .bat-only {
+  display: none;
+}

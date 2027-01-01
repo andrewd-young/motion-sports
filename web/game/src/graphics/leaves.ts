@@ -161,7 +161,7 @@ export function sprayMaterials({ map, merge, limber }: Spray, crowns: T.Texture)
   const bend = `
       mat4 pose=modelMatrix*instanceMatrix;
       vec4 tree=sprayTree;
-      vec3 transformed=position*merged(sprayRank,distance(leafEye,tree.xyz),leafMerge);
+      vec3 transformed=position*(sprayRank<0.?1.:merged(sprayRank,distance(leafEye,tree.xyz),leafMerge));
       vec3 p=(pose*vec4(transformed,1.)).xyz;
       ${bendShader}
       mat3 basis=mat3(pose);
@@ -186,7 +186,8 @@ export function sprayMaterials({ map, merge, limber }: Spray, crowns: T.Texture)
       // A small mip bias damps individual bright ribs in receding crowns.
       vec4 blade=texture2D(map,vMapUv,.28);
       vec3 detail=blade.rgb/max(blade.a,.001);
-      diffuseColor.a*=blade.a;
+      // Preserve the fine tips as the alpha test starts cutting into mip averages.
+      diffuseColor.a*=blade.a*(1.+.38*smoothstep(42.,140.,vViewPosition.z));
       diffuseColor.rgb*=detail.r;
       `,
         )

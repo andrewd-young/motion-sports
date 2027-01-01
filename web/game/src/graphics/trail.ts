@@ -1,7 +1,6 @@
 import * as T from 'three';
-import { step, type Shot } from './golfFlight';
 
-const vertexShader = `
+const vertexShader = (step: number) => `
 attribute vec3 along;
 attribute float side;
 uniform float now,landed;
@@ -38,7 +37,7 @@ const good = new T.Color(0xffc21a),
 // The line a ball leaves in the air and along the ground, like a broadcast shot tracer:
 // brightest at the ball, fainter where it is older but never lost, and gone soon after
 // it stops.
-export function golfTrail(scene: T.Scene) {
+export function flightTrail(scene: T.Scene, step: number) {
   const uniforms = {
     now: { value: 0 },
     landed: { value: 0 },
@@ -48,7 +47,7 @@ export function golfTrail(scene: T.Scene) {
   const line = new T.Mesh(
     new T.BufferGeometry(),
     new T.ShaderMaterial({
-      vertexShader,
+      vertexShader: vertexShader(step),
       fragmentShader,
       uniforms,
       transparent: true,
@@ -62,7 +61,10 @@ export function golfTrail(scene: T.Scene) {
     // Seconds after stopping until the line has gone. It would hide a splash.
     fade = 0;
   return {
-    start(shot: Shot, hard: boolean) {
+    start(
+      shot: { path: Float32Array; landed: number; stopped: number; wet: boolean },
+      hard: boolean,
+    ) {
       stopped = shot.stopped;
       uniforms.landed.value = shot.landed;
       uniforms.color.value = hard ? tooHard : good;

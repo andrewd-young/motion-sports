@@ -8,22 +8,29 @@
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <!-- Switches to the other sport. -->
+    <a id="sport" class="pill stat" href="/?sport=derby">
+      <svg aria-hidden="true" viewBox="0 0 34 34">
+        <path d="M21 3L32 11L21 19V14H3V8H21ZM13 15L2 23L13 31V26H31V20H13Z" />
+      </svg>
+      <span>Play derby</span>
+    </a>
     <output id="phone" hidden></output>
     <output id="shot" hidden></output>
 
-    <div id="wind" class="pill" hidden>
+    <div id="wind" class="pill stat" hidden>
       <svg aria-hidden="true" viewBox="0 0 34 34">
         <path d="M17 2L30 19H22V32H12V19H4Z" />
       </svg>
       <span></span>
     </div>
-    <section id="card" class="panel" hidden>
+    <section id="card" class="panel play-card" hidden>
       <h2 id="stroke"></h2>
       <div class="body">
-        <p id="main"><span></span><small>to pin</small></p>
-        <p id="club"></p>
-        <p id="detail"></p>
-        <p id="route"></p>
+        <p id="main" class="metric"><span></span><small>to pin</small></p>
+        <p id="club" class="choice"></p>
+        <p id="detail" class="note"></p>
+        <p id="route" class="note"></p>
         <div id="firmness">
           <svg role="img" aria-label="How firmly to putt" viewBox="0 0 150 18">
             <path d="M4 9H146" />
@@ -48,7 +55,7 @@
       </svg>
     </div>
     <!-- What to do next. The ring fills while holding still. -->
-    <output id="prompt" class="pill" hidden>
+    <output id="prompt" class="pill play-prompt" hidden>
       <svg aria-hidden="true" viewBox="0 0 28 28">
         <circle cx="14" cy="14" r="11" />
         <circle cx="14" cy="14" r="11" pathLength="100" transform="rotate(-90 14 14)" />
@@ -57,8 +64,8 @@
     </output>
 
     <!-- The score, or what a penalty was for and cost. -->
-    <output id="banner" hidden><span></span><small></small></output>
-    <section id="scorecard" class="panel" hidden>
+    <output id="banner" class="result-banner" hidden><span></span><small></small></output>
+    <section id="scorecard" class="panel summary" hidden>
       <!-- The turf in the design, arms up. -->
       <svg id="turf" aria-hidden="true" viewBox="-6 4 212 216">
         <path d="M80 176v22M120 176v22" stroke="#74503B" stroke-width="10" />
@@ -105,7 +112,7 @@
       <h2></h2>
       <div class="body">
         <p>Strokes <span></span></p>
-        <button id="again" type="button">Play again</button>
+        <button id="again" class="primary" type="button">Play again</button>
       </div>
     </section>
 

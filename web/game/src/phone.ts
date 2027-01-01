@@ -20,9 +20,9 @@ export function phone(
     // Every reading, and how many seconds ago it will have happened once seen.
     motion: (motion: Motion, late: number) => void;
   },
+  orientation: T.Quaternion,
 ) {
-  const orientation = new T.Quaternion(),
-    predicted = prediction();
+  const predicted = prediction();
   let latest: Motion | undefined,
     phones = 0,
     frames = 0,
@@ -65,8 +65,6 @@ export function phone(
     link.send({ type: 'ping', time: performance.now() });
   }, 1000);
   return {
-    // The newest reading's pose.
-    pose: orientation,
     // The likely pose in a frame at this time, for drawing. Call once per frame.
     predict: (at: number) => predicted.at(at),
     connected: () => phones > 0,

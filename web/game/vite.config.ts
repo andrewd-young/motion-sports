@@ -35,7 +35,9 @@ function phonePage() {
     .map(({ address }) => address);
   // A VPN has an address too, but the certificate names the one phones can reach.
   const address = addresses.find((each) => cert && cert.checkIP(each)) ?? addresses[0];
-  return address ? `${cert ? 'https' : 'http'}://${address}:5181` : '';
+  return address
+    ? `${cert ? 'https' : 'http'}://${address}:${process.env.CONTROLLER_PORT ?? 5181}`
+    : '';
 }
 // In place of the server's answer, which is for a deployed site.
 const phoneLink: Plugin = {
@@ -48,7 +50,7 @@ const phoneLink: Plugin = {
 export default defineConfig({
   plugins: [recordings, phoneLink],
   server: {
-    port: 5180,
+    port: Number(process.env.GAME_PORT ?? 5180),
     strictPort: true,
     proxy: {
       '/api': { target: `http://${process.env.GAME_ADDR ?? '127.0.0.1:8080'}`, ws: true },

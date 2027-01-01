@@ -19,6 +19,7 @@ export function presentation(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   light: Daylight,
+  cloudBase?: number,
 ) {
   const size = new T.Vector2();
   const hdr = renderer.extensions.has('EXT_color_buffer_float');
@@ -93,11 +94,15 @@ export function presentation(
   const filter = pass(fog + filterShader, { source, axis: { value: axis } });
   const localFog = { value: false };
   const display = pass(shadow + fog + displayShader, {
+    bankBase: { value: cloudBase ?? 0 },
+    shape: light.clouds.shape,
+    coverage: light.clouds.coverage,
     ...air,
     localFog,
     fogMap: { value: volume.texture },
     radiance: color,
   });
+  if (cloudBase !== undefined) display.material.defines.RIDGE_CLOUDS = 1;
   function draw(mesh: T.Mesh, to: T.WebGLRenderTarget | null) {
     renderer.setRenderTarget(to);
     renderer.render(mesh, camera);

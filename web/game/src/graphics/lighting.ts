@@ -28,14 +28,18 @@ export function lighting(minutes: number) {
   const twilight = ramp(-0.16, -0.01, up) * (1 - ramp(0.025, 0.39, up));
   const disk = ramp(-0.008, 0.009, up);
   const sunlight = [0, 1, 2].map((c) => disk * transmission(0, up, c)) as RGB;
+  // Keep low-angle light warm while midday stays neutral.
+  const warmth = 1 - ramp(0.2, 0.82, up);
+  sunlight[1] *= 1 - 0.055 * warmth;
+  sunlight[2] *= 1 - 0.15 * warmth;
   const top = [0, 1, 2].map((c) => 2.25 * scatter(1, up, c)[0]) as RGB;
   const skyTop = mix([0.004, 0.009, 0.026], top, day);
   const horizon = mix(
-    mix([0.034, 0.043, 0.086], [0.75, 0.83, 0.94], day),
+    mix([0.034, 0.043, 0.086], [0.65, 0.79, 0.97], day),
     [0.78, 0.32, 0.17],
     twilight * 0.7,
   );
-  const ambientLight = mix([0.102, 0.129, 0.204], [0.51, 0.56, 0.64], day);
+  const ambientLight = mix([0.102, 0.129, 0.204], [0.435, 0.505, 0.61], day);
   // Cosine-convolved constant and first-order terms of the sky palette.
   // The upper hemisphere is horizon + (skyTop - horizon) * up^0.55.
   const ground = mix([0.025, 0.028, 0.035], [0.17, 0.145, 0.12], day);
