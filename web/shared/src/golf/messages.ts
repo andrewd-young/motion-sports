@@ -157,6 +157,8 @@ export interface HoleMap {
       | 'water';
     outline: readonly number[];
   }[];
+  // Outlines of the same form around everything in bounds.
+  course: (readonly number[])[];
   // Trees as x, z, radius and so on.
   trees: readonly number[];
 }

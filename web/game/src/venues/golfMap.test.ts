@@ -86,6 +86,22 @@ for (const hole of await everyHole()) {
       assert.ok(bareGround > 100 && shown > 0.9 * bareGround, `${shown} of ${bareGround}`);
     });
 
+  void test(`the map of ${hole.name} shows what is out of bounds`, () => {
+    const { left, right, far, near } = venue.area;
+    for (let x = left; x < right; x += 7)
+      for (let z = far; z < near; z += 7) {
+        const past = hole.bounds(x, z) > 0;
+        // The outline can stray a little.
+        const beside = [0, 1, 2, 3, 4, 5, 6, 7].some((i) => {
+          const angle = (i * Math.PI) / 4;
+          return hole.bounds(x + 3 * Math.cos(angle), z + 3 * Math.sin(angle)) > 0 !== past;
+        });
+        if (beside) continue;
+        const within = map.course.filter((each) => inside(each, x, z)).length % 2 === 1;
+        assert.equal(within, !past, `${x}, ${z}`);
+      }
+  });
+
   void test(`the map of ${hole.name} fits in a message`, () => {
     // The relay turns away anything over 16 KB.
     assert.ok(JSON.stringify(map).length < 14_000);

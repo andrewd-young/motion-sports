@@ -41,8 +41,7 @@ export const usual = (size: number) => ({
   backswing: size * fullBackswing,
   speed: 700 * size ** 0.45,
 });
-// The fourth edge a golf venue gives is the open ground between the trees. A ball further
-// past it than this is out of bounds, or in the hazard if that is what it went into.
+// A ball this far into a hazard cannot be played. Any nearer its edge, it can.
 const playable = 4;
 // The longest club but the putter, which the rules measure a drop with.
 const clubLength = 1.14;
@@ -249,6 +248,9 @@ export function golfRound(
   wind?: () => readonly [x: number, z: number],
   // Metres to the edge of any other ground a ball cannot be played from, negative in it.
   hazard?: Shape,
+  // Metres past the edge of the course, negative on it. The fourth edge of the ground also
+  // leaves out any hazard, so a hole with one has to give this.
+  bounds: Shape = (x, z) => -ground.surfaces(x, z)[3],
   zone?: DropZone,
 ) {
   const routes = [direct, ...others];
@@ -516,9 +518,11 @@ export function golfRound(
         return { shot, result: 'holed' };
       }
       let result: Result = 'lies';
-      if (shot.wet) result = 'water';
+      // All of the ball has to be past the edge (rule 18.2a). Water and hazards out there are
+      // not part of the course, so they give no drop.
+      if (bounds(x, z) > radius) result = 'out';
+      else if (shot.wet) result = 'water';
       else if ((hazard?.(x, z) ?? Infinity) < -playable) result = 'hazard';
-      else if (ground.surfaces(x, z)[3] < -playable) result = 'out';
       let next: Spot | undefined = [x, y, z];
       if (result !== 'lies') {
         now.strokes++;

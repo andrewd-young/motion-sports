@@ -11,9 +11,19 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 // The usual breeze, as the average of the one in wind.ts.
 const breeze = () => [3.2, -1.85] as const;
 const start = (
-  { venue, tee: [x, z], pin, routes, hazard, drop }: typeof horseshoeBay,
+  { venue, tee: [x, z], pin, routes, hazard, bounds, drop }: typeof horseshoeBay,
   wind?: typeof breeze,
-) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard, drop);
+) =>
+  golfRound(
+    venue,
+    [x, venue.height(x, z) + 0.04 + radius, z],
+    pin,
+    routes,
+    wind,
+    hazard,
+    bounds,
+    drop,
+  );
 
 // Usual swings of the size and club the game suggests, along every route or else at the
 // pin, stay dry and in bounds and end on short grass, with the breeze or without.
@@ -71,13 +81,16 @@ void test('a drive past the bend leaves only the pin to aim for', () => {
 void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was lost', () => {
   const seen = new Set<string>();
   for (const hole of holes) {
-    const { venue, pin, hazard, name } = hole;
+    const { venue, pin, hazard, bounds, name } = hole;
     for (const speed of [450, 700])
-      for (let turn = -60; turn <= 60; turn += 20) {
+      for (let turn = -70; turn <= 70; turn += 20) {
         const round = start(hole),
           { at, toPin } = round.stance();
         round.aim({ turn });
         const { shot, result } = round.play({ ...full, speed });
+        const past = bounds(shot.path.at(-3)!, shot.path.at(-1)!) > radius;
+        assert.equal(result === 'out', past, `${name}, ${speed} at ${turn}: ${result}`);
+        if (past && shot.wet) seen.add('wet and out');
         if (result === 'lies' || result === 'holed') continue;
         const now = round.stance(),
           [x, , z] = now.at,
@@ -99,7 +112,8 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
         assert.ok(now.toPin >= closest, where);
       }
   }
-  for (const each of ['water drop', 'hazard drop', 'out again']) assert.ok(seen.has(each), each);
+  for (const each of ['water drop', 'hazard drop', 'out again', 'wet and out'])
+    assert.ok(seen.has(each), each);
 });
 
 void test('a ball lost in water with a drop zone is played from there, or again if hit from nearer', () => {

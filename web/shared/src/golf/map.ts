@@ -179,7 +179,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   new ResizeObserver(arrange).observe(svg);
 
   return {
-    hole({ box, pin: at, drop, areas, trees }: HoleMap) {
+    hole({ box, pin: at, drop, areas, course, trees }: HoleMap) {
       scenery.replaceChildren();
       // Outlines of a kind share a path, so one inside another cuts a hole in it.
       const paths = new Map<keyof typeof fills, string>();
@@ -194,6 +194,23 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
       }
       // Beside the swings, trees only hint at where the woods are.
       draw(scenery, 'path', { d: crowns, fill: tree, opacity: swings ? 0.3 : 1 });
+      // Darken everything out of bounds, and mark the edge. The square reaches past any page,
+      // so it is left out of the dashes.
+      const edge = course.map((each) => `M${each.join(' ')}Z`).join('');
+      draw(scenery, 'path', {
+        d: `M-9999 -9999H9999V9999H-9999Z${edge}`,
+        'fill-rule': 'evenodd',
+        fill: '#16241A',
+        'fill-opacity': 0.4,
+      });
+      draw(scenery, 'path', {
+        d: edge,
+        fill: 'none',
+        stroke: '#fff',
+        'stroke-width': 1.5,
+        'stroke-dasharray': '4 3',
+        'vector-effect': 'non-scaling-stroke',
+      });
       whole = box;
       pinAt = at;
       pin.setAttribute('visibility', 'inherit');

@@ -140,8 +140,10 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       if (full) write('#reach', `Full swing ${about(full)}`);
       const turn = turnName(now.turn);
       write('#compass text', turn);
-      // Small turns matter most, so the needle leans five times as far.
-      find('#compass g').style.rotate = `${Math.max(-60, Math.min(60, 5 * now.turn))}deg`;
+      // The marks are 15° apart, or 5° for a putt, where small turns matter most. Past the
+      // last there is no room, so only the words go on.
+      const lean = now.putting ? 3 * now.turn : now.turn;
+      find('#compass g').style.rotate = `${Math.max(-75, Math.min(75, lean))}deg`;
       find('#left').setAttribute('aria-description', turn);
       find('#right').setAttribute('aria-description', turn);
       find('#straight').style.visibility = now.turn ? '' : 'hidden';
