@@ -57,7 +57,7 @@ to HTTP, which loads but cannot read sensors.
 
 To try it, open the game on the computer, scan its QR code with the phone and tap Turn on motion. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
 Play shot, grip the phone like a handle and hold still as if over the ball. Swings do not count before that. The club lines itself up, then
-follows the phone. Lift the phone to change the shot.
+follows the phone. Tap Cancel or lift the phone to change the shot.
 
 The ball goes as far as you swing. The box in the corner shows how far back the club is, and the map beside it how far each size of swing usually goes. For a putt it shows the speed instead. How fast you swing matters too, so tap Practice to have a swing measured without playing the ball.
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
