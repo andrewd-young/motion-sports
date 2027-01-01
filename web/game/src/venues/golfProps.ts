@@ -19,9 +19,15 @@ export function golfProps(
     object.castShadow = object.receiveShadow = true;
     return object;
   }
-  const markers = [-2.6, 2.6].map((side) =>
-    place(new T.Mesh(new T.SphereGeometry(0.09, 20, 12), matte(0x2458c5)), x + side, z, 0.07),
-  );
+  // Low wooden blocks at either side of the tee, square to the pin and sunk a little.
+  const block = new T.BoxGeometry(0.1, 0.1, 0.2),
+    timber = matte(0xc49a63),
+    facing = Math.atan2(x - pin[0], z - pin[1]);
+  const markers = [-2.6, 2.6].map((side) => {
+    const marker = new T.Mesh(block, timber);
+    marker.rotation.y = facing;
+    return place(marker, x + side * Math.cos(facing), z - side * Math.sin(facing), 0.04);
+  });
   // Play runs toward the morning sun, so the ball glows a little to keep the
   // side we see from looking gray.
   const white = matte(0xffffff);

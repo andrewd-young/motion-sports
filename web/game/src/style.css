@@ -203,6 +203,11 @@ h2 {
   display: none;
 }
 
+/* It also takes their corner. Removing the gauge would restart its fade. */
+:is(#map, #gauge):has(~ #join:not([hidden])) {
+  opacity: 0;
+}
+
 #holes {
   bottom: 1.875rem;
   left: 1.5rem;
