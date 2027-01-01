@@ -9,15 +9,36 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
   if (!rock) return;
   const { left, right, far, near } = area;
   const rand = random(`outcrops ${rock.scan} ${left} ${far}`);
-  const stone = new T.IcosahedronGeometry(1, 1).getAttribute('position');
+  const boulder = new T.IcosahedronGeometry(1, 1).getAttribute('position'),
+    pebble = new T.IcosahedronGeometry(1, 0).getAttribute('position');
+  // All terrain tiles share their vertices: a grid in rows, then extra points for fine ground.
+  // Their light includes the shade in a valley far from the camera, which the shadow map misses.
+  const tile = scene.children.find(
+    (obj): obj is T.Mesh => obj instanceof T.Mesh && obj.material === turf,
+  )!;
+  const { position, normal, landLight } = tile.geometry.attributes;
+  let wide = 1;
+  while (position.getZ(wide) === position.getZ(0)) wide++;
+  function landAt(x: number, z: number) {
+    let column = 0,
+      row = 0;
+    while (position.getX(column) < x) column++;
+    while (position.getZ(row * wide) < z) row++;
+    return row * wide + column;
+  }
   const vertices: number[] = [],
     light: number[] = [];
   const local = new T.Vector3(),
     tilt = new T.Euler(),
     rotation = new T.Quaternion();
   // Flatten the top and break the edges. Duplicate corners of a facet have to move alike.
-  function block(x: number, z: number, radius: number, yaw: number, wet: boolean) {
-    const floor = height(x, z),
+  function block(x: number, z: number, radius: number, yaw: number, wet: boolean, sunk = 0.08) {
+    const land = landAt(x, z),
+      sun = landLight.getX(land),
+      sky = landLight.getY(land),
+      // Nobody sees the shape of the smallest.
+      stone = radius < 0.35 ? pebble : boulder,
+      floor = height(x, z) - sunk * radius,
       seed = rand() * 60,
       width = 0.54 + 0.4 * rand(),
       rise = wet ? 1.12 : (rock?.scan === 'sandstone' ? 0.38 : 0.65) + 0.45 * rand();
@@ -29,19 +50,14 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
       local.y = Math.min(0.76, local.y * 1.18) * rise;
       local.z *= width;
       local.multiplyScalar(radius * (0.87 + 0.23 * chip)).applyQuaternion(rotation);
-      vertices.push(x + local.x, floor + local.y - 0.08 * radius, z + local.z);
+      vertices.push(x + local.x, floor + local.y, z + local.z);
       const exposed = T.MathUtils.smoothstep(local.y / radius, -0.5, 0.5);
-      light.push(1, 0.45 + 0.48 * exposed, wet ? 0.5 + 0.24 * exposed : 1);
+      light.push(sun, sky * (0.45 + 0.48 * exposed), wet ? 0.5 + 0.24 * exposed : 1);
     }
   }
 
-  // All terrain tiles share their vertices. Sample their steep faces and inherit the
-  // light baked into the cliff, including the shade in a valley far from the camera.
-  const tile = scene.children.find(
-    (obj): obj is T.Mesh => obj instanceof T.Mesh && obj.material === turf,
-  );
-  if (rock.scan === 'cliff' && tile) {
-    const { position, normal, landLight } = tile.geometry.attributes;
+  // Sample the steep faces of the terrain and inherit the light baked into the cliff.
+  if (rock.scan === 'cliff') {
     const point = new T.Vector3();
     const split = random('fractures');
     let ribs = 0;
@@ -129,6 +145,23 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
       }
     }
     groups++;
+  }
+
+  // Small stones lie half buried along the edge of the rock, up to three together. They break
+  // up its outline from afar, where the scan has blurred. A ball would pass through them, so they
+  // keep out of play too.
+  const loose = random(`loose stones ${left} ${far}`);
+  const clear = (x: number, z: number) =>
+    (rock.outside?.(x, z) ?? 0) > 1 && (waterline?.(x, z) ?? -Infinity) < height(x, z);
+  for (let i = 0; i < ((right - left) * (near - far)) / 30; i++) {
+    const x = left + loose() * (right - left),
+      z = far + loose() * (near - far);
+    if (Math.abs(rock.edge(x, z) - 0.3) > 0.9 || !clear(x, z)) continue;
+    for (let j = 1 + Math.floor(loose() * 3); j > 0; j--) {
+      const px = x + 2.4 * (loose() - 0.5),
+        pz = z + 2.4 * (loose() - 0.5);
+      if (clear(px, pz)) block(px, pz, 0.2 + 0.65 * loose() ** 3, loose() * Math.PI, false, 0.3);
+    }
   }
 
   if (!vertices.length) return;

@@ -18,12 +18,14 @@ const woods = {
   moss: { scan: 'Ground037', tone: [0.29, 0.43, 0.45] },
   needles: { scan: 'forrest_ground_03', tone: [0.34, 0.35, 0.35] },
 };
-// Bare rock: metres per repeat, how strongly its scan leans the light, a tint toward
-// natural color, how clearly it lies in level beds, and the color of the dust on its ledges.
+// Bare rock: metres per repeat, the brightness that leaves its edge where the venue put it on
+// average, how strongly its scan leans the light, a tint toward natural color, how clearly it
+// lies in level beds, and the color of the dust on its ledges.
 const rocks = {
   cliff: {
     scan: 'marble_cliff_05',
     repeat: 13,
+    shade: 0.263,
     relief: 1.1,
     tone: [0.9, 0.95, 1.03],
     beds: 0.25,
@@ -32,6 +34,7 @@ const rocks = {
   sandstone: {
     scan: 'cliff_side',
     repeat: 9,
+    shade: 0.096,
     relief: 0.9,
     tone: [2.5, 2.7, 3.7],
     beds: 1,
@@ -40,6 +43,7 @@ const rocks = {
   lava: {
     scan: 'Rock031',
     repeat: 5,
+    shade: 0.026,
     relief: 1,
     tone: [2.6, 2.4, 2.3],
     beds: 0,
@@ -356,7 +360,7 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
     `const vec3 woodsTone=${vec3(woods[woodland].tone)};\nconst float horizon=${horizon}.;\n` +
     (wears
       ? `#define ROCK 6
-const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)};
+const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)},rockShade=${wears.shade.toFixed(3)};
 const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
 `
       : '') +

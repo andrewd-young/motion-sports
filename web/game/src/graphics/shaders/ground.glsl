@@ -52,11 +52,11 @@ void sampleScan(int layer,vec2 uv,vec2 dx,vec2 dy,float size,inout vec3 color,in
 #ifdef ROCK
 uniform sampler2D rockMap;
 // Metres to the edge of bare rock, negative on it. Past the detailed area, steep means bare.
-float rockEdge(vec2 p){
+float rockEdge(vec2 p,vec2 q){
   float steep=length(groundUp.xz)/max(.05,groundUp.y);
   float edge=mix(4.*(.9-steep),texture(rockMap,(p-surfaceArea.xy)/surfaceArea.zw).r,detailed(p));
   // Enough to break the outline. More would speckle a bank that is only just steep enough.
-  return edge+1.1*(noiseAt(p*.45)-.5)+.7*(noiseAt(p*2.1)-.5);
+  return edge+1.1*(noiseAt(q*.45)-.5)+.7*(noiseAt(q*2.1)-.5);
 }
 // Seen from above and from both sides, so walls do not smear.
 vec3 rockColor(vec3 at,out vec3 lean){
@@ -175,13 +175,28 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   for(int i=0;i<LAYERS;i++)cover[i]=0.;
   layTurf(edges,p);
   float bare=0.,snowy=0.;
-#ifdef ROCK
-  // Sand lies over rock.
-  float edge=rockEdge(p);
-  bare=(1.-smoothstep(-.2,.2,edge))*(1.-cover[SAND]);
-#endif
 #ifdef SNOW
   snowy=snowCover(at);
+#endif
+#ifdef ROCK
+  // Sand lies over rock.
+  // Noise shifts with height too, or it smears down steep faces.
+  vec2 q=p+at.y*vec2(.71,-.63);
+  float edge=rockEdge(p,q);
+  vec3 rock=vec3(0.),rockLean=vec3(0.);
+  float pixel=max(length(dFdx(at)),length(dFdy(at)));
+  // Turf fills the dark cracks first and pale stone stands proud, so the scan cuts the
+  // outline. Over a whole hole neither moves the edge, because play changes at it.
+  if(edge<.8&&cover[SAND]<.996&&snowy<.996){
+    rock=rockColor(at,rockLean);
+    float proud=dot(rock/rockTone,vec3(.3,.6,.1))/rockShade;
+    float crumbs=(noiseAt(q*9.)-.5)*(1.-smoothstep(.03,.12,pixel));
+    // Eased in from the turf side, or a line would show where it starts.
+    edge-=(1.-smoothstep(.3,.8,edge))*(.8*(clamp(proud,.4,1.6)-1.)+.5*crumbs);
+  }
+  // Crisp up close, and never finer than a pixel, or it would shimmer.
+  float soft=clamp(1.5*pixel,.05,.6);
+  bare=(1.-smoothstep(-soft,soft,edge))*(1.-cover[SAND]);
 #endif
   vec3 color=vec3(0.);
   lean=vec3(0.);
@@ -191,11 +206,17 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
     lean=vec3(slope.x,0.,slope.y);
   }
 #ifdef ROCK
-  // Turf dries out on its way to the rock. Darkening it leaves black holes in shaded stone.
-  float dry=(1.-cover[SAND])*(1.-smoothstep(0.,.9,edge));
-  color=mix(color,dot(color,vec3(.3,.6,.1))*vec3(1.5,1.2,.75),.6*dry);
+  // Turf dries out on its way to the rock and ends in a lip of soil. Watered turf shows less
+  // of it. Banks too steep to hold much soil are scrubby well before they are bare.
+  float wild=cover[ROUGH]+cover[MOSS]+.35*cover[CUT];
+  float steep=length(groundUp.xz)/max(.05,groundUp.y);
+  float dry=max(
+    1.-smoothstep(.1,1.5,edge+.6*(noiseAt(p*1.3)-.5)),
+    smoothstep(.35,.85,steep+.5*(noiseAt(p*.16+at.y*.11)-.5)));
+  color=mix(color,dot(color,vec3(.3,.6,.1))*vec3(1.65,1.3,.7),.65*wild*dry);
+  float soil=wild*(1.-smoothstep(0.,.35,edge));
+  color=mix(color,vec3(.075,.055,.032)*(.6+.8*noiseAt(p*6.)),.75*soil);
   if(bare>.004&&snowy<.996){
-    vec3 rockLean,rock=rockColor(at,rockLean);
     // Damp stone beside the water darkens towards the bed.
     float damp=(1.-smoothstep(.4,4.,edges.b))*(1.-smoothstep(.45,.9,groundUp.y));
     rock*=1.-damp*vec3(.37,.28,.23);

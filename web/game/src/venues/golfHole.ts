@@ -278,7 +278,7 @@ export function golfHole(plan: Plan) {
     // Little grows through fallen needles.
     const bare = plan.woodland === 'needles' ? 0.95 * smooth(-3, 6, bounds(x, z)) : 0,
       tufts = mix(0.72, 1, smooth(3, 9, mown)) * (1 - bare) * smooth(-0.4, 1.6, edge);
-    return barren ? tufts * smooth(0, 2, barren(x, z)) : tufts;
+    return barren ? tufts * smooth(-0.1, 0.9, barren(x, z)) : tufts;
   }
 
   // Bigger holes get as many trees and plants for their size.
