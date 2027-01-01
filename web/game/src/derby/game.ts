@@ -321,7 +321,7 @@ export async function derby({
     ball.scale.setScalar(size);
     ball.position.y += size - radius;
     ball.visible = !shot.wet || flown < shot.stopped;
-    trail.update(flown < shot.stopped ? flown : shot.stopped + now() - rested);
+    trail.update(flown < shot.stopped ? flown : shot.stopped + now() - rested, size - radius);
 
     // From behind and a little above, so the bay and the skyline stay in view. Stop
     // short of the wall and rise, to look out over the edge.

@@ -194,11 +194,17 @@ export function park(scene: T.Scene) {
   scene.add(bat);
   const ball = new T.Mesh(
     new T.SphereGeometry(1, 24, 16),
-    new T.MeshStandardMaterial({ color: 0xfffdfa, emissive: 0x999999 }),
+    // See-through things are drawn last, so the ball can go after its line, which would
+    // cover it.
+    new T.MeshStandardMaterial({ color: 0xfffdfa, emissive: 0x999999, transparent: true }),
   );
-  const seam = new T.TorusGeometry(0.803, 0.032, 5, 36);
+  ball.renderOrder = 1;
+  const seam = new T.TorusGeometry(0.803, 0.032, 5, 36),
+    thread = red.clone();
+  thread.transparent = true;
   for (const side of [-1, 1]) {
-    const stitch = new T.Mesh(seam, red);
+    const stitch = new T.Mesh(seam, thread);
+    stitch.renderOrder = 1;
     stitch.rotation.y = Math.PI / 2;
     stitch.position.x = 0.6 * side;
     ball.add(stitch);

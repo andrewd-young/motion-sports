@@ -439,7 +439,6 @@ export function golfPlay(
         tendFlag();
         if (shot.wet && before < shot.stopped && seconds >= shot.stopped)
           splash?.(at.x, at.z, plunge(shot));
-        trail.update(seconds);
         impacts.update(shot, seconds);
         if (following) {
           // Repeat the ball's own progress a little later. A camera that eases along
@@ -484,6 +483,7 @@ export function golfPlay(
       }
       if (touring) tour.frame(delta);
       show();
+      if (shot) trail.update(seconds, ball.position.y - at.y);
     },
   };
 }
