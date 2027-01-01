@@ -37,6 +37,51 @@ void test('a steady turn is followed through a stall', () => {
   }
 });
 
+void test('a swing that speeds up is not trailed', () => {
+  const phone = prediction();
+  // Speeding up by 10,000° a second, every second, as a golf downswing does.
+  const pose = (time: number) => about(0.005 * time * time);
+  for (let now = 0; now < 150; now += frame) {
+    phone.read(now, pose(now), reading(now, 10 * now));
+    const wrong = apart(phone.at(now)!, pose(now + lead));
+    // The first reading cannot tell.
+    assert.ok(wrong < 2.1, `${wrong}° out at ${now} ms`);
+    if (now > 50) assert.ok(wrong < 0.8, `${wrong}° out at ${now} ms`);
+  }
+});
+
+void test('speeding up is not carried through a stall', () => {
+  const ahead = (before: number) => {
+    const phone = prediction();
+    phone.read(0, about(0), reading(0, before));
+    phone.read(frame, about(0), reading(frame, 600));
+    return apart(phone.at(frame + 80)!, about(0));
+  };
+  // Steady, then from a speed 200° a second slower: 12,000 for 30 ms at most.
+  assert.ok(Math.abs(ahead(600) - 60) < 0.1);
+  assert.ok(Math.abs(ahead(400) - 65.4) < 0.1);
+});
+
+void test('readings far apart or mistimed do not fling the pose', () => {
+  const ahead = (gap: number) => {
+    const phone = prediction();
+    phone.read(0, about(0), reading(0, 0));
+    phone.read(gap, about(0), reading(gap, 200));
+    return apart(phone.at(gap)!, about(0));
+  };
+  assert.ok(Math.abs(ahead(100) - 4) < 0.1, 'only the steady turn');
+  assert.ok(ahead(1) < 8.1);
+  assert.ok(Math.abs(ahead(0) - 4) < 0.1);
+});
+
+void test('a reading that was overtaken is not drawn', () => {
+  const phone = prediction();
+  phone.read(0, about(0), reading(0, 0));
+  phone.read(40, about(40), reading(40, 0));
+  assert.ok(Math.abs(phone.read(41, about(20), reading(20, 0)) - 0.041) < 1e-3);
+  assert.ok(apart(phone.at(50)!, about(40)) < 0.1);
+});
+
 void test('a wrong guess is eased away, not jumped', () => {
   const phone = prediction();
   phone.read(0, about(0), reading(0, 600));
@@ -68,7 +113,9 @@ void test('a late reading says how late it is', () => {
 void test('a phone that slept is not late ever after', () => {
   const phone = prediction();
   phone.read(0, about(0), reading(0, 0));
-  assert.ok(phone.read(60_000, about(0), reading(17, 0)) < 0.03);
+  assert.ok(phone.read(60_000, about(0), reading(17, 600)) < 0.03);
+  // Nor is its turn compared with the one before it slept.
+  assert.ok(Math.abs(apart(phone.at(60_000)!, about(0)) - 12) < 0.1);
 });
 
 void test('a new phone brings its own clock', () => {
@@ -76,5 +123,6 @@ void test('a new phone brings its own clock', () => {
   phone.read(0, about(0), reading(0, 0));
   phone.reset();
   assert.equal(phone.at(10), undefined);
-  assert.ok(Math.abs(phone.read(9000, about(0), reading(0, 0)) - 0.02) < 1e-6);
+  assert.ok(Math.abs(phone.read(9000, about(0), reading(-4000, 600)) - 0.02) < 1e-6);
+  assert.ok(Math.abs(apart(phone.at(9000)!, about(0)) - 12) < 0.1);
 });

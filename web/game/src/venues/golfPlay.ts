@@ -9,7 +9,7 @@ import type { Hole } from './holes';
 import type { Progress, Result, Round } from './golfRound';
 import { wrap, type Strike } from './golfSwing';
 import { golfTour } from './golfTour';
-import { golfTrail } from './golfTrail';
+import { flightTrail } from '../graphics/trail';
 import { spring } from './spring';
 import type { Point } from './shapes';
 
@@ -138,7 +138,7 @@ export function golfPlay(
     cuts = [to, tour.next],
     nowhere: T.Vector3[] = [];
   // A white ball is lost against a bright sky, so it leaves a line.
-  const trail = golfTrail(scene);
+  const trail = flightTrail(scene, step);
   const impacts = golfImpacts(scene, venue);
   let round: Round,
     // The ball being played, and where the others lie.
@@ -450,7 +450,6 @@ export function golfPlay(
         tendFlag();
         if (shot.wet && before < shot.stopped && seconds >= shot.stopped)
           splash?.(at.x, at.z, plunge(shot));
-        trail.update(seconds);
         impacts.update(shot, seconds);
         if (following) {
           // Repeat the ball's own progress a little later. A camera that eases along
@@ -485,7 +484,7 @@ export function golfPlay(
         if (shot.wet) at.y -= sinking * Math.max(0, seconds - shot.stopped);
         if (before < told && seconds >= told) {
           // It rests in the hole, unless the flagstick is where it would lie.
-          ball.visible = result !== 'water' && (result !== 'holed' || flagOut);
+          ball.visible = !shot.wet && (result !== 'holed' || flagOut);
           changed(result);
         }
         const over =
@@ -499,6 +498,7 @@ export function golfPlay(
       }
       if (touring) tour.frame(delta);
       show();
+      if (shot) trail.update(seconds, ball.position.y - at.y);
     },
   };
 }

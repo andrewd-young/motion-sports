@@ -79,7 +79,7 @@ export async function fillWater(
   const edged = basin(venue);
   // Downloaded only for places with water.
   const { Water } = await import('cozywater');
-  const { left, right, far, near } = area;
+  const { left, right, far, near } = water.shores ?? area;
   const wind = breeze.uniforms.windVelocity.value;
   const surface = new Water({
     renderer,

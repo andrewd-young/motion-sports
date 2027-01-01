@@ -63,6 +63,19 @@ fly deploy --ha=false   # one machine, since rooms are in memory
 
 A deploy restarts the server, which pauses every game for a few seconds.
 
+## Home Run Derby
+
+Choose Play derby on the computer or open `/?sport=derby`. Scan the QR code with one phone and enable motion. Tap Step up, then Pitch. Grip the phone securely with both hands. Stand side-on like a right-handed batter and point the top of the phone across the plate, where you would meet the ball. Hold still until Bat back appears. That sets which way you face. Bring the bat back, then swing through the ball. The phone controls the angle of the bat and the game estimates the position of your hands, taking most of its tilt as you reaching for the ball. Only a forward sweep through the pitch counts. To play without a phone, press Space to step up, again to pitch and again to swing.
+
+Each run has the same six pitches. Clear the wall between the yellow poles for one point, or the orange section for two. An early swing pulls left, a late one goes right. A faster swing carries farther, but a well-timed moderate one can clear the wall. Meeting the ball off its middle costs distance. The last pitch doubles either award. Play again to chase the best score on this page. Reloading clears it.
+
+For a second dev session, give all four ports distinct values, for example
+`GAME_PORT=5187 CONTROLLER_PORT=5188 GAME_ADDR=127.0.0.1:8087 CONTROLLER_ADDR=127.0.0.1:8088 npm run dev`.
+
+### Adding sports
+
+The desktop entry point selects a sport and owns the renderer, environment, phone connection and frame loop. Each sport supplies its venue, controls and presentation through `web/game/src/sport.ts`. The phone chooses its controls from the state the game sends. The relay treats actions and state as opaque.
+
 ## Testing on a phone
 
 Phone sensors only work over HTTPS. Once per machine, create a certificate for your LAN address:
@@ -81,7 +94,7 @@ to HTTP, which loads but cannot read sensors.
 
 To try it, open the game on the computer, scan its QR code with the phone, type a name, choose which hand you swing with and tap the button, which also turns on motion. The host picks the hole, on the phone or the computer. The game picks a club and a line to the pin. The clubs run from a driver, for the tee only, to a lob wedge. Change any of them on the phone, or tap Map and drag to a spot. Then tap
 Play shot, grip the phone like a handle and hold still as if over the ball. Swings do not count before that. The club lines itself up, then
-follows the phone. Lift the phone to change the shot.
+follows the phone. Tap Cancel or lift the phone to change the shot.
 
 The ball goes as far as you swing. The box in the corner shows how far back the club is, and the map beside it how far each size of swing usually goes. For a putt it shows the speed instead. How fast you swing matters too, so tap Practice to have a swing measured without playing the ball.
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
@@ -91,8 +104,10 @@ allow for the slope. Tap Slopes on the phone to color the green by height: the b
 breaks from red toward blue, and more where the bands are narrower. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
 hole. If there is no room there, it is dropped further back in line with the hole. Some water has a drop zone
-instead, shown as a dashed ring on the map. One out of bounds, or
-with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
+instead, shown as a dashed ring on the map. One out of bounds,
+even in water or a canyon out there, costs a stroke and is played again from the same place. So does one
+with no drop nearer the hole. A red cross on the map shows where it was lost.
+Everything out of bounds is darker on the map, past a dashed white line.
 Trunks and branches can deflect the ball, and leaves slow it down.
 
 With more than one player, everyone tees off in turn, then whoever is farthest from the hole plays. Only the phone
@@ -135,13 +150,19 @@ file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mounta
 The ball starts the way the club was swung, wrist roll curves it, and the length and speed of the
 swing set the distance.
 
-Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
-hook, a slice, then a half swing. On the green it putts at a good pace. Press P first to practice them instead.
+In development, T swings without a phone in either sport. It makes the readings a phone would, so
+they go through the same swing detection, prediction and drawing as a real swing. Shift+T chooses
+the next kind of swing and shows what each one measured in the corner. I shows or hides that.
 
-Press 1 to 5 in the game, in development only, for the hole's views, 6 to go back to the ball and
+- Golf: each press takes a whole swing at the ball. Choose from straight, hook, slice and half. On the
+  green it putts at a good pace. Press P first to practice them instead.
+- Home Run Derby: press once for a pitch and again to swing. The barrel gets to the plate 150 ms after
+  the press, or 375 ms for the easy swing. Choose from full, easy, under the ball and over it.
+
+Press 1 to 5 in golf, in development only, for the hole's views, 6 to go back to the ball and
 0 to show off the hole again.
 
-Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
+Press R in either sport, in development only, to record test swings. It speaks each cue, then saves the
 phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.
 
 School and office Wi-Fi often stops devices from reaching each other. If the phone cannot load the page,

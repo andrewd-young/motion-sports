@@ -83,8 +83,11 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
   for (const tree of venue.trees) {
     const { x, z, habit, tone = [1, 1, 1] } = tree;
     const ground = venue.height(x, z);
+    // Beside a tree on a ledge the rock can drop away for metres. Roots do not follow it down.
+    const near = (px: number, pz: number) =>
+      T.MathUtils.clamp(venue.height(px, pz), ground - 1.5, ground + 1.5);
     if (habit === 'pine' || habit === 'palm') {
-      (habit === 'pine' ? conifer : palm)(woods, tree, venue.height);
+      (habit === 'pine' ? conifer : palm)(woods, tree, near);
       continue;
     }
     const { root, tall, trunk, stem, radii, branches, leaf, warmth, hue } = skeleton(
@@ -145,7 +148,7 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
       const a = 6.28 * roots(),
         reach = 0.72 + roots() * 0.6;
       const toe = new T.Vector3(x + Math.cos(a) * reach, 0, z + Math.sin(a) * reach);
-      toe.y = venue.height(toe.x, toe.z) - 0.025;
+      toe.y = near(toe.x, toe.z) - 0.025;
       const flare = root.clone().lerp(toe, 0.47);
       flare.y += 0.048;
       const collar = root.clone().add(new T.Vector3(0, trunk * 1.05, 0));

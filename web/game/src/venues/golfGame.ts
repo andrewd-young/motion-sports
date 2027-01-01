@@ -102,9 +102,9 @@ export function golfGame(
   const props = golfProps(scene, hole);
   const play = golfPlay(scene, hole, props, club, camera, focus, changed, on.splash),
     markers = golfMarkers(camera);
-  const { venue, pin, routes, hazard, drop } = hole;
-  const start = (from?: Parameters<typeof golfRound>[7]) =>
-    golfRound(venue, props.tee, pin, routes, wind, hazard, drop, from);
+  const { venue, pin, routes, hazard, bounds, drop } = hole;
+  const start = (from?: Parameters<typeof golfRound>[8]) =>
+    golfRound(venue, props.tee, pin, routes, wind, hazard, bounds, drop, from);
   // Something to look at before anyone plays.
   const idle = start(),
     rounds = new Map<string, Round>();
@@ -473,6 +473,10 @@ export function golfGame(
       match.arrive(hole.par, here());
       // The player may have left for good.
       if (phase === 'ready' && (!who || who.gone)) advance();
+    },
+    // Let a swing count, as practice if that is what was chosen.
+    swing() {
+      if (mode === 'choose') setMode('swing');
     },
     // Aim along another way to the pin.
     route(by: 1 | -1) {

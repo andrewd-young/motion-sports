@@ -67,6 +67,54 @@ void test('a ball out of bounds costs a stroke and is played again', () => {
   assert.deepEqual(round.stance(), before);
 });
 
+void test('a ball is out once all of it is past the edge, and not before', () => {
+  const stop = from(3, 130).play(full).shot.path.at(-3)!;
+  for (const [past, result] of [
+    [0.5, 'out'],
+    [radius / 2, 'lies'],
+    [-0.5, 'lies'],
+  ] as const) {
+    const round = golfRound(
+      ground(),
+      [3, radius, 130],
+      hole,
+      undefined,
+      undefined,
+      undefined,
+      (x) => x - stop + past,
+    );
+    assert.equal(round.play(full).result, result, `${past} m past`);
+  }
+});
+
+void test('water and hazards past the edge are out of bounds, and give no drop', () => {
+  const land = ground(),
+    wet = { ...land, waterline: (_: number, z: number) => (z < 110 ? 1 : -1) },
+    canyon = (_: number, z: number) => z - 110;
+  for (const [place, hazard] of [
+    [wet, undefined],
+    [land, canyon],
+  ] as const)
+    for (const [edge, result] of [
+      [115, 'out'],
+      [-500, hazard ? 'hazard' : 'water'],
+    ] as const) {
+      const round = golfRound(
+        place,
+        [-1, radius, 130],
+        hole,
+        undefined,
+        undefined,
+        hazard,
+        (_, z) => edge - z,
+      );
+      const before = round.stance();
+      assert.equal(round.play({ ...full, backswing: 60 }).result, result);
+      assert.equal(round.strokes(), 2);
+      if (result === 'out') assert.deepEqual(round.stance(), before);
+    }
+});
+
 void test('a putt well read drops at the pace asked for, and ends the hole', () => {
   for (const [land, tilted] of [
     [ground(), false],
@@ -211,7 +259,7 @@ void test('a ball is played again if a drop would be no nearer the hole', () => 
 });
 
 void test('a ball in a hazard is dropped at its edge', () => {
-  // Out of bounds as well, as real venues give it.
+  // Left out of the open ground too, as real venues give it.
   const canyon = (_: number, z: number) => Math.abs(z - 75) - 35,
     land = ground();
   const round = golfRound(
@@ -227,6 +275,7 @@ void test('a ball in a hazard is dropped at its edge', () => {
     undefined,
     undefined,
     canyon,
+    (x) => x - 4,
   );
   assert.equal(round.play({ ...full, backswing: 60 }).result, 'hazard');
   assert.equal(round.strokes(), 2);
@@ -464,7 +513,17 @@ void test('another round can carry on from where one got to', () => {
     round = golfRound(ground(), tee, hole);
   round.play({ ...full, backswing: 130, speed: 530 });
   const { at, lie } = round.stance(),
-    again = golfRound(ground(), tee, hole, [], undefined, undefined, undefined, round.progress());
+    again = golfRound(
+      ground(),
+      tee,
+      hole,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      round.progress(),
+    );
   assert.equal(again.strokes(), 1);
   assert.deepEqual(again.stance().at, at);
   assert.equal(again.stance().lie, lie);

@@ -584,6 +584,7 @@ dd {
 #compass {
   width: 170px;
   height: 84px;
+  overflow: visible;
   stroke: #9cc3ee;
   stroke-width: 4;
   stroke-linecap: round;
@@ -736,17 +737,8 @@ dd {
   margin-top: auto;
 }
 
-#switch {
+#grip .pair {
   margin-top: calc(22 * var(--v));
-}
-
-.plain {
-  height: 44px;
-  margin-top: calc(10 * var(--v));
-  color: white;
-  background: none;
-  box-shadow: none;
-  font-size: 17px;
 }
 
 /* The ball is away, so there is nothing to hold on for or to press. */
@@ -877,4 +869,22 @@ dd {
   * {
     transition: none !important;
   }
+}
+#derby svg {
+  width: min(42vw, 26vh);
+  margin: auto auto 0;
+}
+#derby button {
+  margin-top: auto;
+}
+#derby p {
+  margin-bottom: auto;
+}
+body.baseball main > section::before {
+  background: url('../../shared/src/stitches.svg') no-repeat right 87%/100% auto;
+  opacity: 0.16;
+}
+body.baseball .club-only,
+body:not(.baseball) .bat-only {
+  display: none;
 }

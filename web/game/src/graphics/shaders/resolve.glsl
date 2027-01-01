@@ -56,7 +56,7 @@ float visibility(vec3 p){
 }
 // MSAA covers triangle edges but misses shading within a pane. Filter along
 // high-contrast edges and suppress isolated samples.
-vec3 resolveDetail(vec3 color,vec3 p,float ao){
+vec3 resolveDetail(vec3 color,vec3 p,float ao,float clear){
   float range=length((mat3(cameraWorld)*p).xz);
   vec2 texel=1./resolution;
   vec3 x0=texture2D(radiance,vUv-vec2(texel.x,0.)).rgb;
@@ -95,7 +95,8 @@ vec3 resolveDetail(vec3 color,vec3 p,float ao){
   if(speed<=.005)return filtered;
   vec4 past=texture2D(history,uv);
   float error=abs(past.a-clip.w)/clip.w;
-  float confidence=1.-smoothstep(.004,.025,error);
+  // Where water or spray covers it, the last frame showed that somewhere else.
+  float confidence=clear*(1.-smoothstep(.004,.025,error));
   vec3 minimum=min(color,min(min(x0,x1),min(y0,y1)));
   vec3 maximum=max(color,max(max(x0,x1),max(y0,y1)));
   vec3 margin=.04*filtered+.001;
@@ -113,6 +114,6 @@ void main(){
   // Depth belongs to the rock behind transparent water and spray.
   // Attenuate its occlusion as the water hides it.
   vec4 scene=texture2D(radiance,vUv);
-  float ao=mix(1.,visibility(p),clamp(scene.a,0.,1.));
-  gl_FragColor=vec4(resolveDetail(scene.rgb,p,ao),-p.z);
+  float clear=clamp(scene.a,0.,1.),ao=mix(1.,visibility(p),clear);
+  gl_FragColor=vec4(resolveDetail(scene.rgb,p,ao,clear),-p.z);
 }

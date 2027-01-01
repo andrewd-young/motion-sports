@@ -50,7 +50,7 @@
         <svg
           class="space"
           role="img"
-          aria-label="A club swinging inside a wide clear circle"
+          aria-label="A swing inside a wide clear circle"
           viewBox="0 0 342 200"
         >
           <ellipse
@@ -76,14 +76,21 @@
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path d="M0 18V56" stroke="#fff" stroke-width="5" />
-            <path d="M0 0V22" stroke="#9CC3EE" stroke-width="9" />
-            <path
-              d="M2 50V62Q-10 65 -17 60Q-18 55 -13 54Z"
-              fill="#fff"
-              stroke="#fff"
-              stroke-width="2"
-            />
+            <g class="club-only">
+              <path d="M0 18V56" stroke="#fff" stroke-width="5" />
+              <path d="M0 0V22" stroke="#9CC3EE" stroke-width="9" />
+              <path
+                d="M2 50V62Q-10 65 -17 60Q-18 55 -13 54Z"
+                fill="#fff"
+                stroke="#fff"
+                stroke-width="2"
+              />
+            </g>
+            <g class="bat-only">
+              <path d="M-2 20L-6 54Q-6 62 0 62T6 54L2 20Z" fill="#fff" />
+              <path d="M0 2V22" stroke="#9CC3EE" stroke-width="6" />
+              <path d="M-4 0H4" stroke="#9CC3EE" stroke-width="5" />
+            </g>
           </g>
         </svg>
         <div class="pair hands" role="group" aria-label="Which hand you play with">
@@ -275,6 +282,7 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" /></svg>
           </button>
           <svg id="compass" aria-hidden="true" viewBox="0 0 170 84">
+            <path d="M85 14V24" transform="rotate(-75 85 90)" />
             <path d="M85 14V24" transform="rotate(-60 85 90)" />
             <path d="M85 14V24" transform="rotate(-45 85 90)" />
             <path d="M85 14V24" transform="rotate(-30 85 90)" />
@@ -284,8 +292,9 @@
             <path d="M85 14V24" transform="rotate(30 85 90)" />
             <path d="M85 14V24" transform="rotate(45 85 90)" />
             <path d="M85 14V24" transform="rotate(60 85 90)" />
-            <g><path d="M85 36L93 50H77Z" /></g>
-            <text x="85" y="78" text-anchor="middle" font-size="18"></text>
+            <path d="M85 14V24" transform="rotate(75 85 90)" />
+            <g><path d="M85 29L89.5 42H80.5Z" /></g>
+            <text x="85" y="79" text-anchor="middle" font-size="15"></text>
           </svg>
           <button id="right" type="button" class="arrow" aria-label="Turn right">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5L16 12L9 19" /></svg>
@@ -351,8 +360,10 @@
         <h1 role="status"></h1>
         <p id="hold-on"></p>
         <p id="grip-shot"></p>
-        <button id="switch" type="button"></button>
-        <button id="leave" type="button" class="plain">Lift or tap to change shot</button>
+        <div class="pair">
+          <button id="leave" type="button" class="dark">Cancel</button>
+          <button id="switch" type="button"></button>
+        </div>
       </section>
 
       <section id="practised" hidden>

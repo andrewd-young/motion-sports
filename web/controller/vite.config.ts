@@ -17,7 +17,7 @@ export default defineConfig({
     host: true, // reachable from a phone on the same network
     // Anyone on that network can ask for files, so share only what the page uses.
     fs: { allow: ['.', '../shared', '../../node_modules'] },
-    port: 5181,
+    port: Number(process.env.CONTROLLER_PORT ?? 5181),
     strictPort: true,
     https,
     proxy: {

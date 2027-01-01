@@ -18,7 +18,12 @@ const ink = color(0x14264a),
   shallow = color(0x3d8cc4),
   middling = color(0x347fb8),
   deep = color(0x2c72aa),
-  rocks = { cliff: color(0xa08f7c), sandstone: color(0xc9a27c), lava: color(0x84797a) };
+  rocks = {
+    cliff: color(0xa08f7c),
+    limestone: color(0xc9bda3),
+    sandstone: color(0xc9a27c),
+    lava: color(0x84797a),
+  };
 // Pixels between places measured. Those between are blended.
 const step = 4;
 // Metres to show around the short grass.

@@ -24,12 +24,19 @@ export interface Venue {
   // Bare rock: metres to its edge, negative on it, and which scan it wears.
   rock?: {
     edge: (x: number, z: number) => number;
-    scan: 'cliff' | 'sandstone' | 'lava';
+    scan: 'cliff' | 'limestone' | 'sandstone' | 'lava';
     // Metres beyond the usable ground, where decorative outcrops can stand.
     outside?: (x: number, z: number) => number;
+    // Metres that broken rock may stand out from a tall face here, up to 6. Without it faces are
+    // as smooth as the land. `height` leaves it out, so play within reach needs `top`. See crags.ts.
+    juts?: (x: number, z: number) => number;
   };
+  // Height with that broken rock on it. Set when the scenery is built, if there is any.
+  top?: (x: number, z: number) => number;
   // What covers the ground in the woods. Moss unless given.
   woodland?: 'moss' | 'needles';
+  // Whether the paint lays red dirt anywhere.
+  dirt?: boolean;
   // Snow lies on ground above this height, where it is not too steep to hold it.
   snow?: number;
   // Still water at this level, wherever the ground is lower. Its bed is part of height.
@@ -39,6 +46,9 @@ export interface Venue {
     level: number;
     look: 'sea' | 'lake' | 'river';
     within?: (x: number, z: number) => number;
+    // Where its shores are in view, if that is not the venue's own area. Past this it is
+    // drawn as open and deep, whatever stands in it.
+    shores?: Venue['area'];
   };
   // Running water at any height. Its steep parts are waterfalls.
   streams?: Stream[];
