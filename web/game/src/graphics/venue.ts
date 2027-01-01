@@ -24,10 +24,15 @@ export interface Venue {
   // Bare rock: metres to its edge, negative on it, and which scan it wears.
   rock?: {
     edge: (x: number, z: number) => number;
-    scan: 'cliff' | 'sandstone' | 'lava';
+    scan: 'cliff' | 'limestone' | 'sandstone' | 'lava';
     // Metres beyond the usable ground, where decorative outcrops can stand.
     outside?: (x: number, z: number) => number;
+    // Metres that broken rock may stand out from a tall face here, up to 6. Without it faces are
+    // as smooth as the land. `height` leaves it out, so play within reach needs `top`. See crags.ts.
+    juts?: (x: number, z: number) => number;
   };
+  // Height with that broken rock on it. Set when the scenery is built, if there is any.
+  top?: (x: number, z: number) => number;
   // What covers the ground in the woods. Moss unless given.
   woodland?: 'moss' | 'needles';
   // Snow lies on ground above this height, where it is not too steep to hold it.

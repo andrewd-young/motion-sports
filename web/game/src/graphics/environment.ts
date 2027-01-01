@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { crags } from './crags';
 import { daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
@@ -43,12 +44,15 @@ export async function environment(
   const light = daylight(scene, time, haze);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
-  addRocks(scene, venue, turf);
-  const water = await fillWater(renderer, scene, camera, venue, light, turf);
+  addRocks(scene, venue, turf.material);
+  crags(scene, venue, turf.material, light.dir, turf.geometry);
+  const water = await fillWater(renderer, scene, camera, venue, light, turf.material);
   const streams = runStreams(scene, venue, light);
   const spray = (water ?? streams) && splash(scene, light);
-  const plants = plantGarden(scene, venue, light);
-  const trees = plantTrees(scene, venue, light);
+  // Root them on the broken rock, not inside it.
+  const planted = { ...venue, height: venue.top ?? venue.height };
+  const plants = plantGarden(scene, planted, light);
+  const trees = plantTrees(scene, planted, light);
   const grass = meadow(scene, venue, light);
   const present = presentation(renderer, scene, camera, light, cloudBase);
   await picturesReady();
@@ -75,6 +79,9 @@ export async function environment(
     previous = now;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
+    turf.update(
+      (0.5 * renderer.domElement.height) / Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
+    );
     trees();
     plants();
     grass(next);

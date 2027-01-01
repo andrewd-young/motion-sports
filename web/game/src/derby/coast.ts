@@ -14,8 +14,9 @@ import {
 } from '../venues/shapes';
 import paint from './diamond.glsl?raw';
 
-// A diamond on a shelf of a sea cliff. Crags and woods stand around the foul lines, a
-// river falls behind left field and again into the bay, and center field ends in air.
+// A diamond on a shelf of a limestone sea cliff, after the Calanques near Marseille and the
+// headlands of Big Sur. Crags and woods stand around the foul lines, a river falls behind left
+// field and again into the bay, and center field ends in air, with open sea beyond.
 export const sea = -30;
 export const light = [42, -186] as const;
 const bed = sea - 9,
@@ -89,10 +90,10 @@ function floor(x: number, z: number) {
     angle = (Math.atan2(x, -z) * 180) / Math.PI;
   let y = 0;
   if (out > 0) {
-    const ragged = d + 15 * wobble(x, z, 0.05) + 8 * wobble(x, z, 0.13) + 3.5 * wobble(x, z, 0.34);
+    const ragged = d + 15 * wobble(x, z, 0.05) + 8 * wobble(x, z, 0.13);
     // Broader and more broken than the smooth lip that the river falls over.
     const dry = smooth(5, 16, bank(x, z).edge),
-      face = smooth(0, 1, (mix(d, ragged, dry) - 130) / mix(9, 17, dry));
+      face = smooth(0, 1, (mix(d, ragged, dry) - 130) / mix(9, 12, dry));
     const crag =
       x < 0
         ? (cliffTop + 9 * wobble(x, z, 0.035) * dry) * mix(face, stepped(face, x, z, 4), dry)
@@ -118,12 +119,13 @@ const land = mountains({
   seed: 'breakwater',
   at: [0, -120],
   floor,
-  // Behind the crags, and far across the bay.
+  // Behind the crags, then headlands that step down to open sea beyond center field.
   rise: (x, z) => {
-    const d = fromPlate(x, z);
+    const d = fromPlate(x, z),
+      aside = Math.abs((Math.atan2(x, -z) * 180) / Math.PI - 5);
     return Math.max(
       smooth(158, 300, d) * smooth(6, 80, shore(x, z)) * smooth(6, 60, bank(x, z).edge),
-      0.9 * smooth(360, 560, d),
+      0.75 * smooth(360, 560, d) * smooth(13, 38, aside),
     );
   },
   peak: 250,
@@ -147,7 +149,7 @@ export function coast(): Venue {
   const rock: Shape = (x, z) =>
     Math.max(
       Math.min(
-        4 * (0.9 - steepness(x, z)),
+        4 * (1.3 - steepness(x, z)),
         // Boulders along the river.
         Math.abs(bank(x, z).edge) + 0.4 - 6 * wobble(x, z, 0.14),
       ),
@@ -175,7 +177,19 @@ export function coast(): Venue {
       return Math.max(sea, edge < 1 ? surface : -Infinity);
     },
     water: { level: sea, look: 'sea' },
-    rock: { edge: rock, scan: 'cliff', outside: (x, z) => mown(x, z) - 3 },
+    rock: {
+      edge: rock,
+      scan: 'limestone',
+      outside: (x, z) => mown(x, z) - 3,
+      // Clear of the falls and the field.
+      juts: (x, z) =>
+        5.5 *
+        smooth(1, 7, bank(x, z).edge) *
+        smooth(4, 12, mown(x, z)) *
+        // Nobody sees the far sides of the woods.
+        smooth(60, 20, z) *
+        smooth(150, 130, Math.abs(x)),
+    },
     treeLine: (x, z) => shore(x, z) > 20 && height(x, z) > 16,
   };
 
@@ -198,15 +212,25 @@ export function coast(): Venue {
     const x = area.left + rand() * (area.right - area.left),
       z = area.far + rand() * (area.near - area.far);
     const y = height(x, z);
-    if (y < 1 || clear(x, z) || mown(x, z) < 4 || bare(x, z) < 1.2 || bank(x, z).edge < 4) continue;
-    if (venue.trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 4.6)) continue;
-    // Pines on the high ground, and palms down by the field.
-    const high = y > 20 + 8 * rand();
+    if (y < 1 || clear(x, z) || mown(x, z) < 4 || bank(x, z).edge < 4) continue;
+    // Small ones cling to ledges in the rock.
+    const ledge = bare(x, z) < 1.2;
+    if (ledge && (steepness(x, z) > 1.1 || rand() < 0.5)) continue;
+    const apart = ledge ? 3.2 : 4.6;
+    if (venue.trees.some((tree) => Math.hypot(tree.x - x, tree.z - z) < apart)) continue;
+    // Dark, round-headed coast pines on the high ground, a few tall ones among them, and
+    // palms down by the field.
+    const high = ledge || y > 20 + 8 * rand(),
+      kind = rand(),
+      dry = rand();
     venue.trees.push({
-      habit: high ? 'pine' : rand() < 0.2 ? 'palm' : 'round',
-      radius: 2.1 + 2.4 * rand(),
+      habit: high ? (kind < 0.16 && !ledge ? 'pine' : 'round') : kind < 0.14 ? 'palm' : 'round',
+      radius: ledge ? 1 + 0.9 * rand() : 2.1 + 2.1 * rand(),
       x,
       z,
+      tone: high
+        ? [0.52 + 0.16 * dry, 0.56 + 0.08 * dry, 0.58]
+        : [0.8 + 0.2 * dry, 0.78 + 0.06 * dry, 0.7],
     });
   }
   const kinds: Plant['kind'][] = ['fern', 'fern', 'sedge', 'bent'];

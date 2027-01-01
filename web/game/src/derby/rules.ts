@@ -94,6 +94,12 @@ const points = new Float32Array(3 * (longest / step + 1)),
 // Error in seconds from the plate. The barrel pulls early contact to left field. Under
 // runs from -1, where the barrel topped the ball, to 1, where it cut beneath it.
 // The whole flight is worked out at once, until the ball is at rest or in the water.
+// Metres from where the ball was a second ago.
+function moved(frame: number, { x, y, z }: Ball) {
+  const k = 3 * Math.max(0, frame - Math.round(1 / step));
+  return Math.hypot(x - points[k], y - points[k + 1], z - points[k + 2]);
+}
+
 export function hit(
   index: number,
   error: number,
@@ -207,7 +213,10 @@ export function hit(
         away = last;
       } else ball.y = land + radius;
       const slowing = 1 + Math.max(0, time - landed - patience);
-      resting = touch(ball, normal, surfaceAt(ball.x, ball.z), step, slowing);
+      resting =
+        touch(ball, normal, surfaceAt(ball.x, ball.z), step, slowing) ||
+        // Caught in a cleft, where it might rattle on without getting anywhere.
+        (time - landed > patience + 2 && moved(frame, ball) < 1);
     }
     if ((wet || ball.y <= land + radius) && flying) landed = time;
     turn(ball, drawnRadius, step);

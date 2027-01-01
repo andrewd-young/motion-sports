@@ -21,9 +21,10 @@ void main(){
  float u=(sqrt(h)*(width-1.)+.5)/width;
  vec3 molecular=texture2D(airTable,vec2(u,.25)).rgb;
  vec3 aerosol=texture2D(airTable,vec2(u,.75)).rgb;
- vec3 scatter=1.85*(1.+mu*mu)*molecular+.66*aerosol/pow(1.58-1.5*mu,1.5);
+ vec3 scatter=1.85*(1.+mu*mu)*molecular+.42*aerosol/pow(1.58-1.5*mu,1.5);
  vec3 air=mix(vec3(.004,.009,.026),scatter,day);
- air=mix(horizon,air,smoothstep(0.,.24,h));
+ // Pale only low down, where the view runs through the most haze.
+ air=mix(horizon*vec3(.74,.88,1.),air,1.-exp(-h*16.));
  air+=twilight*vec3(1.32,.41,.085)*pow(max(mu,0.),6.)*exp(-6.*h);
  air+=sunlight*(.0012/(1.0004-mu)+42.*smoothstep(.999981,.999995,mu));
  vec4 layer=clouds(cloudView,ray,shift);

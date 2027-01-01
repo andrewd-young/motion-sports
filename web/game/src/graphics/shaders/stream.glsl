@@ -14,7 +14,7 @@ varying vec3 streamFall;
 varying vec3 streamWorld,streamNormal,streamAcross;
 
 // Sunlight that reaches this point, after shadows.
-vec3 streamSun=vec3(0.);
+vec3 streamSun=vec3(0.),openSun=vec3(0.);
 vec3 mirrored=vec3(0.),glinting=vec3(0.);
 
 // Noise carried by the current. Along the stream it is laid out in seconds of travel, so
@@ -54,22 +54,30 @@ vec4 streamColor(){
   float side=1.;
   vec3 froth=vec3(.86,.9,.92)*mix(.75,1.,small.a);
   if(steep>0.){
-    // Deep channels persist from the crest. Separate speeds let packets of
-    // spray overtake the long strands without sliding the channels sideways.
-    float t=streamFlow.y-streamTime;
+    // Deep channels persist from the crest. Clots of white water fall down them at two speeds,
+    // each a metre or so wide and several long, with ragged leading edges.
     float air=smoothstep(.2,9.,streamFall.y);
-    float x=streamFall.x+(.08+.26*air)*(broad.a-.5)+.06*(small.a-.5);
-    float feed=texture2D(streamNoise,vec2(.075*x,.33)).a;
-    float ropes=texture2D(streamNoise,vec2(.24*x,.13*(streamFlow.y-.88*streamTime))).a;
-    float silk=texture2D(streamNoise,vec2(.78*x,.29*t)).a;
-    float mass=.38*feed+.38*ropes+.24*silk;
-    float white=smoothstep(.12,.84,mass+.19*air+.13*(fine.a-.5));
-    foam=mix(foam,.34+.66*white,steep);
-    vec3 aerated=mix(vec3(.31,.58,.64),vec3(1.18,1.26,1.29),white);
-    froth=mix(froth,aerated*(.48+.52*ropes+.39*silk+.26*fine.a),steep);
-    float edge=abs(streamBed.w)+.38*(.5-mass)+.11*(.5-fine.a);
+    float x=streamFall.x+(.1+.4*air)*(broad.a-.5);
+    float feed=texture2D(streamNoise,vec2(.05*x,.33)).a;
+    float lag=.9*(texture2D(streamNoise,vec2(.16*x,.71)).a-.5);
+    float clots=texture2D(streamNoise,vec2(.1*x,.13*(streamFlow.y-.86*streamTime+lag))).a;
+    float packets=texture2D(streamNoise,vec2(.19*x+.4,.24*(streamFlow.y-streamTime-lag))).a;
+    // Threads finer than a pixel would only smear and shimmer.
+    float pixel=fwidth(streamFall.x);
+    float strands=mix(.5,texture2D(streamNoise,vec2(.36*x+.2,.34*(streamFlow.y-.94*streamTime+lag))).a,
+      1.-smoothstep(.07,.22,pixel));
+    float silk=mix(.5,texture2D(streamNoise,vec2(.78*x,.29*(streamFlow.y-streamTime))).a,
+      1.-smoothstep(.015,.06,pixel));
+    float mass=.22*feed+.3*clots+.2*packets+.2*strands+.08*silk;
+    float white=smoothstep(.3,.7,mass+.12*air);
+    foam=mix(foam,.5+.5*white,steep);
+    vec3 aerated=mix(vec3(.4,.52,.57),vec3(1.,1.04,1.06),white);
+    froth=mix(froth,aerated*(.5+.2*clots+.14*packets+.28*strands+.12*silk),steep);
+    // The sides run in and out over the rock, and throw off strands.
+    float outline=texture2D(streamNoise,vec2(.5+.23*sign(streamBed.w),.035*streamFall.y)).a;
+    float edge=abs(streamBed.w)+.3*(.5-outline)+.55*(.5-mass);
     float fray=smoothstep(.35,2.,streamFall.y);
-    side=(1.-smoothstep(.59,1.,edge))*mix(1.,smoothstep(.06,.32,mass+.12*air),fray);
+    side=(1.-smoothstep(.66,.98,edge))*mix(1.,smoothstep(.06,.32,mass+.12*air),fray);
   }
 
   // From below, the lip of a fall lets light through rather than mirroring the sky.

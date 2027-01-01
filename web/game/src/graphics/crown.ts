@@ -52,10 +52,58 @@ export function mapMatrix(camera: T.Camera, out: T.Matrix4) {
 }
 
 export type Grove = ReturnType<typeof groveMap>;
-// One still picture of every tree's shade over the whole venue. It takes over
-// on the ground where the sharp, moving shade around the player ends.
+// Red holds the leaves' density. Green is 1 where something solid stands, and blue is how high
+// its top is there. Of all the points along one ray of sun, those below the top are in its shade.
+// The ground has no texture unit to spare for a depth map.
+const solidDepth = 128;
+function solidMaterial() {
+  return new T.ShaderMaterial({
+    vertexShader: `varying float top;
+      void main(){
+        #include <begin_vertex>
+        #include <project_vertex>
+        vec4 world=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+          world=instanceMatrix*world;
+        #endif
+        top=(modelMatrix*world).y;
+      }`,
+    fragmentShader: `varying float top;
+      void main(){gl_FragColor=vec4(0.,1.,max(0.,top+${solidDepth}.),0.);}`,
+    side: T.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    blending: T.CustomBlending,
+    blendEquation: T.MaxEquation,
+    blendSrc: T.OneFactor,
+    blendDst: T.OneFactor,
+  });
+}
+// Draw only what casts a shadow.
+function drawSolids(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera) {
+  const hidden: [T.Object3D, number][] = [],
+    clear = renderer.autoClear;
+  scene.traverse((object) => {
+    if (object instanceof T.Mesh && object.castShadow) return;
+    hidden.push([object, object.layers.mask]);
+    object.layers.mask = 0;
+  });
+  const solid = solidMaterial();
+  scene.overrideMaterial = solid;
+  camera.layers.set(0);
+  renderer.autoClear = false;
+  renderer.render(scene, camera);
+  renderer.autoClear = clear;
+  scene.overrideMaterial = null;
+  solid.dispose();
+  for (const [object, mask] of hidden) object.layers.mask = mask;
+}
+
+// One still picture of the shade of every tree and everything solid, over the whole venue. It
+// takes over on the ground where the sharp, moving shade around the player ends.
 export function groveMap() {
   const target = new T.WebGLRenderTarget(2048, 2048, {
+    type: T.HalfFloatType,
     depthBuffer: false,
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
@@ -71,6 +119,9 @@ export function groveMap() {
       center: T.Vector3,
       radius: number,
     ) {
+      // Heights need float targets. Without them, keep the shade of leaves alone.
+      const solids = renderer.extensions.has('EXT_color_buffer_float');
+      if (!solids) target.texture.type = T.UnsignedByteType;
       const camera = new T.OrthographicCamera(-radius, radius, radius, -radius, 1, 4 * radius);
       camera.layers.set(crownLayer);
       camera.position.copy(center).addScaledVector(dir, 2 * radius);
@@ -82,6 +133,11 @@ export function groveMap() {
       crownBase.value = -1e4;
       drawCoverage(renderer, scene, camera, target);
       crownBase.value = base;
+      if (!solids) return;
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      drawSolids(renderer, scene, camera);
+      renderer.setRenderTarget(previous);
     },
   };
 }
@@ -100,9 +156,20 @@ export function groveShade(shader: T.WebGLProgramParametersWithUniforms, grove: 
       vec2 nearby=abs(vDirectionalShadowCoord[ i ].xy-.5);
       float beyond=smoothstep(.39,.49,max(nearby.x,nearby.y));
       vec2 groveUv=(groveMatrix*vec4(receiver,1.)).xy;
-      if(beyond>0.&&all(lessThan(abs(groveUv-.5),vec2(.5))))
-        directLight.color*=exp2(-vec3(6.6,5.6,8.)*beyond*texture2D(groveDepth,groveUv).r);`,
+      if(beyond>0.&&all(lessThan(abs(groveUv-.5),vec2(.5)))){
+        vec3 shade=texture2D(groveDepth,groveUv).rgb;
+        float above=shade.b/max(shade.g,.01)-${solidDepth}.-receiver.y;
+        directLight.color*=exp2(-vec3(6.6,5.6,8.)*beyond*shade.r)
+          *(1.-beyond*shade.g*smoothstep(.15,.5,above));
+      }`,
     );
+}
+
+// Put code after all that shades the sun, and before its light is used. Mark is something the
+// shader does only to the sun.
+export function beforeLit(shader: string, mark: string, code: string) {
+  const at = shader.indexOf('RE_Direct(', shader.indexOf(mark));
+  return shader.slice(0, at) + code + '\n' + shader.slice(at);
 }
 
 // Only modulate the sun after Three has applied solid blockers.

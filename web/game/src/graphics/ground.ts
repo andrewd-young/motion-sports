@@ -1,9 +1,11 @@
 import * as T from 'three';
 import { closeShade } from './closeShadow';
-import { groveShade, sunVisibility } from './crown';
+import { detailLayer } from './water';
+import { beforeLit, groveShade, sunVisibility } from './crown';
 import type { Daylight } from './daylight';
 import { random } from './random';
 import type { Venue } from './venue';
+import { viewer } from './viewer';
 import groundShader from './shaders/ground.glsl?raw';
 
 const files = import.meta.glob<string>('./textures/*.webp', {
@@ -20,7 +22,7 @@ const woods = {
 };
 // Bare rock: metres per repeat, the brightness that leaves its edge where the venue put it on
 // average, how strongly its scan leans the light, a tint toward natural color, how clearly it
-// lies in level beds, the color of the dust on its ledges, and how much green grows there.
+// lies in level beds, the color of the dust on its ledges, how much green grows there, and how stained and furrowed it is.
 const rocks = {
   cliff: {
     scan: 'marble_cliff_05',
@@ -31,6 +33,19 @@ const rocks = {
     beds: 0.25,
     dust: [0.42, 0.43, 0.45],
     growth: 0.9,
+    worn: 1,
+  },
+  // Pale and sun-bleached, with clean faces, like the Calanques near Marseille.
+  limestone: {
+    scan: 'marble_cliff_05',
+    repeat: 13,
+    shade: 0.263,
+    relief: 1.35,
+    tone: [1.84, 1.75, 1.57],
+    beds: 0.12,
+    dust: [0.74, 0.66, 0.53],
+    growth: 0,
+    worn: 0.15,
   },
   sandstone: {
     scan: 'cliff_side',
@@ -41,6 +56,7 @@ const rocks = {
     beds: 1,
     dust: [0.72, 0.42, 0.27],
     growth: 0,
+    worn: 1,
   },
   lava: {
     scan: 'Rock031',
@@ -51,6 +67,7 @@ const rocks = {
     beds: 0,
     dust: [0.13, 0.12, 0.12],
     growth: 0,
+    worn: 1,
   },
 };
 const vec3 = (rgb: number[]) => `vec3(${rgb.map((c) => c.toFixed(3)).join()})`;
@@ -260,7 +277,19 @@ function landLight(
 const splits = 8;
 // Cells along each side of a tile. Tiles out of view are not drawn.
 const tileCells = 64;
-function terrain({ area, height, fine }: Venue, sun: T.Vector3) {
+// Cells merged along each side at each level of detail. Triangles smaller than a pixel are
+// shaded several times over, so this is what keeps the ground cheap.
+const merges = [1, 2, 4, 8, 16];
+// Pixels that a simpler level may be out by.
+const tolerance = 2;
+interface Tile {
+  // From the full grid to the simplest.
+  levels: T.BufferGeometry[];
+  // Metres each level looks to be out by.
+  errors: number[];
+  box: T.Box3;
+}
+function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
   const columns = gridLines(area.left, area.right),
     rows = gridLines(area.far, area.near);
   const positions: number[] = [];
@@ -301,12 +330,16 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3) {
     return index;
   }
   const tiles: number[][] = [],
-    across = Math.ceil((columns.length - 1) / tileCells);
+    wide = columns.length,
+    across = Math.ceil((wide - 1) / tileCells),
+    // Bunker lips and the like, which only the full grid has.
+    detailed = new Set<number>();
   for (let j = 0; j < rows.length - 1; j++)
     for (let i = 0; i < columns.length - 1; i++) {
       const tile = (tiles[Math.floor(j / tileCells) * across + Math.floor(i / tileCells)] ??= []);
       const n = isFine(i, j) ? splits : 1,
         size = splits / n;
+      if (n > 1) detailed.add(Math.floor(j / tileCells) * across + Math.floor(i / tileCells));
       for (let b = 0; b < splits; b += size)
         for (let a = 0; a < splits; a += size)
           quad(
@@ -321,21 +354,150 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3) {
   whole.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   whole.setIndex(tiles.flat());
   whole.computeVertexNormals();
-  whole.setAttribute(
-    'landLight',
-    new T.BufferAttribute(landLight(columns, rows, positions, area, sun), 2),
-  );
-  // The tiles share one set of vertices.
-  return tiles.map((indices) => {
-    const geometry = new T.BufferGeometry();
-    Object.assign(geometry.attributes, whole.attributes);
-    geometry.setIndex(indices);
+  const normals = Array.from(whole.getAttribute('normal').array),
+    lights = Array.from(landLight(columns, rows, positions, area, sun)),
+    land = positions.length / 3;
+
+  // Every merge-th line of a tile, and always its last.
+  const lines = (first: number, last: number, merge: number) => {
+    const at: number[] = [];
+    for (let i = first; i < last; i += merge) at.push(i);
+    return at.concat(last);
+  };
+  const ends = (n: number) => {
+    const i = (n % across) * tileCells,
+      j = Math.floor(n / across) * tileCells;
+    return [
+      i,
+      Math.min(i + tileCells, wide - 1),
+      j,
+      Math.min(j + tileCells, rows.length - 1),
+    ] as const;
+  };
+  // How far a level strays from the full grid, measured square to the surface, since a small
+  // step sideways on a cliff is a long way up. A change in slope or light shows as well, so count
+  // that as the height it would make over part of a cell. One spike should not hold a whole tile
+  // at full detail, so go by what is typical, and keep the worst for the gaps between tiles.
+  function stray(n: number, merge: number) {
+    const [i0, i1, j0, j1] = ends(n);
+    let worst = 0,
+      sum = 0,
+      count = 0;
+    const across = lines(i0, i1, merge),
+      down = lines(j0, j1, merge);
+    for (let b = 1; b < down.length; b++)
+      for (let a = 1; a < across.length; a++) {
+        const left = across[a - 1],
+          right = across[a],
+          far = down[b - 1] * wide,
+          near = down[b] * wide,
+          cell = columns[right] - columns[left];
+        for (let j = down[b - 1]; j <= down[b]; j++)
+          for (let i = left; i <= right; i++) {
+            const u = (columns[i] - columns[left]) / cell,
+              v = (rows[j] - rows[down[b - 1]]) / (rows[down[b]] - rows[down[b - 1]]),
+              k = j * wide + i;
+            const off = (values: number[], size: number, c: number) =>
+              Math.abs(
+                (values[(far + left) * size + c] * (1 - u) + values[(far + right) * size + c] * u) *
+                  (1 - v) +
+                  (values[(near + left) * size + c] * (1 - u) +
+                    values[(near + right) * size + c] * u) *
+                    v -
+                  values[k * size + c],
+              );
+            const turn = Math.max(off(normals, 3, 0), off(normals, 3, 2), 0.5 * off(lights, 2, 0));
+            const rise = off(positions, 3, 1),
+              seen = Math.max(normals[3 * k + 1] * rise, 0.07 * cell * turn);
+            worst = Math.max(worst, rise);
+            sum += seen * seen;
+            count++;
+          }
+      }
+    const seen = 2.5 * Math.sqrt(sum / count);
+    return { worst, seen: detailed.has(n) ? Math.max(0.4, seen) : seen };
+  }
+  const gaps: number[] = [];
+  const errors = tiles.map((_, n) => {
+    let seen = 0;
+    return merges.map((merge) => {
+      if (merge === 1) return 0;
+      const error = stray(n, merge);
+      gaps[n] = Math.max(gaps[n] ?? 0, error.worst);
+      return (seen = Math.max(seen, error.seen));
+    });
+  });
+
+  // Tiles at different levels do not quite meet, so each hangs a skirt from its edge, deep
+  // enough to cover the gap.
+  const levels = tiles.map((full, n) => {
+    const [i0, i1, j0, j1] = ends(n);
+    const beside = [
+      n % across ? n - 1 : n,
+      (n + 1) % across ? n + 1 : n,
+      n - across,
+      n + across,
+    ].map((m) => gaps[m] ?? 0);
+    const deep = gaps[n] + Math.max(...beside) + 0.05;
+    const hems = new Map<number, number>();
+    const hem = (k: number) => {
+      const known = hems.get(k);
+      if (known !== undefined) return known;
+      const index = positions.length / 3;
+      positions.push(positions[3 * k], positions[3 * k + 1] - deep, positions[3 * k + 2]);
+      normals.push(normals[3 * k], normals[3 * k + 1], normals[3 * k + 2]);
+      lights.push(lights[2 * k], lights[2 * k + 1]);
+      hems.set(k, index);
+      return index;
+    };
+    return merges.map((merge) => {
+      const out = merge === 1 ? full : [],
+        across = lines(i0, i1, merge),
+        down = lines(j0, j1, merge);
+      // Runs so that the skirt faces away from the tile.
+      const hang = (a: number, b: number) => out.push(a, hem(a), hem(b), a, hem(b), b);
+      for (let b = 1; b < down.length; b++) {
+        const far = down[b - 1] * wide,
+          near = down[b] * wide;
+        if (merge > 1)
+          for (let a = 1; a < across.length; a++)
+            quad(out, far + across[a - 1], near + across[a - 1], near + across[a], far + across[a]);
+        hang(far + i0, near + i0);
+        hang(near + i1, far + i1);
+      }
+      for (let a = 1; a < across.length; a++) {
+        hang(j0 * wide + across[a], j0 * wide + across[a - 1]);
+        hang(j1 * wide + across[a - 1], j1 * wide + across[a]);
+      }
+      return out;
+    });
+  });
+
+  // The tiles and their levels share one set of vertices.
+  const attributes = {
+    position: new T.Float32BufferAttribute(positions, 3),
+    normal: new T.Float32BufferAttribute(normals, 3),
+    landLight: new T.Float32BufferAttribute(lights, 2),
+  };
+  return levels.map((indices, n) => {
     const box = new T.Box3(),
       point = new T.Vector3();
-    for (const i of indices) box.expandByPoint(point.fromArray(positions, 3 * i));
-    geometry.boundingBox = box;
-    geometry.boundingSphere = box.getBoundingSphere(new T.Sphere());
-    return geometry;
+    for (const i of indices[0]) box.expandByPoint(point.fromArray(positions, 3 * i));
+    const sphere = box.getBoundingSphere(new T.Sphere());
+    return {
+      box,
+      errors: errors[n],
+      levels: indices.map((index) => {
+        const geometry = new T.BufferGeometry();
+        Object.assign(geometry.attributes, attributes);
+        geometry.setIndex(index);
+        geometry.boundingBox = box;
+        geometry.boundingSphere = sphere;
+        // Vertices after these belong to skirts.
+        geometry.userData.land = land;
+        return geometry;
+      }),
+    };
   });
 }
 
@@ -363,7 +525,7 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
     `const vec3 woodsTone=${vec3(woods[woodland].tone)};\nconst float horizon=${horizon}.;\n` +
     (wears
       ? `#define ROCK 6
-const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)},rockShade=${wears.shade.toFixed(3)};
+const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)},rockShade=${wears.shade.toFixed(3)},rockWorn=${wears.worn.toFixed(2)};
 const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
 ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
       : '') +
@@ -375,7 +537,7 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, maps, venue.paintUniforms);
     // The terrain supplies two values (sun, sky). WebGL fills the third with zero.
-    // Detached stone adds a third value for its dry or wet albedo.
+    // Detached stone adds a third value for its dry or wet albedo, and blocks of rock set it to 2.
     const vary = 'varying vec3 groundWorld; varying vec3 landShade;\n';
     shader.vertexShader =
       vary +
@@ -392,12 +554,15 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          vec3 lean;
-          diffuseColor.rgb=groundColor(groundWorld,inverseTransformDirection(normalize(vNormal),viewMatrix),lean);`,
+          vec3 lean,facet=normalize(vNormal);
+          // Blocks of rock have flat faces and hard edges.
+          if(landShade.z>1.5)
+            facet=normalize(mix(facet,normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),.75));
+          diffuseColor.rgb=groundColor(groundWorld,inverseTransformDirection(facet,viewMatrix),lean);`,
         )
         .replace(
           '#include <normal_fragment_maps>',
-          'normal=normalize(normal+mat3(viewMatrix)*lean);',
+          'normal=normalize((landShade.z>1.5?facet:normal)+mat3(viewMatrix)*lean);',
         )
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=landShade.y;');
     sunVisibility(shader, light.crowns.texture, T.ShaderChunk.lights_fragment_begin);
@@ -406,13 +571,51 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
     const sun = 'directLight.color*=cloudSun(receiver);';
     shader.fragmentShader = shader.fragmentShader.replace(
       sun,
-      `${sun}\ndirectLight.color*=landShade.x;`,
+      `${sun}\ndirectLight.color*=landShade.x; vec3 openSun=directLight.color;`,
+    );
+    // Turf hides how soft and green the shade of leaves is. On blocks of pale rock it would look
+    // like moss, so give it the plain color and the firmer edge of a shadow.
+    shader.fragmentShader = beforeLit(
+      shader.fragmentShader,
+      'vec3 openSun=',
+      `if(landShade.z>1.5)
+        directLight.color=openSun*smoothstep(.3,.72,directLight.color.g/max(openSun.g,1e-4));`,
     );
   };
-  for (const tile of terrain(venue, light.dir)) {
-    const mesh = new T.Mesh(tile, material);
+  // This shader costs more than anything else on screen. Lay down the land's depth first, so
+  // it never runs for a hillside behind another. Pushed back a little, so the land passes.
+  const depthOnly = new T.MeshBasicMaterial({
+    colorWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: 0.5,
+    polygonOffsetUnits: 2,
+  });
+  const tiles = terrain(venue, light.dir).map((tile) => {
+    const mesh = new T.Mesh(tile.levels[0], material),
+      first = new T.Mesh(tile.levels[0], depthOnly);
     mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
-  return material;
+    first.renderOrder = -2;
+    // Not worth it in small reflections.
+    first.layers.set(detailLayer);
+    scene.add(first, mesh);
+    return { ...tile, mesh, first, level: 0 };
+  });
+  return {
+    material,
+    // Every tile shares its vertices.
+    geometry: tiles[0].levels[0],
+    // Draw each tile as simply as looks the same from here. Focal is the pixels that a metre
+    // covers from a metre away.
+    update(focal: number) {
+      for (const tile of tiles) {
+        const allowed = (tolerance * tile.box.distanceToPoint(viewer)) / focal;
+        let level = merges.length - 1;
+        // A little slower to simplify than to refine, so none flickers between two.
+        while (tile.errors[level] > allowed * (level > tile.level ? 0.8 : 1)) level--;
+        if (level === tile.level) continue;
+        tile.level = level;
+        tile.mesh.geometry = tile.first.geometry = tile.levels[level];
+      }
+    },
+  };
 }

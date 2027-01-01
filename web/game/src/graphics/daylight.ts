@@ -12,6 +12,8 @@ export type Daylight = ReturnType<typeof daylight>;
 // Fog per metre on a usual day. See Weather.
 export const usualHaze = 0.0012;
 
+const bounce = new T.Color().setRGB(1.12, 1, 0.74);
+
 // Sun, sky and clouds for a summer day at 42 degrees north. Time is minutes past midnight.
 export function daylight(scene: T.Scene, minutes: number, haze: number) {
   const dir = new T.Vector3(),
@@ -59,9 +61,11 @@ export function daylight(scene: T.Scene, minutes: number, haze: number) {
     zenith.fromArray(l.skyTop);
     sun.color.fromArray(l.sunlight);
     const vertical = new T.Color().fromArray(l.skyVertical);
-    ambient.intensity = 1.45 + 0.45 * l.day;
+    // Shade is clearly darker than sun, as in photographs of a clear day.
+    ambient.intensity = 1.45 + 0.2 * l.day;
     ambient.color.fromArray(l.skyAverage).add(vertical);
-    ambient.groundColor.fromArray(l.skyAverage).sub(vertical);
+    // Sunlit land throws warm light back up.
+    ambient.groundColor.fromArray(l.skyAverage).sub(vertical).multiply(bounce);
     fog.color.copy(horizon).lerp(zenith, 0.35);
     // Far things fade as much as near ones for the haze.
     fog.density = ((0.00155 + 0.00065 * l.twilight) * haze) / usualHaze;

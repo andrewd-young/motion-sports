@@ -16,7 +16,8 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
   const tile = scene.children.find(
     (obj): obj is T.Mesh => obj instanceof T.Mesh && obj.material === turf,
   )!;
-  const { position, normal, landLight } = tile.geometry.attributes;
+  const { position, normal, landLight } = tile.geometry.attributes,
+    land = tile.geometry.userData.land as number;
   let wide = 1;
   while (position.getZ(wide) === position.getZ(0)) wide++;
   function landAt(x: number, z: number) {
@@ -62,7 +63,7 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
     const split = random('fractures');
     let ribs = 0;
     for (let trial = 0; trial < 18000 && ribs < 180; trial++) {
-      const i = Math.floor(split() * position.count);
+      const i = Math.floor(split() * land);
       if (normal.getY(i) > 0.43) continue;
       const x = position.getX(i),
         y = position.getY(i),

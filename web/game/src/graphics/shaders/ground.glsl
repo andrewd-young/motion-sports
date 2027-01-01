@@ -52,11 +52,12 @@ void sampleScan(int layer,vec2 uv,vec2 dx,vec2 dy,float size,inout vec3 color,in
 #ifdef ROCK
 uniform sampler2D rockMap;
 // Metres to the edge of bare rock, negative on it. Past the detailed area, steep means bare.
-float rockEdge(vec2 p,vec2 q){
-  float steep=length(groundUp.xz)/max(.05,groundUp.y);
-  float edge=mix(4.*(.9-steep),texture(rockMap,(p-surfaceArea.xy)/surfaceArea.zw).r,detailed(p));
-  // Enough to break the outline. More would speckle a bank that is only just steep enough.
-  return edge+1.1*(noiseAt(q*.45)-.5)+.7*(noiseAt(q*2.1)-.5);
+float rockEdge(vec2 p,float steep){
+  return mix(4.*(.9-steep),texture(rockMap,(p-surfaceArea.xy)/surfaceArea.zw).r,detailed(p));
+}
+// Enough to break the outline. More would speckle a bank that is only just steep enough.
+float ragged(vec2 q){
+  return 1.1*(noiseAt(q*.45)-.5)+.7*(noiseAt(q*2.1)-.5);
 }
 // Seen from above and from both sides, so walls do not smear.
 vec3 rockColor(vec3 at,out vec3 lean){
@@ -70,7 +71,7 @@ vec3 rockColor(vec3 at,out vec3 lean){
   // shape once the first has blurred away.
   float blurred=smoothstep(.02,.25,max(length(dx),length(dy)));
   float wide=mix(.25+.4*smoothstep(.3,.7,noiseAt(at.xz*.13+at.y*.11)),1.,blurred);
-  float size=1./rockRepeat,large=size*.19;
+  float size=1./rockRepeat,large=size*mix(.45,.19,rockWorn);
   if(facing.y>0.){
     vec2 tilt=vec2(0.);
     if(wide<.99)sampleScan(ROCK,at.xz,dx.xz,dy.xz,size,color,tilt,facing.y*(1.-wide));
@@ -95,7 +96,7 @@ vec3 rockColor(vec3 at,out vec3 lean){
   color*=rockTone;
   // Level beds, each its own shade and hardness, warped a little across the land.
   if(rockBeds>0.){
-    float level=at.y+5.*noiseAt(at.xz*.017)+.5*noiseAt(at.xz*.2);
+    float level=at.y+rockWorn*(5.*noiseAt(at.xz*.017)+.5*noiseAt(at.xz*.2));
     float bed=.6*noiseAt(vec2(level*.22,3.))+.4*noiseAt(vec2(level*.9,7.));
     color*=mix(vec3(1.),mix(vec3(.62,.46,.42),vec3(1.3,1.38,1.5),smoothstep(.2,.8,bed)),rockBeds);
     float sharp=1.1*rockBeds*(1.-facing.y)*(1.-smoothstep(.2,.8,max(abs(dx.y),abs(dy.y))));
@@ -104,11 +105,11 @@ vec3 rockColor(vec3 at,out vec3 lean){
   }
   // Rain streaks the walls, and patches weather differently.
   vec2 streaks=vec2(noiseAt(vec2(at.z*.5,at.y*.045)),noiseAt(vec2(at.x*.5,at.y*.045)));
-  color*=1.-.4*dot(facing.xz,smoothstep(.45,.85,streaks));
-  color*=.75+.3*noiseAt(at.xz*.021+at.y*.013)+.22*noiseAt(at.xz*.11+at.y*.09);
+  color*=1.-.4*rockWorn*dot(facing.xz,smoothstep(.45,.85,streaks));
+  color*=mix(1.,.75+.3*noiseAt(at.xz*.021+at.y*.013)+.22*noiseAt(at.xz*.11+at.y*.09),rockWorn);
   // Long joints break up the scan on tall rock faces. Fade fine seams
   // before they fall below a pixel on the far skyline.
-  float wall=(1.-facing.y)*(1.-smoothstep(.18,1.1,max(length(dx),length(dy))));
+  float wall=rockWorn*(1.-facing.y)*(1.-smoothstep(.18,1.1,max(length(dx),length(dy))));
   if(wall>.01){
     vec2 seam=at.xz*.19+at.y*vec2(.032,-.015);
     float split=noiseAt(seam+.13*noiseAt(at.xz*.9+at.y*.4));
@@ -118,7 +119,7 @@ vec3 rockColor(vec3 at,out vec3 lean){
   }
   // Buttresses and hollows between what the scan shows and what the land's grid can. They
   // run down the face, broken across where the rock has split, and catch the sun.
-  float face=(1.-facing.y)*(1.-smoothstep(.5,2.5,max(length(dx),length(dy))));
+  float face=rockWorn*(1.-facing.y)*(1.-smoothstep(.5,2.5,max(length(dx),length(dy))));
   if(face>.01){
     vec2 down=vec2(.19,.055);
     vec2 along=vec2(at.x-at.z,at.y)*down+.35*noiseAt(at.xz*.05+at.y*.04);
@@ -186,14 +187,14 @@ vec3 turfColor(vec2 p,vec4 edges,out vec2 slope){
     color+=cover[i]*tones[i]*scan;
   }
   float broad=.6*noiseAt(p*.09)+.4*noiseAt(p*.5)-.5;
-  color*=1.+broad*mix(.55,.22,cover[FINE]+cover[LAWN]+cover[SAND]);
+  color*=1.+broad*mix(.55,.16,cover[FINE]+cover[LAWN]+cover[SAND]);
   return finish(color,slope,edges,p);
 }
 vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   vec2 p=at.xz;
   groundUp=up;
 #ifdef ROCK
-  if(landShade.z>0.)return rockColor(at,lean)*landShade.z;
+  if(landShade.z>0.)return rockColor(at,lean)*min(landShade.z,1.);
 #endif
   float near=detailed(p);
   vec4 edges=texture(surfaceMap,(p-surfaceArea.xy)/surfaceArea.zw);
@@ -208,12 +209,16 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   // Sand lies over rock.
   // Noise shifts with height too, or it smears down steep faces.
   vec2 q=p+at.y*vec2(.71,-.63);
-  float edge=rockEdge(p,q);
+  float steep=length(groundUp.xz)/max(.05,groundUp.y);
+  float edge=rockEdge(p,steep);
+  // Level turf well away from any rock needs none of this, and that is most of what people see.
+  bool rocky=edge<2.8||steep>.1;
+  if(rocky)edge+=ragged(q);
   vec3 rock=vec3(0.),rockLean=vec3(0.);
   float pixel=max(length(dFdx(at)),length(dFdy(at)));
   // Turf fills the dark cracks first and pale stone stands proud, so the scan cuts the
   // outline. Over a whole hole neither moves the edge, because play changes at it.
-  if(edge<.8&&cover[SAND]<.996&&snowy<.996){
+  if(rocky&&edge<.8&&cover[SAND]<.996&&snowy<.996){
     rock=rockColor(at,rockLean);
     float proud=dot(rock/rockTone,vec3(.3,.6,.1))/rockShade;
     float crumbs=(noiseAt(q*9.)-.5)*(1.-smoothstep(.03,.12,pixel));
@@ -222,7 +227,7 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
   }
   // Crisp up close, and never finer than a pixel, or it would shimmer.
   float soft=clamp(1.5*pixel,.05,.6);
-  bare=(1.-smoothstep(-soft,soft,edge))*(1.-cover[SAND]);
+  if(rocky)bare=(1.-smoothstep(-soft,soft,edge))*(1.-cover[SAND]);
 #endif
   vec3 color=vec3(0.);
   lean=vec3(0.);
@@ -232,13 +237,13 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
     lean=vec3(slope.x,0.,slope.y);
   }
 #ifdef ROCK
+  if(rocky){
   // Turf dries out on its way to the rock and ends in a lip of soil. Watered turf shows less
   // of it. Banks too steep to hold much soil are scrubby well before they are bare.
   float wild=cover[ROUGH]+cover[MOSS]+.35*cover[CUT];
-  float steep=length(groundUp.xz)/max(.05,groundUp.y);
   float dry=max(
     1.-smoothstep(.1,1.5,edge+.6*(noiseAt(p*1.3)-.5)),
-    smoothstep(.35,.85,steep+.5*(noiseAt(p*.16+at.y*.11)-.5)));
+    smoothstep(.35,.85,steep+.5*rockWorn*(noiseAt(p*.16+at.y*.11)-.5)));
   color=mix(color,dot(color,vec3(.3,.6,.1))*vec3(1.65,1.3,.7),.65*wild*dry);
   float soil=wild*(1.-smoothstep(0.,.35,edge));
   color=mix(color,vec3(.075,.055,.032)*(.6+.8*noiseAt(p*6.)),.75*soil);
@@ -248,6 +253,7 @@ vec3 groundColor(vec3 at,vec3 up,out vec3 lean){
     rock*=1.-damp*vec3(.37,.28,.23);
     color=mix(color,rock,bare);
     lean=mix(lean,rockLean,bare);
+  }
   }
 #endif
 #ifdef SNOW

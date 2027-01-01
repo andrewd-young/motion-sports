@@ -78,7 +78,9 @@ void main(){
   #ifdef RIDGE_CLOUDS
   color=ridgeClouds(color,ray,range,lobe);
   #endif
-  gl_FragColor=vec4(color,1.);
+  // The film curve below drains color from bright things. Put some back.
+  float luma=dot(color,vec3(.2126,.7152,.0722));
+  gl_FragColor=vec4(max(vec3(0.),mix(vec3(luma),color,1.07)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

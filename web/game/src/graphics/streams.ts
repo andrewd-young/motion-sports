@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { groveShade, sunVisibility } from './crown';
+import { beforeLit, groveShade, sunVisibility } from './crown';
 import type { Daylight } from './daylight';
 import { mist, type Foot } from './mist';
 import { random } from './random';
@@ -305,7 +305,14 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
     const sun = 'directLight.color*=cloudSun(receiver);';
     shader.fragmentShader = shader.fragmentShader.replace(
       sun,
-      `${sun}\nstreamSun=directLight.color;`,
+      `${sun}\nstreamSun=directLight.color; openSun=directionalLight.color*cloudSun(receiver);`,
+    );
+    // Spray scatters light all through itself, so no branch or leaf prints its shape on it.
+    shader.fragmentShader = beforeLit(
+      shader.fragmentShader,
+      'streamSun=directLight.color',
+      `float spray=max(smoothstep(.2,.7,streamBed.y),smoothstep(.15,.5,streamFall.z));
+      directLight.color=mix(directLight.color,openSun,spray);`,
     );
   };
   // Counted as transparent, so that it is drawn after the water it stands for.

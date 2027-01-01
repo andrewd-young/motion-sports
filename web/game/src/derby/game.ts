@@ -214,7 +214,14 @@ export async function derby({
     contact?: { y: number; z: number; under: number },
     late = 0,
   ) {
-    const played = hit(results.length, error, speed, venue.height, venue.waterline, contact);
+    const played = hit(
+      results.length,
+      error,
+      speed,
+      venue.top ?? venue.height,
+      venue.waterline,
+      contact,
+    );
     const off = Math.round(1000 * error);
     shot.textContent =
       `${speed.toFixed(0)}°/s · ${Math.abs(off)} ms ${off < 0 ? 'early' : 'late'}` +
@@ -343,7 +350,7 @@ export async function derby({
   }
   return {
     venue,
-    weather: { time: 17 * 60 + 15, haze: 0.0009, clouds: 0.19 },
+    weather: { time: 17 * 60 + 40, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
     connect() {
