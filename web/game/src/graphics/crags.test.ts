@@ -51,6 +51,8 @@ void test('the height of broken rock is the height of what is drawn, over deep w
       const [hit] = down.intersectObjects(scene.children);
       // Near an upright face, a hair to the side is a long way down.
       if (!hit?.face || hit.face.normal.y < 0.9 || !(hit.object instanceof Mesh)) continue;
+      // The sea hides the foot of the rock, which is not built down to the bed.
+      if (hit.point.y < -32.5) continue;
       if (venue.height(x, z) < -33 && hit.point.y > -30) overWater++;
       misses.push(Math.abs(venue.top(x, z) - hit.point.y));
     }
@@ -60,6 +62,14 @@ void test('the height of broken rock is the height of what is drawn, over deep w
     misses[Math.floor(0.9 * misses.length)] < 1,
     `${misses[Math.floor(0.9 * misses.length)]}`,
   );
+});
+
+void test('open water beside broken rock is as deep as its bed', () => {
+  const { venue, ground } = bay();
+  crags(new Scene(), venue, new MeshBasicMaterial(), new Vector3(0.6, 0.8, 0), ground);
+  // Past the rock, but where the work on it still reached.
+  for (let x = 10.5; x < 28; x += 0.37)
+    for (let z = -12; z < 12; z += 0.53) assert.ok(venue.top!(x, z) < -38.9);
 });
 
 void test('broken rock shades the land beside it', () => {

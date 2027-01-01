@@ -177,7 +177,12 @@ export function coast(): Venue {
       const { edge, surface } = bank(x, z);
       return Math.max(sea, edge < 1 ? surface : -Infinity);
     },
-    water: { level: sea, look: 'sea' },
+    water: {
+      level: sea,
+      look: 'sea',
+      // The bay, and the headlands and rocks out beyond it.
+      shores: { left: -200, right: 360, near: -100, far: -600 },
+    },
     rock: {
       edge: rock,
       scan: 'limestone',

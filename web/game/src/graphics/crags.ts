@@ -49,11 +49,13 @@ export function crags(
   const { juts } = rock;
   const wide = Math.ceil((area.right - area.left) / cell),
     long = Math.ceil((area.near - area.far) / cell),
-    sea = water?.level ?? -Infinity;
+    sea = water?.level ?? -Infinity,
+    // Rock need not be built further down than this.
+    floor = sea - 3;
   const land = new Float32Array(wide * long);
   for (let j = 0; j < long; j++)
     for (let i = 0; i < wide; i++)
-      land[j * wide + i] = Math.max(sea - 3, height(area.left + i * cell, area.far + j * cell));
+      land[j * wide + i] = Math.max(floor, height(area.left + i * cell, area.far + j * cell));
   // Height at a place in cells.
   function landAt(u: number, v: number) {
     u = Math.min(wide - 1.001, Math.max(0, u));
@@ -223,6 +225,9 @@ export function crags(
     const here = field[k * tall + h],
       over = field[k * tall + h + 1];
     tops[k] = base + (h + here / (here - over)) * cell;
+    // Open water, where the bed lies deeper than the floor.
+    if (tops[k] < floor + 0.3)
+      tops[k] = height(area.left + (k % wide) * cell, area.far + Math.floor(k / wide) * cell);
   }
   venue.top = topOf(venue, tops, wide);
 

@@ -46,13 +46,13 @@ export async function environment(
   const turf = await ground(scene, venue, light);
   addRocks(scene, venue, turf.material);
   crags(scene, venue, turf.material, light.dir, turf.geometry);
-  const water = await fillWater(renderer, scene, camera, venue, light, turf.material);
+  // Water meets the broken rock and plants root on it, not on the land inside it.
+  const solid = { ...venue, height: venue.top ?? venue.height };
+  const water = await fillWater(renderer, scene, camera, solid, light, turf.material);
   const streams = runStreams(scene, venue, light);
   const spray = (water ?? streams) && splash(scene, light);
-  // Root them on the broken rock, not inside it.
-  const planted = { ...venue, height: venue.top ?? venue.height };
-  const plants = plantGarden(scene, planted, light);
-  const trees = plantTrees(scene, planted, light);
+  const plants = plantGarden(scene, solid, light);
+  const trees = plantTrees(scene, solid, light);
   const grass = meadow(scene, venue, light);
   const present = presentation(renderer, scene, camera, light, cloudBase);
   await picturesReady();

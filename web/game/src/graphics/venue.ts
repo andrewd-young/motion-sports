@@ -46,6 +46,9 @@ export interface Venue {
     level: number;
     look: 'sea' | 'lake' | 'river';
     within?: (x: number, z: number) => number;
+    // Where its shores are in view, if that is not the venue's own area. Past this it is
+    // drawn as open and deep, whatever stands in it.
+    shores?: Venue['area'];
   };
   // Running water at any height. Its steep parts are waterfalls.
   streams?: Stream[];
