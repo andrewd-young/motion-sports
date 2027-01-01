@@ -48,11 +48,20 @@ export const clubs: readonly Club[] = [
   { name: 'Lob wedge', loft: 44, speed: 29.6, spin: 10000 },
 ];
 export const putter: Club = { name: 'Putter', loft: 0, speed: 0, spin: 0 };
-// Metres per second off the putter for each degree per second it turns.
-export const puttPace = 0.015;
-// Share of the swing's own direction the ball starts on. Recorded swings vary by
-// about 4° either way. A tenth of that decides a long putt, so putts take less.
-export const steer = { swing: 0.6, putt: 0.2 };
+// Ball speed grows with this power of how fast the club turns, whichever club it is, so
+// every stroke forgives a slip in speed alike. Ten percent still costs a putt about 15% of
+// its distance, against 8 to 10% for a full swing.
+const gain = 0.75;
+// Metres per second off the putter at 100 degrees a second. Recorded putts turned 130 to
+// 380, which rolls the ball about 3 to 13 m. Longer ones take a harder stroke than that.
+const putted = 1.45;
+export const puttSpeed = (turn: number) => putted * (turn / 100) ** gain;
+// How fast to turn the putter for a ball speed.
+export const puttTurn = (speed: number) => 100 * (speed / putted) ** (1 / gain);
+// A full swing starts the ball the way the club was moving, misses and all. Recorded swings
+// vary by about 4° either way, and a tenth of that decides a long putt, so a putt takes only
+// this share of it.
+export const puttSteer = 0.2;
 
 // Every number that turns a swing into a shot. Tuned on one player's swings, so
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
@@ -65,9 +74,9 @@ export function launch({ backswing, speed, curve }: Strike, club: Club, power = 
   // Length of backswing sets most of the distance, because full and half swings
   // can be equally fast. A rushed full swing still goes long and a lazy one short.
   const size = Math.min(1, backswing / enough) ** 0.7;
-  const struck = power * size * (fastest / 700) ** 0.6;
+  const struck = power * size * (fastest / 700) ** gain;
   return {
-    speed: club.loft ? club.speed * struck : power * puttPace * fastest,
+    speed: club.loft ? club.speed * struck : power * puttSpeed(fastest),
     spin: club.spin * struck * (Math.PI / 30),
     loft: club.loft * degrees,
     // The curve is capped at 30, which bends a full shot 15 to 20 m.

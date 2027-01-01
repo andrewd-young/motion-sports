@@ -8,7 +8,8 @@ import {
   type State,
   type Stroke,
 } from 'shared/golf/messages';
-import type * as T from 'three';
+import * as T from 'three';
+import { keep, kept } from '../keep';
 import { breeze } from '../graphics/wind';
 import { golfAimLine } from './golfAimLine';
 import { golfClub } from './golfClub';
@@ -78,7 +79,9 @@ export function golfGame(
     line: { x: number; z: number; length: number; mark?: number } | undefined,
     laid = NaN,
     // Whether a swing would have to wait, as last shown.
-    waited = false;
+    waited = false,
+    // Carried from hole to hole.
+    slopes = kept('slopes') === true;
 
   const props = golfProps(scene, hole);
   const play = golfPlay(scene, hole, props, club, camera, focus, changed, wind, splash);
@@ -175,6 +178,7 @@ export function golfGame(
       meant: stance.meant,
       turn: stance.turn,
       slope: stance.slope,
+      slopes,
       ball: [stance.at[0], stance.at[2]],
       target: stance.target,
       wind: { speed: Math.hypot(x, z), toward: wrap(Math.atan2(x, -z) - stance.heading) },
@@ -299,6 +303,11 @@ export function golfGame(
         case 'mode':
           if (modes.includes(action.mode)) setMode(action.mode);
           break;
+        case 'slopes':
+          slopes = action.on === true;
+          keep('slopes', slopes);
+          stale = true;
+          break;
         case 'redo':
           if (play.undo()) {
             practice = last = undefined;
@@ -356,6 +365,13 @@ export function golfGame(
       if (!connected) live.screen = undefined;
       live.touring = play.touring();
       hud.frame(live);
+      // Stays up while the putt rolls, to show what the slope did.
+      const reading = slopes && shown.putting && phase !== 'holed' ? 1 : 0;
+      hole.slopeView.value += T.MathUtils.clamp(
+        reading - hole.slopeView.value,
+        -4 * delta,
+        4 * delta,
+      );
       if (live.touring) {
         // Laid again afterward.
         aimLine.hide();

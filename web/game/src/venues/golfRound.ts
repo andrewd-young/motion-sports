@@ -12,9 +12,10 @@ import {
   green,
   launch,
   putter,
-  puttPace,
+  puttSpeed,
+  puttSteer,
+  puttTurn,
   radius,
-  steer,
   surfaceAt,
   type Club,
   type Ground,
@@ -350,7 +351,7 @@ export function golfRound(
         heading,
         turn,
         clubIndex: -1,
-        full: pace / puttPace,
+        full: puttTurn(pace),
         share: 1,
         distances: [],
         meant: toPin,
@@ -478,10 +479,12 @@ export function golfRound(
     // Measure a swing without playing the ball.
     practice({ backswing, speed }: Strike): Practice {
       const { club, lie, meant, full, plays } = stance();
-      // A putt rolls as far as its speed squared, so this allows for the slope the
+      // A putt rolls as far as the ball's speed squared, so this allows for the slope the
       // suggested pace was worked out on.
-      if (club === putter)
-        return { distance: meant * (speed / full) ** 2, meant, backswing, speed, expected: full };
+      if (club === putter) {
+        const distance = meant * (puttSpeed(speed) / puttSpeed(full)) ** 2;
+        return { distance, meant, backswing, speed, expected: full };
+      }
       const distance = travel({ backswing, speed }, club, lie.power),
         // When the club falls short of the target, anything between the two is right.
         right = Math.min(Math.max(distance, meant), plays);
@@ -494,7 +497,7 @@ export function golfRound(
         off = launch(strike, club, lie.power),
         putt = club === putter;
       // The game aims, and the player has to swing along that line.
-      const heading = line + ((putt ? steer.putt : steer.swing) * strike.aim * Math.PI) / 180;
+      const heading = line + ((putt ? puttSteer : 1) * strike.aim * Math.PI) / 180;
       const shot = fly(ground, at, off, heading, pin, putt ? undefined : wind?.());
       const [x, y, z] = shot.path.subarray(-3);
       before = { ...now };

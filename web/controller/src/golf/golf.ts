@@ -123,6 +123,10 @@ export function golf(send: (action: Action) => void, changed: () => void) {
   const paint: Record<Exclude<Screen, 'blocked'>, (now: ShotState) => void> = {
     choose(now) {
       write('#to-pin', `${distance(now.toPin, now.putting)} to pin`);
+      const slopes = find('#slopes');
+      slopes.hidden = !now.putting;
+      slopes.setAttribute('aria-pressed', `${now.slopes}`);
+      write('#slopes', now.slopes ? 'Slopes on' : 'Slopes');
       write('#club-name', clubName(now));
       drawClub(find('#choose .club'), now);
       const longer = find<HTMLButtonElement>('#longer'),
@@ -246,6 +250,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     });
   }
 
+  press('#slopes', () => {
+    send({ do: 'slopes', on: !sent?.slopes });
+  });
   press('#open-map', () => {
     mapping = true;
     map.open(current()!);

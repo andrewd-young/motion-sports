@@ -366,7 +366,7 @@ const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
   // Turf scatters light. Any specular term turns pale when facing the sun.
   const material = new T.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, maps);
+    Object.assign(shader.uniforms, maps, venue.paintUniforms);
     // The terrain supplies two values (sun, sky). WebGL fills the third with zero.
     // Detached stone adds a third value for its dry or wet albedo.
     const vary = 'varying vec3 groundWorld; varying vec3 landShade;\n';

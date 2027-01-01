@@ -50,6 +50,8 @@ export interface Venue {
   plants: Plant[];
   // GLSL that chooses a turf for each surface. See ground.glsl.
   paint: string;
+  // Values that GLSL can read and the venue's owner can change during play.
+  paintUniforms?: Record<string, { value: number }>;
 }
 
 // Height of the ground, or of the water over it.

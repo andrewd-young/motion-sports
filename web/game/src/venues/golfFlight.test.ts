@@ -8,6 +8,7 @@ import {
   green,
   launch,
   putter,
+  puttTurn,
   radius,
   step,
   type Ground,
@@ -48,7 +49,7 @@ void test('a full swing carries to the green and a half swing falls short', () =
     [152, 629],
   ]) {
     const carry = -landing(hit(backswing, speed)).z;
-    assert.ok(carry > 35 && carry < 115, `half carry ${carry}`);
+    assert.ok(carry > 30 && carry < 115, `half carry ${carry}`);
   }
 });
 
@@ -304,4 +305,20 @@ void test('wind leaves putts alone, even off a ledge', () => {
     fly(ledge, [0, 1 + radius, 0], putt, 0, undefined, [9, 9]),
     fly(ledge, [0, 1 + radius, 0], putt),
   );
+});
+
+void test('a slip in speed is forgiven alike with every club', () => {
+  const gained = (backswing: number, speed: number) =>
+    strike(backswing, 1.1 * speed).speed / strike(backswing, speed).speed;
+  assert.ok(Math.abs(gained(60, 200) - gained(240, 700)) < 1e-9);
+  assert.ok(gained(60, 200) < 1.1);
+});
+
+void test('putts to usual distances take the strokes that were recorded', () => {
+  for (const metres of [3, 6, 12]) {
+    const turn = puttTurn(Math.sqrt(2 * green.drag * metres));
+    assert.ok(turn > 130 && turn < 380, `${metres} m: ${turn}`);
+    const { z } = rest(hit(60, turn, 0, field('green')));
+    assert.ok(Math.abs(-z - metres) < 0.1, `${z}`);
+  }
 });

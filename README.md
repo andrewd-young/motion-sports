@@ -63,7 +63,8 @@ The ball goes as far as you swing. The box in the corner shows how far back the 
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
 the ball, and the game does not allow for it. A dotted line runs from the ball the way it is aimed, to a
 yellow mark where a good shot should finish. The ball leaves a red line in the air and along the ground. A putt starts aimed straight at the hole, so turn it to
-allow for the slope. The bar shows how firmly to hit it.
+allow for the slope. Tap Slopes on the phone to color the green by height: the ball
+breaks from red toward blue, and more where the bands are narrower. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
 hole. If there is no room there, it is dropped further back in line with the hole. One out of bounds, or
 with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.

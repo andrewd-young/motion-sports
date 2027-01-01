@@ -216,6 +216,7 @@ export function golfHud() {
             ? `${route} · ← → to change`
             : '',
     );
+    find('#slope-key').hidden = !(putting && now.slopes);
     card.hidden = phase === 'holed' || (phase === 'stopped' && !last);
 
     firmness.hidden = !(playing && putting && !result);

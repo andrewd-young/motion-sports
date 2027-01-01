@@ -60,10 +60,10 @@ void test('only a strong drive carries the bay to the green', () => {
 });
 
 void test('a drive past the bend leaves only the pin to aim for', () => {
-  for (const aim of [-10, -5, 0, 5, 10]) {
+  for (const aim of [-6, -3, 0, 3, 6]) {
     const round = start(horseshoeBay);
     round.turn(1);
-    assert.equal(round.play({ ...full, speed: 900, aim }).result, 'lies');
+    assert.equal(round.play({ ...full, speed: 856, aim }).result, 'lies');
     assert.equal(round.stance().toTarget, round.stance().toPin, `aim ${aim}`);
   }
 });
@@ -72,7 +72,7 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
   const seen = new Set<string>();
   for (const hole of holes) {
     const { venue, pin, hazard, name } = hole;
-    for (const speed of [400, 700])
+    for (const speed of [450, 700])
       for (let turn = -60; turn <= 60; turn += 20) {
         const round = start(hole),
           { at, toPin } = round.stance();

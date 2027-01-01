@@ -21,7 +21,12 @@ export const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
 };
 
 // Numbered by its place on the course, from 1. The practice hole is 0.
-export type Hole = Omit<GolfHole, 'venue'> & { venue: Venue; number: number };
+export type Hole = Omit<GolfHole, 'venue'> & {
+  venue: Venue;
+  number: number;
+  // How strongly the green is colored by height, from 0 to 1.
+  slopeView: { value: number };
+};
 
 export async function loadHole(id: string): Promise<Hole> {
   const { default: hole } = await holes[id]();
@@ -30,13 +35,18 @@ export async function loadHole(id: string): Promise<Hole> {
   const mowing = random(hole.name + ' mowing');
   const route = [hole.tee, ...(hole.routes?.[0].via ?? []), pin];
   const points = route.map((at) => 'vec2(' + at.map((n) => n.toFixed(4)).join() + ')');
+  const slopeView = { value: 0 };
   // Circles are x, z and radius. GLSL has no empty lists, so without bunkers there is one of no size.
   return {
     ...hole,
+    slopeView,
     number: Object.keys(holes).indexOf(id),
     venue: {
       ...venue,
+      paintUniforms: { slopeView },
       paint: `const vec3 HOLE=${circle([...pin, cup])};
+const float HOLE_LEVEL=${venue.height(...pin).toFixed(4)};
+uniform float slopeView;
 const vec2 ROUTE[]=vec2[](${points.join()});
 const float PASS_RATE=${(0.84 + 0.34 * mowing()).toFixed(4)};
 const float CONTRAST=${(0.115 + 0.07 * mowing()).toFixed(4)};

@@ -307,7 +307,12 @@ button[aria-pressed='true'] {
 }
 
 #to-pin {
+  margin-right: auto;
   font-size: 20px;
+}
+
+#slopes {
+  margin-right: 8px;
 }
 
 .clubs {

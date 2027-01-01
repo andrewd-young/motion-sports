@@ -65,6 +65,21 @@ void ripple(inout vec3 color,inout vec2 slope,float bunker,vec2 p){
   // Finer and coarser grains sort into paler and darker drifts.
   color*=1.+wild*(.16*(noiseAt(p*.05+2.)-.5)+.1*(noiseAt(p*vec2(.35,.6))-.5));
 }
+// The green colored by height, to read a putt: red above the hole, blue below it and green
+// level with it. Each band is 7.5 cm of height, so they narrow where it is steep. A putt
+// breaks from red toward blue.
+vec3 slopeColor(vec3 color){
+  float at=clamp((groundWorld.y-HOLE_LEVEL)/.075,-6.,6.);
+  // Each band fades into the next.
+  float band=floor(at)+smoothstep(.32,.68,fract(at));
+  float t=band/6.;
+  const vec3 high=vec3(.85,.015,.01),warm=vec3(.95,.5,.01),level=vec3(.1,.5,.06),
+    cool=vec3(.01,.42,.75),low=vec3(.06,.14,.95);
+  vec3 heat=t>0.?mix(mix(level,warm,min(1.,2.*t)),high,max(0.,2.*t-1.))
+    :mix(mix(level,cool,min(1.,-2.*t)),low,max(0.,-2.*t-1.));
+  // Keep a little of the turf's own texture.
+  return heat*(.5+1.5*dot(color,vec3(.33)));
+}
 vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   float grass=cover[LAWN]+cover[CUT]+cover[ROUGH];
   if(grass>.004){
@@ -113,6 +128,7 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   color*=1.-cover[SAND]*damp*vec3(.2,.22,.25);
   rake(color,slope,edges.b,bunker,p);
   ripple(color,slope,bunker,p);
+  if(slopeView>0.)color=mix(color,slopeColor(color),slopeView*(1.-smoothstep(-.04,.04,edges.g)));
   // The opening of the hole, a hair small so no gap shows around the cup.
   if(distance(p,HOLE.xy)<HOLE.z-.0008)discard;
   return color;

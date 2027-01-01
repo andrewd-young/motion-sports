@@ -38,6 +38,8 @@ export type Action =
   // Leave out whatever stays the same.
   | ({ do: 'aim' } & Choice)
   | { do: 'mode'; mode: Mode }
+  // Color the green by height while putting, or stop.
+  | { do: 'slopes'; on: boolean }
   // Take the last shot back and play it again.
   | { do: 'redo' }
   // Play the hole again from the tee.
@@ -117,6 +119,8 @@ export interface ShotState {
   // Metres a putt climbs from the ball to the hole, and the ground's rise per metre to
   // the right on the way.
   slope?: { climb: number; side: number };
+  // Whether greens are colored by height for putts.
+  slopes: boolean;
   // Where the ball lies, and where the shot is meant to finish.
   ball: readonly [x: number, z: number];
   target: readonly [x: number, z: number];

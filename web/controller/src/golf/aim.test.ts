@@ -20,6 +20,7 @@ const shot: ShotState = {
   distances: [20, 50, 95, 140],
   meant: 140,
   turn: 10,
+  slopes: false,
   ball: [5, 5],
   // The suggested line is straight up the map, so 10° right of it.
   target: finishAt(10, 140),

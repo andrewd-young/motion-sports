@@ -39,12 +39,13 @@ export function missedBy({ distance: went, meant }: Practice, putting: boolean) 
 }
 
 export function slopeName({ climb, side }: NonNullable<ShotState['slope']>, length: number) {
-  // A rise of less than a centimetre in each metre is hard to see.
-  const least = 0.01,
+  const percent = (rise: number) => Math.round(100 * Math.abs(rise)),
+    up = percent(climb / length),
+    across = percent(side),
     words = [];
-  if (Math.abs(climb) > least * length) words.push(climb > 0 ? 'Uphill' : 'Downhill');
+  if (up) words.push(`${climb > 0 ? 'Uphill' : 'Downhill'} ${up}%`);
   // Ground that rises to the right sends the ball left.
-  if (Math.abs(side) > least) words.push(`slopes ${side > 0 ? 'left' : 'right'}`);
+  if (across) words.push(`slopes ${side > 0 ? 'left' : 'right'} ${across}%`);
   const text = words.join(' · ') || 'Flat';
   return text[0]!.toUpperCase() + text.slice(1);
 }
