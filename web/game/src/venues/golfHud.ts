@@ -1,19 +1,23 @@
 import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import { golfMap } from 'shared/golf/map';
-import { type HoleMap, type Practice, type ShotState } from 'shared/golf/messages';
+import { type HoleMap, type Practice, type Screen, type ShotState } from 'shared/golf/messages';
 import {
   about,
   clubName,
   curveName,
   distance,
   missedBy,
+  nextName,
   practiceKey,
+  roundScore,
   scoreName,
   slopeName,
+  toPar,
   turnName,
   windSpeed,
 } from 'shared/golf/words';
 import { green, rollingPull } from './golfFlight';
+import { holdStill, nextStep } from './golfPrompt';
 
 const find = <E extends Element = HTMLElement>(selector: string) =>
   document.querySelector<E>(selector)!;
@@ -30,6 +34,10 @@ export interface Live {
   waiting: boolean;
   settled: number;
   connected: boolean;
+  // Whether the camera is showing off the hole.
+  touring: boolean;
+  // What the phone last said it shows.
+  screen?: Screen;
 }
 
 const endings: Record<string, string> = {
@@ -76,6 +84,7 @@ export function golfHud() {
     returned = false,
     hadPhone = false,
     connected: boolean | undefined,
+    touring = false,
     progress = -1;
 
   function fill(heading: string, big: string, pin: boolean, middle: string, small: string) {
@@ -146,15 +155,25 @@ export function golfHud() {
     });
   }
 
+  // Nothing about the shot, to leave the view clear.
+  function clear() {
+    card.hidden = wind.hidden = gauge.hidden = banner.hidden = scorecard.hidden = true;
+    mapBox.toggleAttribute('hidden', true);
+  }
+
   function paint() {
     if (!state) return;
+    if (touring) {
+      clear();
+      return;
+    }
     const now = state,
       { phase, mode, putting, last } = now,
       playing = phase === 'ready',
       moving = phase === 'moving',
       swinging = playing && mode !== 'choose',
-      // The stroke just played, shown until the next is set up.
-      played = moving ? now.stroke : phase === 'stopped' ? last : undefined,
+      // The stroke just played, shown while the ball moves.
+      played = moving ? now.stroke : undefined,
       heading = `Par ${now.par} · Stroke ${stroke}`,
       penalty = phase === 'stopped' ? last?.penalty : undefined;
     if (playing) ready(now, heading);
@@ -180,9 +199,9 @@ export function golfHud() {
         true,
         // The banner says how a penalty ended.
         penalty
-          ? penalty.dropped
-            ? `Drop · ${now.lie}`
-            : 'Same spot again'
+          ? penalty.next === 'again'
+            ? 'Same spot again'
+            : `${penalty.next === 'zone' ? 'Drop zone' : 'Drop'} · ${now.lie}`
           : (endings[last.ended] ?? last.ended),
         [last.putt ? '' : curveName(last.curve), paceName(last)].filter(Boolean).join(' · '),
       );
@@ -197,6 +216,7 @@ export function golfHud() {
             ? `${route} · ← → to change`
             : '',
     );
+    find('#slope-key').hidden = !(putting && now.slopes);
     card.hidden = phase === 'holed' || (phase === 'stopped' && !last);
 
     firmness.hidden = !(playing && putting && !result);
@@ -222,8 +242,8 @@ export function golfHud() {
     const measured = result ?? played;
     if (measured) setSpeed(share(measured));
     if (played) dial.back(played.backswing);
-    gauge.hidden = !swinging && !played;
-
+    gauge.hidden = !swinging && !moving;
+    gauge.classList.toggle('struck', moving);
     const holed = phase === 'holed';
     scorecard.hidden = !holed;
     banner.hidden = !holed && !penalty;
@@ -231,21 +251,25 @@ export function golfHud() {
     write(cost, penalty ? '+1 stroke' : '');
     if (penalty) write(headline, last!.ended);
     if (holed) {
-      write(headline, `${scoreName(now.strokes, now.par)}!`);
+      write(headline, scoreName(now.strokes, now.par));
       write(scorecard.querySelector('h2')!, `${now.hole} · Par ${now.par}`);
-      write(scorecard.querySelector('span')!, `${now.strokes}`);
+      write(find('#strokes'), `${now.strokes}`);
+      write(find('#to-par'), toPar(now.strokes, now.par));
+      const total = find('#round');
+      total.hidden = !now.round;
+      if (now.round) {
+        const [name, score] = roundScore(now.round);
+        write(total.querySelector('span')!, name);
+        write(total.querySelector('span + span')!, score);
+      }
+      write(find('#next'), nextName(now.round));
     }
   }
 
-  // What the player should do now, in a few words.
-  function nextStep({ connected, back }: Live, settling: boolean) {
-    if (!connected) return hadPhone ? '' : 'Waiting for a phone';
-    if (state?.phase !== 'ready') return '';
-    if (state.mode === 'choose') return 'Set up on your phone, then tap Play shot';
-    if (settling) return 'Hold still';
-    // Out of the way once the swing starts.
-    if (back > 20) return '';
-    return state.mode === 'practice' ? 'Practice swing' : 'Swing';
+  function ask(live: Live) {
+    if (!state) return '';
+    if (live.connected) return nextStep(state, live, !!result);
+    return state.phase === 'ready' && !hadPhone ? 'Waiting for a phone' : '';
   }
 
   return {
@@ -277,14 +301,19 @@ export function golfHud() {
     },
     // Call every frame. Touches the page only when what it shows has changed.
     frame(live: Live) {
-      if (live.connected !== connected) {
+      if (live.connected !== connected || live.touring !== touring) {
         connected = live.connected;
         hadPhone ||= connected;
-        lost.hidden = connected || !hadPhone;
+        // Before play there is nothing for it to interrupt.
+        lost.hidden = connected || !hadPhone || live.touring;
+      }
+      if (live.touring !== touring) {
+        touring = live.touring;
+        paint();
       }
       const swinging = state?.phase === 'ready' && state.mode !== 'choose';
-      const settling = swinging && live.waiting && live.connected,
-        text = nextStep(live, settling);
+      const text = ask(live),
+        settling = text === holdStill;
       if (prompt.hidden !== !text) prompt.hidden = !text;
       write(promptText, text);
       if (ringBox.hasAttribute('hidden') === settling) ringBox.toggleAttribute('hidden', !settling);

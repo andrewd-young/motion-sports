@@ -75,20 +75,27 @@ follows the phone. Lift the phone to change the shot.
 The ball goes as far as you swing. The box in the corner shows how far back the club is, and the map beside it how far each size of swing usually goes. For a putt it shows the speed instead. How fast you swing matters too, so tap Practice to have a swing measured without playing the ball.
 Rough takes about a sixth off a shot and sand about a third. The breeze that sways the trees also moves
 the ball, and the game does not allow for it. A dotted line runs from the ball the way it is aimed, to a
-yellow mark where a good shot should finish. The ball leaves a yellow line in the air and along the ground,
-or a red one if it was hit too hard for the target. A putt starts aimed straight at the hole, so turn it to
-allow for the slope. The bar shows how firmly to hit it.
+yellow mark where a good shot should finish. The ball leaves a red line in the air and along the ground. A putt starts aimed straight at the hole, so turn it to
+allow for the slope. Tap Slopes on the phone to color the green by height: the ball
+breaks from red toward blue, and more where the bands are narrower. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
-hole. If there is no room there, it is dropped further back in line with the hole. One out of bounds, or
+hole. If there is no room there, it is dropped further back in line with the hole. Some water has a drop zone
+instead, shown as a dashed ring on the map. One out of bounds, or
 with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
+Trunks and branches can deflect the ball, and leaves slow it down.
 Only right-handed play is supported so far.
 
-Without a phone, W and S change the club, and A and D the direction. Press
-1 to 6 to change the view, and I to show the sensor rate, delay and last swing.
+Until someone plays, the camera shows off the hole behind a panel with its map and details. The
+arrows or numbers there, or the arrow keys, choose another, which loads once you rest on it. Press Play,
+or anything on the phone, to go to the tee. Between holes the same view plays for ten seconds and then
+goes there by itself. Without a phone, W and S change the club, and A and D the
+direction, which also goes to the ball. Press I to show the sensor rate, delay and last swing.
 
-A practice par 3 opens by default. Add a hole's name to the game's address to play it, as in
-`?hole=horseshoe-bay`. With `npm run dev`, pick a hole from the list in the corner, or press `[`
-and `]` for the one before or after:
+Next hole, on the phone or the scorecard, goes on through the nine holes and keeps score to par. After
+the ninth comes the total, then a new round. A round starts over at hole 1, and practice does not count.
+
+A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
+`?hole=horseshoe-bay`. With `npm run dev`, `[` and `]` open the hole before or after, even during play:
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |
@@ -102,7 +109,8 @@ and `]` for the one before or after:
 | 8    | `broken-canyon`   | 5   | Over a canyon twice, then onto a rock tower        |
 | 9    | `the-falls`       | 5   | Up three terraces to a green between waterfalls    |
 
-Where there is more than one way to play a hole, the left and right arrow keys choose. Each hole is one
+Every hole starts aimed straight at the pin, which is not always the best way to play it. At the ball, where
+there are other ways, the left and right arrow keys choose. Each hole is one
 file in `web/game/src/venues/holes`, listed in its `index.ts`. Those with mountains get them from
 `mountains.ts`, which carves them as the hole loads.
 
@@ -111,6 +119,9 @@ swing set the distance.
 
 Press T in the game, in development only, to hit a sample shot without a phone: a straight one, a
 hook, a slice, then a half swing. On the green it putts at a good pace. Press P first to practice them instead.
+
+Press 1 to 5 in the game, in development only, for the hole's views, 6 to go back to the ball and
+0 to show off the hole again.
 
 Press R in the game, in development only, to record test swings. It speaks each cue, then saves the
 phone's motion and the webcam video to `recordings/`, which git ignores. Press R again to stop early.

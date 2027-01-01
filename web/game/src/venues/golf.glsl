@@ -1,4 +1,10 @@
-// Edges are the fairway and tees, the green, the bunkers, and the open ground
+// Bunkers are cut into the turf and raked. Beaches, dunes and the beds of water are neither.
+float bunkerAt(vec2 p){
+  for(int i=0;i<RAKED.length();i++)if(distance(p,RAKED[i].xy)<RAKED[i].z)return 1.;
+  return 0.;
+}
+float raked,thatch;
+// Edges are the fairway and tees, the green, the sand, and the open ground
 // between the trees (negative in the woods). See surfaces in golfHole.ts.
 void layTurf(vec4 edges,vec2 p){
   float ragged=noiseAt(p*2.3)-.5,loose=noiseAt(p*.35)-.5;
@@ -7,18 +13,23 @@ void layTurf(vec4 edges,vec2 p){
   lay(ROUGH,1.);
   lay(MOSS,.8*(1.-smoothstep(-7.,2.,edges.a+8.*loose)));
   lay(CUT,1.-smoothstep(2.1,2.6,mown+.5*ragged));
-  lay(CUT,1.-smoothstep(.8,1.1,edges.b+.4*ragged));
+  raked=edges.b<2.?bunkerAt(p):0.;
+  lay(CUT,raked*(1.-smoothstep(.8,1.1,edges.b+.4*ragged)));
   lay(LAWN,1.-smoothstep(-.12,.12,mown+.12*ragged));
   lay(FINE,1.-smoothstep(-.04,.04,edges.g+.04*ragged));
-  lay(SAND,1.-smoothstep(-.015,.015,edges.b+.05*ragged));
+  // Bunkers keep a clean lip. Wild sand blows between the tufts, leaving
+  // a straw-coloured fringe that runs further into the rough on dunes.
+  // Bare rock stays visible beneath cascades on steeper slopes.
+  float bank=(1.-raked)*smoothstep(.85,.96,groundUp.y);
+  float drift=(DESERT?1.6:1.)*bank;
+  float edge=edges.b+(.05+.47*drift)*ragged+1.25*drift*loose;
+  float width=.015+.37*drift;
+  // Only the fringe drifts. The midpoint stays on the playable sand boundary.
+  lay(SAND,1.-smoothstep(-width,width,edges.b));
+  thatch=bank*(1.-cover[SAND])*(1.-smoothstep(0.,DESERT?3.8:2.,edge));
 }
 float band(float x){
   return smoothstep(-.18,.18,sin(x))-.5;
-}
-// Bunkers are cut into the turf and raked. Beaches, dunes and the beds of water are neither.
-float bunkerAt(vec2 p){
-  for(int i=0;i<RAKED.length();i++)if(distance(p,RAKED[i].xy)<RAKED[i].z)return 1.;
-  return 0.;
 }
 // Furrows a rake leaves in sand: around the edge, then straight across the floor.
 void rake(inout vec3 color,inout vec2 slope,float edge,float bunker,vec2 p){
@@ -54,11 +65,59 @@ void ripple(inout vec3 color,inout vec2 slope,float bunker,vec2 p){
   // Finer and coarser grains sort into paler and darker drifts.
   color*=1.+wild*(.16*(noiseAt(p*.05+2.)-.5)+.1*(noiseAt(p*vec2(.35,.6))-.5));
 }
+// The green colored by height, to read a putt: red above the hole, blue below it and green
+// level with it. Each band is 7.5 cm of height, so they narrow where it is steep. A putt
+// breaks from red toward blue.
+vec3 slopeColor(vec3 color){
+  float at=clamp((groundWorld.y-HOLE_LEVEL)/.075,-6.,6.);
+  // Each band fades into the next.
+  float band=floor(at)+smoothstep(.32,.68,fract(at));
+  float t=band/6.;
+  const vec3 high=vec3(.85,.015,.01),warm=vec3(.95,.5,.01),level=vec3(.1,.5,.06),
+    cool=vec3(.01,.42,.75),low=vec3(.06,.14,.95);
+  vec3 heat=t>0.?mix(mix(level,warm,min(1.,2.*t)),high,max(0.,2.*t-1.))
+    :mix(mix(level,cool,min(1.,-2.*t)),low,max(0.,-2.*t-1.));
+  // Keep a little of the turf's own texture.
+  return heat*(.5+1.5*dot(color,vec3(.33)));
+}
 vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
-  // Mowers bend the grass away and back. Greens are cut both ways.
-  color*=1.+.24*cover[LAWN]*band(p.x*.95+p.y*.3);
-  color*=1.+cover[FINE]*(.10*band(p.x*2.4+p.y*1.3)+.10*band(p.y*2.4-p.x*1.3));
-  float bunker=edges.b<.1?bunkerAt(p):0.;
+  float grass=cover[LAWN]+cover[CUT]+cover[ROUGH];
+  if(grass>.004){
+    // Broad warm and cool patches, with buff straw around exposed banks.
+    float dry=noiseAt(p*.047)-.5;
+    color*=vec3(1.06,.97,1.05)+dry*vec3(.47,.09,-.12);
+    color=mix(color,vec3(.25,.17,.066)+.4*color,thatch*grass*(.65+.4*dry));
+    // Exposed desert fringes dry out, while the forest edge keeps its moisture.
+    float edge=smoothstep(-4.,2.,edges.r+dry*3.);
+    if(DESERT)color*=1.+vec3(.22,.015,-.16)*edge*grass;
+    if(NEEDLES)color*=1.-vec3(.18,.08,.02)*grass*(1.-smoothstep(0.,13.,edges.a));
+  }
+  if(cover[LAWN]>.004){
+    // Carry the mower passes around doglegs by blending signed distances
+    // to successive legs at the bisector of each turn.
+    vec2 run=normalize(ROUTE[1]-ROUTE[0]);
+    vec2 local=p-ROUTE[0];
+    float across=dot(local,vec2(-run.y,run.x));
+    vec2 grainDir=run;
+    for(int i=1;i<ROUTE.length()-1;i++){
+      vec2 next=normalize(ROUTE[i+1]-ROUTE[i]);
+      vec2 offset=p-ROUTE[i];
+      float turn=smoothstep(-36.,36.,dot(offset,run+next));
+      across=mix(across,dot(offset,vec2(-next.y,next.x)),turn);
+      grainDir=mix(grainDir,next,turn);
+      run=next;
+    }
+    vec3 view=normalize(cameraPosition-groundWorld);
+    float stripe=band(across*PASS_RATE+.10*groundWorld.y+1.5*noiseAt(p*.024));
+    float grain=dot(view.xz,grainDir);
+    // Softer at the turnaround strip and in the worn centre of a tee.
+    float strength=mix(.3,1.,smoothstep(.25,4.,-edges.r))*mix(.38,1.,smoothstep(3.,9.,length(local)));
+    stripe*=strength;
+    color*=1.+cover[LAWN]*(stripe*(.035-CONTRAST*grain)+.08*(1.-abs(dot(groundUp,view))));
+    slope-=cover[LAWN]*stripe*grainDir*.043;
+  }
+  color*=1.+cover[FINE]*(.08*band(p.x*2.4+p.y*1.3)+.08*band(p.y*2.4-p.x*1.3));
+  float bunker=raked;
   // The cut face of the turf: a thin line of thatch and soil, shaded by the
   // grass above. The sand just below it sits in the same shade.
   float cut=(1.-smoothstep(.02,.1,edges.b))*(1.-cover[SAND])*bunker;
@@ -69,6 +128,7 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   color*=1.-cover[SAND]*damp*vec3(.2,.22,.25);
   rake(color,slope,edges.b,bunker,p);
   ripple(color,slope,bunker,p);
+  if(slopeView>0.)color=mix(color,slopeColor(color),slopeView*(1.-smoothstep(-.04,.04,edges.g)));
   // The opening of the hole, a hair small so no gap shows around the cup.
   if(distance(p,HOLE.xy)<HOLE.z-.0008)discard;
   return color;

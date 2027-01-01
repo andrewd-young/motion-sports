@@ -1,4 +1,10 @@
-import { sizeNames, type Practice, type ShotState, type Size } from './messages.ts';
+import {
+  sizeNames,
+  type Practice,
+  type RoundTotal,
+  type ShotState,
+  type Size,
+} from './messages.ts';
 
 // The short words and numbers both golf pages use.
 
@@ -33,12 +39,13 @@ export function missedBy({ distance: went, meant }: Practice, putting: boolean) 
 }
 
 export function slopeName({ climb, side }: NonNullable<ShotState['slope']>, length: number) {
-  // A rise of less than a centimetre in each metre is hard to see.
-  const least = 0.01,
+  const percent = (rise: number) => Math.round(100 * Math.abs(rise)),
+    up = percent(climb / length),
+    across = percent(side),
     words = [];
-  if (Math.abs(climb) > least * length) words.push(climb > 0 ? 'Uphill' : 'Downhill');
+  if (up) words.push(`${climb > 0 ? 'Uphill' : 'Downhill'} ${up}%`);
   // Ground that rises to the right sends the ball left.
-  if (Math.abs(side) > least) words.push(`slopes ${side > 0 ? 'left' : 'right'}`);
+  if (across) words.push(`slopes ${side > 0 ? 'left' : 'right'} ${across}%`);
   const text = words.join(' · ') || 'Flat';
   return text[0]!.toUpperCase() + text.slice(1);
 }
@@ -55,7 +62,23 @@ export const practiceKey = (practice?: Practice) =>
   practice && `${practice.distance} ${practice.backswing} ${practice.speed}`;
 
 const scores = ['Albatross', 'Eagle', 'Birdie', 'Par', 'Bogey', 'Double bogey', 'Triple bogey'];
+// Only par or better is worth an exclamation mark.
 export function scoreName(strokes: number, par: number) {
-  if (strokes === 1) return 'Hole in one';
-  return scores[strokes - par + 3] ?? `${strokes - par} over par`;
+  if (strokes === 1) return 'Hole in one!';
+  const over = strokes - par,
+    name = scores[over + 3] ?? `${over} over par`;
+  return over > 0 ? name : `${name}!`;
 }
+export function toPar(strokes: number, par: number) {
+  const over = strokes - par;
+  return over ? `${over > 0 ? '+' : '−'}${Math.abs(over)}` : 'Even';
+}
+// What to call the score so far, and the score.
+export function roundScore({ holes, strokes, par, done }: RoundTotal) {
+  const over = toPar(strokes, par);
+  return done
+    ? [holes < 9 ? `Total for ${holes}` : 'Final total', `${strokes} · ${over}`]
+    : [`After ${holes} ${holes === 1 ? 'hole' : 'holes'}`, over];
+}
+// The button for going on. After the last hole that is back to the first.
+export const nextName = (round?: RoundTotal) => (round?.done ? 'New round' : 'Next hole');

@@ -3,15 +3,17 @@ import {
   type Choice,
   type Last,
   type Mode,
+  type Screen,
   type ShotState,
   type State,
   type Stroke,
 } from 'shared/golf/messages';
-import { overhit, share } from 'shared/golf/dial';
-import type * as T from 'three';
+import * as T from 'three';
+import { keep, kept } from '../keep';
 import { breeze } from '../graphics/wind';
 import { golfAimLine } from './golfAimLine';
 import { golfClub } from './golfClub';
+import type { Course } from './golfCourse';
 import { putter } from './golfFlight';
 import { golfHud } from './golfHud';
 import { holeMap } from './golfMap';
@@ -55,6 +57,8 @@ export function golfGame(
   focus: T.Vector3,
   send: (state: State) => void,
   splash: (x: number, z: number, size: number) => void,
+  course: Course,
+  nextHole: () => void,
 ) {
   const map = holeMap(hole),
     club = golfClub(scene, hole.venue),
@@ -75,7 +79,9 @@ export function golfGame(
     line: { x: number; z: number; length: number; mark?: number } | undefined,
     laid = NaN,
     // Whether a swing would have to wait, as last shown.
-    waited = false;
+    waited = false,
+    // Carried from hole to hole.
+    slopes = kept('slopes') === true;
 
   const props = golfProps(scene, hole);
   const play = golfPlay(scene, hole, props, club, camera, focus, changed, wind, splash);
@@ -104,6 +110,7 @@ export function golfGame(
       return;
     }
     phase = now === 'holed' ? 'holed' : 'stopped';
+    if (now === 'holed') course.finish(round.strokes(), hole.par);
     if (!struck) return;
     const { from, stroke } = struck,
       { x, z } = props.ball.position,
@@ -116,7 +123,15 @@ export function golfGame(
       // A ball played again has not moved.
       ...(now !== 'lies' &&
         now !== 'holed' && {
-          penalty: { at: [x, z], dropped: at[0] !== from[0] || at[2] !== from[1] },
+          penalty: {
+            at: [x, z],
+            next:
+              at[0] === from[0] && at[2] === from[1]
+                ? 'again'
+                : at[0] === hole.drop?.at[0] && at[2] === hole.drop.at[1]
+                  ? 'zone'
+                  : 'drop',
+          },
         }),
     };
     struck = undefined;
@@ -141,7 +156,16 @@ export function golfGame(
     }
     const strokes = round.strokes();
     if (phase === 'holed')
-      return { ...shown, phase, mode, waiting: false, strokes, toPin: 0, last };
+      return {
+        ...shown,
+        phase,
+        mode,
+        waiting: false,
+        strokes,
+        toPin: 0,
+        last,
+        round: course.total(),
+      };
     const stance = round.stance(),
       [x, z] = wind();
     return {
@@ -162,6 +186,7 @@ export function golfGame(
       meant: stance.meant,
       turn: stance.turn,
       slope: stance.slope,
+      slopes,
       ball: [stance.at[0], stance.at[2]],
       target: stance.target,
       wind: { speed: Math.hypot(x, z), toward: wrap(Math.atan2(x, -z) - stance.heading) },
@@ -235,7 +260,15 @@ export function golfGame(
   // back at the top or readings come late. The gauge can lag a little, so it is steadied.
   const steady = spring(18);
   // Filled in again every frame.
-  const live = { back: 0, pace: 0, waiting: false, settled: 0, connected: false };
+  const live = {
+    back: 0,
+    pace: 0,
+    waiting: false,
+    settled: 0,
+    connected: false,
+    touring: false,
+    screen: undefined as Screen | undefined,
+  };
 
   setMode('choose');
   play.restart();
@@ -269,11 +302,19 @@ export function golfGame(
           send({ map });
           stale = true;
           break;
+        case 'showing':
+          live.screen = action.screen;
+          break;
         case 'aim':
           waiting = { ...waiting, ...action };
           break;
         case 'mode':
           if (modes.includes(action.mode)) setMode(action.mode);
+          break;
+        case 'slopes':
+          slopes = action.on === true;
+          keep('slopes', slopes);
+          stale = true;
           break;
         case 'redo':
           if (play.undo()) {
@@ -283,6 +324,9 @@ export function golfGame(
           break;
         case 'restart':
           restart();
+          break;
+        case 'next':
+          if (phase === 'holed') nextHole();
           break;
       }
     },
@@ -306,7 +350,7 @@ export function golfGame(
           putt: round.stance().club === putter,
         };
       struck = { stroke, from: shown.ball };
-      play.hit(strike, late, overhit(share(stroke)));
+      play.hit(strike, late);
       setMode('choose');
       return true;
     },
@@ -326,7 +370,22 @@ export function golfGame(
       if (shown.putting && phase === 'ready') live.pace = club.speed() / round.stance().full;
       live.settled = club.settled();
       live.connected = connected;
+      if (!connected) live.screen = undefined;
+      live.touring = play.touring();
       hud.frame(live);
+      // Stays up while the putt rolls, to show what the slope did.
+      const reading = slopes && shown.putting && phase !== 'holed' ? 1 : 0;
+      hole.slopeView.value += T.MathUtils.clamp(
+        reading - hole.slopeView.value,
+        -4 * delta,
+        4 * delta,
+      );
+      if (live.touring) {
+        // Laid again afterward.
+        aimLine.hide();
+        laid = NaN;
+        return;
+      }
       const faced = play.faced();
       if (line && faced !== laid) {
         laid = faced;

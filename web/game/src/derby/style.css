@@ -79,6 +79,9 @@
   line-height: 1.5rem;
   color: #4f657a;
 }
+#join:not([hidden]) ~ #derby .play-prompt {
+  display: none;
+}
 @media (max-aspect-ratio: 4/3) {
   #derby .play-prompt {
     bottom: 17rem;
@@ -86,11 +89,6 @@
   }
   #derby .summary {
     width: 17rem;
-  }
-  body:has(#derby) #join {
-    left: 1.5rem;
-    translate: 0;
-    bottom: 1.875rem;
   }
 }
 #derby.ready .play-prompt {

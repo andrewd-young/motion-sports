@@ -25,16 +25,27 @@ export interface Choice {
   to?: readonly [x: number, z: number];
 }
 
+// What the phone shows. Some of these only the phone knows about, such as a result that is
+// still being read.
+export type Screen =
+  'choose' | 'aim-map' | 'grip' | 'practised' | 'result' | 'finished' | 'blocked';
+
 export type Action =
   // The page has just connected, or is missing something. Send it everything.
   | { do: 'hello' }
+  // The phone shows this now. Sent by itself, so it does not mean that someone is playing.
+  | { do: 'showing'; screen: Screen }
   // Leave out whatever stays the same.
   | ({ do: 'aim' } & Choice)
   | { do: 'mode'; mode: Mode }
+  // Color the green by height while putting, or stop.
+  | { do: 'slopes'; on: boolean }
   // Take the last shot back and play it again.
   | { do: 'redo' }
   // Play the hole again from the tee.
-  | { do: 'restart' };
+  | { do: 'restart' }
+  // Go on to the next hole, once this one is finished.
+  | { do: 'next' };
 
 // How the club was swung.
 export interface Swing {
@@ -66,8 +77,17 @@ export interface Last extends Stroke {
   // Where it ended: 'Fairway', 'In the water', 'Holed' and so on.
   ended: string;
   // Set if that cost a stroke on top of its own: where the ball was lost, and whether the
-  // next is dropped nearby or played again from the same place.
-  penalty?: { at: readonly [x: number, z: number]; dropped: boolean };
+  // next is dropped nearby, dropped in the hole's drop zone or played again from the same place.
+  penalty?: { at: readonly [x: number, z: number]; next: 'drop' | 'zone' | 'again' };
+}
+
+// The score over every hole of the course played so far.
+export interface RoundTotal {
+  holes: number;
+  strokes: number;
+  par: number;
+  // Whether that was the last hole.
+  done: boolean;
 }
 
 // Everything about the shot in hand. Sent whole whenever any of it changes, so a lost
@@ -99,6 +119,8 @@ export interface ShotState {
   // Metres a putt climbs from the ball to the hole, and the ground's rise per metre to
   // the right on the way.
   slope?: { climb: number; side: number };
+  // Whether greens are colored by height for putts.
+  slopes: boolean;
   // Where the ball lies, and where the shot is meant to finish.
   ball: readonly [x: number, z: number];
   target: readonly [x: number, z: number];
@@ -110,6 +132,8 @@ export interface ShotState {
   // The stroke that set the ball moving, until it stops.
   stroke?: Stroke;
   last?: Last;
+  // Once the hole is finished, unless it was only practice.
+  round?: RoundTotal;
 }
 
 // The hole seen from above, in metres, with x to the right and z down the page.
@@ -117,6 +141,8 @@ export interface HoleMap {
   box: { left: number; right: number; far: number; near: number };
   tee: readonly [x: number, z: number];
   pin: readonly [x: number, z: number];
+  // Where a ball lost in some of the water is dropped, if that is a set place.
+  drop?: readonly [x: number, z: number];
   // Closed outlines as x, z, x, z and so on, in the order to paint them.
   areas: {
     kind: 'fairway' | 'green' | 'sand' | 'cliff' | 'sandstone' | 'lava' | 'snow' | 'water';
@@ -126,8 +152,10 @@ export interface HoleMap {
   trees: readonly number[];
 }
 
-// The `state` of a state message. Either part can come alone.
+// The `state` of a state message. Any part can come alone.
 export interface State {
   map?: HoleMap;
   shot?: ShotState;
+  // The game is about to leave for another hole, and will be back.
+  loading?: boolean;
 }

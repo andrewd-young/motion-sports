@@ -13,7 +13,7 @@ const pin: Point = [36, -381.6],
     [-134, -116],
     [-105.6, -285.6],
   ],
-  small: Point = [6, -174];
+  small: Point = [0, -178];
 const lobes: Ellipse[] = [
   { at: [32, -381.6], size: [16, 13], turn: -0.3 },
   { at: [44, -387.6], size: [11, 11], turn: 0 },
@@ -33,7 +33,7 @@ const mown: { patch: Ellipse; rough: number; scale: number; margin: number }[] =
     scale: 0.05,
     margin: 19.5,
   },
-  { patch: { at: [10, -181], size: [25, 27], turn: 0 }, rough: 3.6, scale: 0.075, margin: 7.5 },
+  { patch: { at: [10, -181], size: [34, 34], turn: 0 }, rough: 3.6, scale: 0.075, margin: 4.5 },
 ];
 const fairways = mown.map(({ patch, rough, scale }): Shape => (x, z) => {
   // Far out to sea a rougher answer will do, and most of this hole is far out to sea.
@@ -142,7 +142,11 @@ export default golfHole({
   habits: ['palm'],
   woods: groves,
   spacing: 5,
-  water: { level: 0, edge: (x, z) => -islands(x, z), look: 'sea', beach: 6, bank: 17 },
+  water: { level: 0, edge: (x, z) => -islands(x, z), look: 'sea', beach: 2, bank: 17 },
+  time: 10 * 60 + 40,
+  haze: 0.00055,
+  clouds: 0.17,
+  landmark: { kind: 'sailboat', at: [75, -119], yaw: 0.42 },
   views: [
     [[0, 64.6], 2.1, small],
     [big[0], 1.8, big[1]],

@@ -8,6 +8,13 @@ export function derby(send: (action: DerbyAction) => void) {
   button.onclick = () => send({ do: 'pitch' });
   let current: DerbyState | undefined;
   return {
+    hello() {
+      send({ do: 'hello' });
+    },
+    // The computer's words do not depend on the phone's screen, and it never leaves for
+    // another page mid-game.
+    showing() {},
+    loading: () => false,
     forget() {
       current = undefined;
     },

@@ -12,10 +12,17 @@ export interface Bunker {
   target: Point;
   depth: number;
 }
-// A way to play the hole: points to aim for before the pin.
+// A way to play the hole other than straight at the pin: points to aim for before it.
 export interface Route {
   name: string;
   via: readonly Point[];
+}
+// Where to drop a ball lost in some of the water, instead of where it crossed the edge. One
+// hit from here or nearer is played again from the same place. Like a real one, it is no
+// nearer the hole than the usual drop and still leaves the water to cross.
+export interface DropZone {
+  at: Point;
+  water: Shape;
 }
 // What makes one hole different from the next. The rest is worked out below.
 export interface Plan {
@@ -28,7 +35,8 @@ export interface Plan {
   // this many metres from its edge.
   tees: { at: Point; half: Point; raise: number; ease: number }[];
   pin: Point;
-  // Only needed when there is a choice, or somewhere to aim before the pin.
+  // Only needed when there is somewhere to aim before the pin. The game starts out aimed
+  // straight at it.
   routes?: Route[];
   // Height of the land alone, before tees, green, bunkers and shore are shaped into it.
   land: Shape;
@@ -46,6 +54,7 @@ export interface Plan {
   woods?: Shape;
   // Ground inside the bounds that a ball cannot be played from, such as a canyon.
   hazard?: Shape;
+  drop?: DropZone;
   // Every tree in play. The woods fill themselves in.
   trees: readonly Point[];
   // Trees big enough to play around, even in a fairway.
@@ -65,10 +74,16 @@ export interface Plan {
   snow?: number;
   // Fog per metre, where the air is clearer or thicker than usual. See Weather.
   haze?: number;
+  time?: number;
+  clouds?: number;
+  cloudBase?: number;
+  landmark?: { kind: 'chalet' | 'pergola' | 'lookout' | 'sailboat'; at: Point; yaw: number };
   // Where the ground has steps too small for the usual grid, besides the bunkers.
   fine?: Venue['fine'];
-  // Views to try on the number keys: a point to stand at, eye height and a point to face.
-  views: [from: Point, eye: number, to: Point][];
+  // A point to stand at, eye height, a point to face and how far above it to look: the view
+  // from the tee, three from along the way, then the whole hole. All but the first are shown
+  // off before play.
+  views: [from: Point, eye: number, to: Point, above?: number][];
 }
 export type GolfHole = ReturnType<typeof golfHole>;
 
@@ -115,7 +130,11 @@ export function golfHole(plan: Plan) {
       return edge + 0.5 * wobble(x, z, 0.35);
     };
   });
-  const bunkerSand: Shape = (x, z) => Math.min(...bunkerEdges.map((edge) => edge(x, z)));
+  function bunkerSand(x: number, z: number) {
+    let nearest = Infinity;
+    for (const edge of bunkerEdges) nearest = Math.min(nearest, edge(x, z));
+    return nearest;
+  }
   // Metres to the waterline. A plan only gives a rough distance, which would leave the
   // beach wide in some places and narrow in others, so correct it by how fast it changes.
   // That jumps along a headland, between one shore and the other, so it fades up the bank.
@@ -130,17 +149,19 @@ export function golfHole(plan: Plan) {
   const streamShapes = streams.map((stream) => streamShape(stream, 24 + streamBank));
   const banks: Shape = (x, z) => Math.min(...streamShapes.map((stream) => stream(x, z).edge));
   // A beach, and the bed of any water, are sand too.
-  const sand: Shape = (x, z) =>
-    Math.min(
-      bunkerSand(x, z),
+  function sand(x: number, z: number, bunker = bunkerSand(x, z)) {
+    let nearest = Math.min(
+      bunker,
       plan.sand?.(x, z) ?? Infinity,
       water ? shoreline(x, z) - beach - (beach && 3 * wobble(x, z, 0.05)) : Infinity,
-      ...streamShapes.map((stream) => {
-        // A waterfall runs over bare rock.
-        const { edge, slope } = stream(x, z);
-        return slope > 0.6 ? Math.max(edge, 0.5) : edge;
-      }),
     );
+    for (const stream of streamShapes) {
+      // A waterfall runs over bare rock.
+      const { edge, slope } = stream(x, z);
+      nearest = Math.min(nearest, slope > 0.6 ? Math.max(edge, 0.5) : edge);
+    }
+    return nearest;
+  }
   // A giant stands in a ring of rough.
   const fairway: Shape = (x, z) =>
     Math.min(
@@ -253,14 +274,19 @@ export function golfHole(plan: Plan) {
       { left: left - 60, right: right + 60, far: far - 60, near: near + 60 },
       1,
     );
-  function grass(x: number, z: number) {
-    if (sand(x, z) < 1) return 0;
-    const mown = Math.min(fairway(x, z), green(x, z) - 1.2);
+  function grass(x: number, z: number, cropped = false) {
+    const bunker = bunkerSand(x, z);
+    if (bunker < 1) return 0;
+    const edge = sand(x, z, bunker);
+    if (edge < 0) return 0;
+    const putting = green(x, z);
+    const mown = Math.min(fairway(x, z), putting - 1.2);
+    if (cropped) return putting > 0 && mown < 2.4 ? 1 : 0;
     if (mown < 2.4) return 0;
     // Little grows through fallen needles.
     const bare = plan.woodland === 'needles' ? 0.95 * smooth(-3, 6, bounds(x, z)) : 0,
-      tufts = mix(0.72, 1, smooth(3, 9, mown)) * (1 - bare);
-    return barren ? tufts * smooth(0, 2, barren(x, z)) : tufts;
+      tufts = mix(0.72, 1, smooth(3, 9, mown)) * (1 - bare) * smooth(-0.4, 1.6, edge);
+    return barren ? tufts * smooth(-0.1, 0.9, barren(x, z)) : tufts;
   }
 
   // Bigger holes get as many trees and plants for their size.
@@ -268,7 +294,8 @@ export function golfHole(plan: Plan) {
     depth = near - far,
     size = (width * depth) / 36_750;
 
-  // Tall plants keep clear of the lines the game aims along.
+  // Tall plants keep clear of the routes, but can stand in the way of a shot straight at
+  // the pin on a hole that has them.
   const lines = (plan.routes ?? [{ via: [] }]).map(({ via }) => [tee, ...via, pin]);
   const offLine: Shape = (x, z) => Math.min(...lines.map((line) => path(x, z, line)));
 
@@ -294,12 +321,15 @@ export function golfHole(plan: Plan) {
     const rand = random(`${plan.seed} trees`);
     const tree = ([x, z]: Point): Tree => {
       const habits = typeof plan.habits === 'function' ? plan.habits(x, z) : plan.habits;
-      return {
-        x,
-        z,
-        radius: 2.7 + 2 * rand(),
-        habit: habits[Math.floor(rand() * habits.length)],
-      };
+      // Keep nearby trees of a similar age, with smaller recruits between them.
+      const age = noise(x * 0.048, z * 0.048 + 6),
+        vigor = rand(),
+        habit = habits[Math.floor(rand() * habits.length)];
+      const radius =
+        habit === 'pine' || habit === 'palm'
+          ? 1.35 + 1.45 * age + 2.95 * vigor
+          : 2.3 + 0.85 * age + 2 * vigor;
+      return { x, z, radius, habit };
     };
     const result = [...plan.trees.map(tree), ...giants];
     const { deep = 30 } = plan,
@@ -310,6 +340,9 @@ export function golfHole(plan: Plan) {
         z = near - 1 - rand() * (depth + 17);
       const inside = plan.woods ? -plan.woods(x, z) : bounds(x, z);
       if (inside < 1 || (!plan.woods && inside > deep) || sand(x, z) < 4) continue;
+      // Leave glades between stands. Keep the authored trees in play.
+      if (noise(x * 0.036 + 9, z * 0.036) < 0.27) continue;
+      if (Math.min(fairway(x, z), green(x, z)) < 3) continue;
       if (rock && rockEdge(x, z) < 1) continue;
       // Thin the woods out behind the tee.
       if (z > tee[1] + 8 && Math.abs(x - tee[0]) < 20) continue;
@@ -325,43 +358,59 @@ export function golfHole(plan: Plan) {
   function plants() {
     const rand = random(`${plan.seed} plants`);
     const result: Plant[] = [];
-    for (let i = 0; i < 10_000 * size; i++) {
+    const coast = water?.look === 'sea';
+    // Spend the samples in small colonies. Seedlings sit below the parent plant.
+    function clump(kind: Plant['kind'], x: number, z: number, scale: number) {
+      const count = kind === 'shrub' ? 1 : 1 + Math.floor(rand() * 3);
+      const turn = rand() * 6.28;
+      for (let j = 0; j < count; j++) {
+        const yaw = turn + 2.4 * j,
+          reach = j ? 0.45 + 0.65 * rand() : 0,
+          span = scale * (j ? 0.45 + 0.37 * rand() : 1);
+        result.push({
+          kind,
+          x: x + Math.cos(yaw) * reach,
+          z: z + Math.sin(yaw) * reach,
+          yaw,
+          scale: [span, span * (0.69 + 0.6 * rand()), span * (0.75 + 0.5 * rand())],
+        });
+      }
+    }
+    for (let i = 0; i < 5700 * size; i++) {
       const x = left + 5 + rand() * (width - 10),
         z = near - 5 - rand() * (depth - 10);
-      const inside = bounds(x, z);
-      if (inside > 34 || Math.min(fairway(x, z), green(x, z), sand(x, z)) < 4) continue;
-      // Undergrowth fills the woods and the shade of every tree in play. Golden grass
-      // and shrubs drift along the edges.
+      const inside = bounds(x, z),
+        drift = noise(x * 0.09 + 3, z * 0.09);
+      if (inside > 34 || drift < 0.36 || Math.min(fairway(x, z), green(x, z)) < 4) continue;
+      const bunker = bunkerSand(x, z),
+        edge = sand(x, z, bunker);
+      if (edge < -2 || (rock && rockEdge(x, z) < 1)) continue;
+      if (plan.snow !== undefined && height(x, z) > plan.snow - 4) continue;
+      if (edge < 4) {
+        // Rushes follow fresh water, dry grass straddles the dune and beach edges.
+        if (drift < 0.48 || bunker < 4) continue;
+        const dry = coast || (plan.sand && plan.sand(x, z) < 4);
+        if ((!dry && edge < 0.65) || offLine(x, z) < 6) continue;
+        clump(dry ? 'tussock' : 'rush', x, z, 0.62 + rand() * 0.65);
+        continue;
+      }
       const shaded = inside > 5 || (plan.woods?.(x, z) ?? 1) < 0 || treeWithin(4, x, z);
-      if (!shaded && (inside < -9 || offLine(x, z) < 8)) continue;
-      const drift = noise(x * 0.09 + 3, z * 0.09);
-      if (drift < (shaded ? 0.38 : 0.5)) continue;
-      if (rock && rockEdge(x, z) < 1) continue;
       const pick = rand(),
-        tall = 0.75 + 0.6 * rand();
-      const kind = shaded
-        ? pick < 0.8
-          ? 'fern'
-          : 'shrub'
-        : pick < 0.12
-          ? 'shrub'
-          : drift > 0.78
-            ? 'goldenrod'
-            : pick < 0.75
-              ? 'bent'
-              : 'sedge';
-      // Shrubs stand from knee to chest height.
-      const big = kind === 'shrub' ? 1.7 * tall : tall;
-      result.push({
-        kind,
-        x,
-        z,
-        yaw: rand() * 6.28,
-        scale: [big, big * (0.8 + 0.4 * rand()), big],
-      });
+        scale = 0.74 + rand() * 0.94;
+      if (shaded) {
+        if (pick < 0.3) clump('shrub', x, z, 1.68 * scale);
+        else clump(coast ? 'rosette' : 'fern', x, z, scale);
+      } else if (inside >= -9 && drift > 0.5 && offLine(x, z) >= 8) {
+        if (pick < 0.14) clump('shrub', x, z, 1.35 * scale);
+        else if (drift > 0.78) clump(plan.snow ? 'ironweed' : 'goldenrod', x, z, scale);
+        else clump(pick < 0.7 ? 'bent' : 'sedge', x, z, scale);
+      }
     }
     return result;
   }
+
+  // Leave room for a ball still playable a few metres past the edge.
+  const outside = (x: number, z: number) => bounds(x, z) - 6;
 
   // The ground paint is added in holes/index.ts, so tests can load a hole without it.
   const venue: Omit<Venue, 'paint'> = {
@@ -379,8 +428,12 @@ export function golfHole(plan: Plan) {
     grass,
     trees,
     plants: plants(),
-    ...(rock && { rock: { edge: rockEdge, scan: rock.scan } }),
+    ...(rock && { rock: { edge: rockEdge, scan: rock.scan, outside } }),
     woodland: plan.woodland,
+    treeLine:
+      plan.woodland === 'needles' || plan.snow !== undefined
+        ? (x, z) => bounds(x, z) >= 38 && sand(x, z) >= 3
+        : undefined,
     snow: plan.snow,
     ...(water && {
       water: {
@@ -400,7 +453,12 @@ export function golfHole(plan: Plan) {
     routes: plan.routes,
     shore,
     hazard: plan.hazard,
+    drop: plan.drop,
     haze: plan.haze,
+    time: plan.time,
+    clouds: plan.clouds,
+    cloudBase: plan.cloudBase,
+    landmark: plan.landmark,
     // Circles around the raked sand, as x, z and radius. The rest is beach, bed or desert.
     raked: bunkers.flatMap(({ lobes }) =>
       lobes.map(({ at, size }) => [...at, Math.max(...size) + 2] as const),

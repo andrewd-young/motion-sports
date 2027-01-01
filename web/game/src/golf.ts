@@ -1,26 +1,64 @@
-import { loadHole } from './venues/holes';
 import type { Action } from 'shared/golf/messages';
+import { usualHaze } from './graphics/daylight';
+import { keep, take } from './keep';
 import { recorder } from './recorder';
+import type { Sport, SportContext } from './sport';
+import { golfCourse } from './venues/golfCourse';
 import { putter } from './venues/golfFlight';
 import { golfGame } from './venues/golfGame';
+import { golfMenu } from './venues/golfMenu';
 import type { Strike } from './venues/golfSwing';
-import { usualHaze } from './graphics/daylight';
-import type { Sport, SportContext } from './sport';
+import { holes, loadHole } from './venues/holes';
+
 export async function golf({
   scene,
   camera,
   focus,
   send,
   splash,
-  joined,
+  showCode,
+  phoneHere,
+  painted,
   pose,
 }: SportContext): Promise<Sport> {
-  if (import.meta.env.DEV) (await import('./holePicker')).holePicker();
-  const hole = await loadHole(new URLSearchParams(location.search).get('hole'));
-  const game = golfGame(scene, hole, camera, focus, send, splash);
+  const address = new URL(location.href),
+    asked = address.searchParams.get('hole') ?? '',
+    playing = Object.hasOwn(holes, asked) ? asked : Object.keys(holes)[0];
+  // Whether to go on to the tee after a short look at the hole, as between holes of a round.
+  // Otherwise the camera shows it off until someone plays.
+  let goingOn = take('going on') === true,
+    // Whether the scenery is ready.
+    ready = false;
+  // Every hole starts from a fresh page, which frees all that the last one used.
+  const openHole = (id: string, going: boolean) => {
+    send({ loading: true });
+    keep('going on', going);
+    address.searchParams.set('hole', id);
+    location.replace(address);
+  };
+  // Every way of leaving the tour for the tee comes through here. Until the scenery is
+  // ready, it only asks to go on.
+  let startPlay = () => {
+    goingOn = true;
+  };
+  const course = golfCourse(Object.keys(holes), playing),
+    menu = golfMenu(playing, openHole, () => {
+      startPlay();
+    });
+  const nextHole = () => {
+    menu.open(course.next, true);
+  };
+  document.querySelector('#next')!.addEventListener('click', nextHole);
+  await painted;
+  const hole = await loadHole(playing);
+  const game = golfGame(scene, hole, camera, focus, send, splash, course, nextHole);
   const { play, club } = game;
-  play.look(...hole.views[0]);
+  play.tour();
+  // Clear the screen for the menu while the scenery loads.
+  game.frame(0, phoneHere);
   const shot = document.querySelector<HTMLElement>('#shot')!;
+  // Seconds to show off the hole before going on, and how many of them are left.
+  let intro = 10;
   // Real swings to tune swing detection and the club's path against.
   const swings = recorder([
     ['Full swing', 5],
@@ -30,7 +68,7 @@ export async function golf({
   ]);
 
   function hit(strike: Strike, late = 0) {
-    joined();
+    showCode(false);
     if (!game.strike(strike, late)) return;
     const { aim, curve, speed, backswing } = strike;
     const name = (value: number, right: string, left: string) =>
@@ -55,46 +93,62 @@ export async function golf({
     else hit(samples[nextSample++ % samples.length]);
   }
 
+  // Playing without a phone, so clear the view of the ball.
+  function takeOver() {
+    showCode(false);
+    startPlay();
+  }
   const steps: Record<string, Parameters<typeof game.step>> = {
     w: ['club', -1],
     s: ['club', 1],
     a: ['turn', -1],
     d: ['turn', 1],
   };
-  window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey }) => {
-    if (metaKey || ctrlKey) return;
+  window.addEventListener('keydown', ({ key, repeat, metaKey, ctrlKey, target }) => {
+    if (!ready || metaKey || ctrlKey) return;
     // Choices without a phone. Hold a key to keep going.
     if (key in steps) {
-      // Playing without a phone, so clear the view of the ball.
-      joined();
+      takeOver();
       game.step(...steps[key]);
     }
     if (repeat) return;
-    // Demo views on keys 1 to 5. Key 6 returns to the ball.
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const by = key === 'ArrowLeft' ? -1 : 1;
+      if (play.touring()) menu.step(by);
+      else game.route(by);
+    }
+    // On a button, Space presses it.
+    if (key === ' ' && play.finished() && !(target instanceof HTMLButtonElement)) game.restart();
+    // What the last swing measured.
+    if (key === 'i') shot.hidden = !shot.hidden;
+    if (!import.meta.env.DEV) return;
+    if (key === '[' || key === ']') menu.step(key === '[' ? -1 : 1);
+    // Views on keys 1 to 5. Key 6 returns to the ball, and 0 shows off the hole.
     const view = hole.views[Number(key) - 1];
     if (view) play.look(...view);
     if (key === '6') play.goToBall();
-    if (key === 'ArrowLeft') game.route(-1);
-    if (key === 'ArrowRight') game.route(1);
-    if (key === ' ' && play.finished()) game.restart();
-    // How well the phone is getting through, and what the last swing measured.
-    if (key === 'i') shot.hidden = !shot.hidden;
-    if (import.meta.env.DEV && key === 'p') game.setMode('practice');
-    if (import.meta.env.DEV && key === 'r') swings.toggle();
-    if (import.meta.env.DEV && key === 't') sample();
+    if (key === '0') {
+      goingOn = false;
+      play.tour();
+    }
+    if (key === 'p') game.setMode('practice');
+    if (key === 'r') swings.toggle();
+    if (key === 't') sample();
   });
 
   return {
     venue: hole.venue,
     weather: {
-      time: 8 * 60 + 30,
+      time: hole.time ?? 8 * 60 + 30,
       haze: hole.haze ?? usualHaze,
-      clouds: 0.2,
+      clouds: hole.clouds ?? 0.2,
+      cloudBase: hole.cloudBase,
     },
     hands: club.hands,
+    next: () => play.next(),
     connect() {
-      joined();
-      play.goToBall();
+      // More may be joining, so leave the tour until someone plays.
+      if (!play.touring()) play.goToBall();
     },
     disconnect() {
       game.setMode('choose');
@@ -106,7 +160,10 @@ export async function golf({
       swings.calibrated();
     },
     action(action) {
-      game.act(action as Action);
+      const asked = action as Action;
+      // Every phone says these by itself. Anything else is someone playing.
+      if (asked.do !== 'hello' && asked.do !== 'showing') startPlay();
+      game.act(asked);
     },
     motion(motion, late) {
       const strike = club.read(pose, motion);
@@ -114,9 +171,18 @@ export async function golf({
       swings.motion(motion);
     },
     frame(delta, likely, connected) {
+      if (!ready) {
+        ready = true;
+        startPlay = () => {
+          if (play.touring()) play.goToBall();
+        };
+      }
       if (likely) club.draw(likely, delta);
+      intro -= delta;
+      if (goingOn && intro <= 0 && !menu.choosing()) startPlay();
       play.update(delta);
       game.frame(delta, connected);
+      menu.show(play.touring());
     },
   };
 }

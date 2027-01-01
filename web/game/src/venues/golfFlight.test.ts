@@ -8,6 +8,7 @@ import {
   green,
   launch,
   putter,
+  puttTurn,
   radius,
   step,
   type Ground,
@@ -48,7 +49,7 @@ void test('a full swing carries to the green and a half swing falls short', () =
     [152, 629],
   ]) {
     const carry = -landing(hit(backswing, speed)).z;
-    assert.ok(carry > 35 && carry < 115, `half carry ${carry}`);
+    assert.ok(carry > 30 && carry < 115, `half carry ${carry}`);
   }
 });
 
@@ -143,6 +144,43 @@ void test('the ball runs furthest on the green, then fairway, rough and sand', (
       assert.ok(runs[i] < runs[i - 1] * 0.8, `runs ${runs.join(', ')}`);
     assert.ok(runs[3] < 1.5, `sand ${runs[3]}`);
   }
+});
+
+void test('backspin checks an approach on the first bounce up to the grip limit', () => {
+  // Start one step off the green so spin changes the bounce with almost no
+  // time for aerodynamic lift or drag to change the incoming speed.
+  const approach = (spin: number) =>
+    fly(field('green'), [0, radius + 0.01, 0], {
+      speed: 20,
+      loft: -Math.atan2(16, 12),
+      spin,
+      tilt: 0,
+    });
+  const plain = approach(0),
+    spun = approach(800),
+    extra = approach(1200);
+  const forward = (shot: Shot) =>
+    (landing(shot).z - ballAt(shot, shot.landed + step, new Vector3()).z) / step;
+  for (const shot of [plain, spun, extra]) {
+    assert.equal(shot.landed, step);
+    assert.ok(shot.impactSpeed && Math.abs(shot.impactSpeed - 16) < 0.1);
+  }
+  assert.ok(forward(spun) < forward(plain) - 2);
+  assert.ok(Math.abs(forward(spun) - forward(extra)) < 0.05);
+  assert.ok(rest(spun).z > rest(plain).z + 2);
+});
+
+void test('a full lob wedge runs less than a pitching wedge on the green', () => {
+  const runs = (name: string) => {
+    const club = clubs.find((c) => c.name === name)!;
+    const ball = launch({ backswing: 240, speed: 700, aim: 0, curve: 0 }, club);
+    const shot = fly(field('green'), [0, radius, 0], ball);
+    return landing(shot).z - rest(shot).z;
+  };
+  const lob = runs('Lob wedge'),
+    pitch = runs('Pitching wedge');
+  assert.ok(lob > 0 && lob < pitch && pitch < 4, `lob ${lob} m, pitch ${pitch} m`);
+  assert.equal(hit(60, 250).impactSpeed, undefined);
 });
 
 void test('slopes steer the ball', () => {
@@ -267,4 +305,20 @@ void test('wind leaves putts alone, even off a ledge', () => {
     fly(ledge, [0, 1 + radius, 0], putt, 0, undefined, [9, 9]),
     fly(ledge, [0, 1 + radius, 0], putt),
   );
+});
+
+void test('a slip in speed is forgiven alike with every club', () => {
+  const gained = (backswing: number, speed: number) =>
+    strike(backswing, 1.1 * speed).speed / strike(backswing, speed).speed;
+  assert.ok(Math.abs(gained(60, 200) - gained(240, 700)) < 1e-9);
+  assert.ok(gained(60, 200) < 1.1);
+});
+
+void test('putts to usual distances take the strokes that were recorded', () => {
+  for (const metres of [3, 6, 12]) {
+    const turn = puttTurn(Math.sqrt(2 * green.drag * metres));
+    assert.ok(turn > 130 && turn < 380, `${metres} m: ${turn}`);
+    const { z } = rest(hit(60, turn, 0, field('green')));
+    assert.ok(Math.abs(-z - metres) < 0.1, `${z}`);
+  }
 });

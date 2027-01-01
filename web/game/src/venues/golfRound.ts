@@ -12,16 +12,17 @@ import {
   green,
   launch,
   putter,
-  puttPace,
+  puttSpeed,
+  puttSteer,
+  puttTurn,
   radius,
-  steer,
   surfaceAt,
   type Club,
   type Ground,
   type Shot,
   type Surface,
 } from './golfFlight.ts';
-import type { Route } from './golfHole.ts';
+import type { DropZone, Route } from './golfHole.ts';
 import type { Strike } from './golfSwing.ts';
 import { mix, path, type Shape } from './shapes.ts';
 
@@ -50,7 +51,8 @@ const clubLength = 1.14;
 const reached = 60;
 const offTee = clubs,
   offGround = clubs.filter((club) => club !== driver);
-const direct: readonly Route[] = [{ name: 'At the pin', via: [] }];
+// How every hole starts. The better way to play it is for the player to find.
+const direct: Route = { name: 'At the pin', via: [] };
 
 const level: Ground = { height: () => 0, surfaces: () => [-9, 9, 9, 9] };
 const away = ({ path }: Shot, i = path.length - 3) =>
@@ -143,7 +145,7 @@ function slopeTo({ height }: Ground, [x, , z]: Spot, hole: Hole) {
 
 // The same ground, measured every quarter of a metre and only where asked. Real venues
 // are too slow to fly a shot over again each time the player turns.
-function sketch({ height, surfaces, rock, waterline }: Ground): Ground {
+function sketch({ height, surfaces, rock, waterline, trees }: Ground): Ground {
   const cell = 0.25,
     heights = new Map<number, number>(),
     edges = new Map<number, ReturnType<Ground['surfaces']>>();
@@ -157,6 +159,9 @@ function sketch({ height, surfaces, rock, waterline }: Ground): Ground {
   return {
     rock,
     waterline,
+    trees,
+    // The preview and actual strike share the exact same tree bases.
+    treeHeight: height,
     height(x, z) {
       const i = Math.floor(x / cell),
         j = Math.floor(z / cell),
@@ -238,12 +243,15 @@ export function golfRound(
   ground: Ground,
   tee: Spot,
   pin: Hole,
-  routes: readonly Route[] = direct,
+  // Other ways to play the hole, for a player who asks for them.
+  others: readonly Route[] = [],
   // Metres per second along x and z. Read once for each shot.
   wind?: () => readonly [x: number, z: number],
   // Metres to the edge of any other ground a ball cannot be played from, negative in it.
   hazard?: Shape,
+  zone?: DropZone,
 ) {
+  const routes = [direct, ...others];
   const start: Progress = { strokes: 0, route: 0, holed: false, ball: tee, choice: {} };
   let now = { ...start },
     // How things stood before the last shot.
@@ -344,7 +352,7 @@ export function golfRound(
         heading,
         turn,
         clubIndex: -1,
-        full: pace / puttPace,
+        full: puttTurn(pace),
         share: 1,
         distances: [],
         meant: toPin,
@@ -418,6 +426,14 @@ export function golfRound(
     const crossed = [path[i], path[i + 2]] as const,
       away = fromPin(...crossed),
       before = fromPin(fromX, fromZ);
+    // A committee can have a drop zone take the place of every way but playing again from the
+    // same place (procedure 2I). The edge of its water is only good to a few metres.
+    const endX = path[path.length - 3],
+      endZ = path[path.length - 1];
+    if (zone && zone.water(endX, endZ) < 3) {
+      const [x, z] = zone.at;
+      return fromPin(x, z) < before ? [x, ground.height(x, z) + radius, z] : undefined;
+    }
     // Within two clubs of there. If that is all water or nearer the hole, as on the far side
     // of a pond, then within one of the first playable point straight back from the hole.
     let spot = dropNear(crossed, 2 * clubLength);
@@ -472,10 +488,12 @@ export function golfRound(
     // Measure a swing without playing the ball.
     practice({ backswing, speed }: Strike): Practice {
       const { club, lie, meant, full, plays } = stance();
-      // A putt rolls as far as its speed squared, so this allows for the slope the
+      // A putt rolls as far as the ball's speed squared, so this allows for the slope the
       // suggested pace was worked out on.
-      if (club === putter)
-        return { distance: meant * (speed / full) ** 2, meant, backswing, speed, expected: full };
+      if (club === putter) {
+        const distance = meant * (puttSpeed(speed) / puttSpeed(full)) ** 2;
+        return { distance, meant, backswing, speed, expected: full };
+      }
       const distance = travel({ backswing, speed }, club, lie.power),
         // When the club falls short of the target, anything between the two is right.
         right = Math.min(Math.max(distance, meant), plays);
@@ -488,7 +506,7 @@ export function golfRound(
         off = launch(strike, club, lie.power),
         putt = club === putter;
       // The game aims, and the player has to swing along that line.
-      const heading = line + ((putt ? steer.putt : steer.swing) * strike.aim * Math.PI) / 180;
+      const heading = line + ((putt ? puttSteer : 1) * strike.aim * Math.PI) / 180;
       const shot = fly(ground, at, off, heading, pin, putt ? undefined : wind?.());
       const [x, y, z] = shot.path.subarray(-3);
       before = { ...now };
@@ -522,7 +540,7 @@ export function golfRound(
       return true;
     },
     restart() {
-      now = { ...start, route: now.route };
+      now = { ...start };
       before = undefined;
     },
   };

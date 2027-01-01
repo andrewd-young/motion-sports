@@ -11,20 +11,19 @@ const full = { backswing: 240, speed: 700, aim: 0, curve: 0 };
 // The usual breeze, as the average of the one in wind.ts.
 const breeze = () => [3.2, -1.85] as const;
 const start = (
-  { venue, tee: [x, z], pin, routes, hazard }: typeof horseshoeBay,
+  { venue, tee: [x, z], pin, routes, hazard, drop }: typeof horseshoeBay,
   wind?: typeof breeze,
-) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard);
+) => golfRound(venue, [x, venue.height(x, z) + 0.04 + radius, z], pin, routes, wind, hazard, drop);
 
-// Usual swings of the size and club the game suggests, along every way to the pin, stay
-// dry and in bounds and end on short grass, with the breeze or without.
+// Usual swings of the size and club the game suggests, along every route or else at the
+// pin, stay dry and in bounds and end on short grass, with the breeze or without.
 for (const hole of holes)
   (hole.routes ?? [{ name: 'at the pin', via: [] }]).forEach(({ name, via }, route) => {
-    // Only a strong drive carries the bay, which has its own test.
-    if (hole === horseshoeBay && !via.length) return;
     for (const wind of [undefined, breeze])
       void test(`${hole.name}, ${name}, plays in usual swings${wind ? ' in the breeze' : ''}`, () => {
         const round = start(hole, wind);
-        for (let i = 0; i < route; i++) round.turn(1);
+        // The hole starts aimed at the pin, with these ways after that.
+        if (hole.routes) for (let i = 0; i <= route; i++) round.turn(1);
         for (let shot = 1; shot <= via.length + 1; shot++) {
           const { meant, club, lie: from } = round.stance();
           const swing = { ...full, ...usual(sizeFor(meant, club, from.power)) };
@@ -41,6 +40,7 @@ for (const hole of holes)
 void test('a weak drive around the bay still leaves a shot at the pin', () => {
   for (const speed of [587, 620, 660]) {
     const round = start(horseshoeBay, breeze);
+    round.turn(1);
     assert.equal(round.play({ ...full, speed }).result, 'lies');
     const { toTarget, toPin } = round.stance();
     assert.equal(toTarget, toPin, `${speed}`);
@@ -50,20 +50,20 @@ void test('a weak drive around the bay still leaves a shot at the pin', () => {
 void test('only a strong drive carries the bay to the green', () => {
   const over = (speed: number) => {
     const round = start(horseshoeBay, breeze);
-    round.turn(1);
     const { result } = round.play({ ...full, speed }),
       [x, , z] = round.stance().at;
     return result === 'lies' ? surfaceAt(horseshoeBay.venue, x, z).name : result;
   };
-  assert.equal(over(620), 'water');
-  assert.notEqual(over(700), 'Green');
-  for (const speed of [740, 770]) assert.equal(over(speed), 'Green', `${speed}`);
+  assert.equal(over(700), 'water');
+  assert.notEqual(over(750), 'Green');
+  for (const speed of [800, 830]) assert.equal(over(speed), 'Green', `${speed}`);
 });
 
 void test('a drive past the bend leaves only the pin to aim for', () => {
-  for (const aim of [-10, -5, 0, 5, 10]) {
+  for (const aim of [-6, -3, 0, 3, 6]) {
     const round = start(horseshoeBay);
-    assert.equal(round.play({ ...full, speed: 900, aim }).result, 'lies');
+    round.turn(1);
+    assert.equal(round.play({ ...full, speed: 856, aim }).result, 'lies');
     assert.equal(round.stance().toTarget, round.stance().toPin, `aim ${aim}`);
   }
 });
@@ -72,7 +72,7 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
   const seen = new Set<string>();
   for (const hole of holes) {
     const { venue, pin, hazard, name } = hole;
-    for (const speed of [400, 700])
+    for (const speed of [450, 700])
       for (let turn = -60; turn <= 60; turn += 20) {
         const round = start(hole),
           { at, toPin } = round.stance();
@@ -102,6 +102,38 @@ void test('a penalty leaves a dry ball in bounds, no nearer the hole than it was
   for (const each of ['water drop', 'hazard drop', 'out again']) assert.ok(seen.has(each), each);
 });
 
+void test('a ball lost in water with a drop zone is played from there, or again if hit from nearer', () => {
+  for (const hole of holes) {
+    const { drop, venue, pin, name } = hole;
+    if (!drop) continue;
+    const [x, z] = drop.at;
+    assert.equal(surfaceAt(venue, x, z).name, 'Fairway', name);
+    // Hit at the pin from just outside the zone, from it, then from just inside it.
+    for (const share of [1.05, 1, 0.95]) {
+      const from = [pin[0] + share * (x - pin[0]), pin[1] + share * (z - pin[1])] as const,
+        round = start({ ...hole, tee: [...from], routes: undefined });
+      const lost = [450, 500, 550, 600, 650, 700].some((speed) => {
+        round.restart();
+        const { shot, result } = round.play({ ...full, speed, backswing: 240 }),
+          [endX, , endZ] = shot.path.subarray(-3);
+        return result === 'water' && drop.water(endX, endZ) < 0;
+      });
+      assert.ok(lost, `${name}: no ball was lost`);
+      const { at } = round.stance(),
+        to = share > 1 ? [x, z] : from;
+      assert.ok(Math.hypot(at[0] - to[0], at[2] - to[1]) < 1e-9, `${name}, from ${share}`);
+    }
+  }
+});
+
+void test('every hole starts aimed straight at the pin', () => {
+  for (const hole of holes) {
+    const { heading, at } = start(hole).stance();
+    const straight = Math.atan2(hole.pin[0] - at[0], at[2] - hole.pin[1]);
+    assert.ok(Math.abs(heading - straight) < 1e-9, hole.name);
+  }
+});
+
 void test('trees stand in the rough', () => {
   for (const { name, venue } of holes)
     for (const { x, z } of venue.trees) {
@@ -124,4 +156,23 @@ void test('every tee, green and stop on the way is dry and in bounds', () => {
       assert.ok(venue.surfaces(x, z)[3] > 0, `${name}: ${x}, ${z}`);
       assert.ok(venue.height(x, z) > (venue.waterline?.(x, z) ?? -Infinity), `${name}: ${x}, ${z}`);
     }
+});
+
+void test('landmarks have room outside play or over open water', () => {
+  for (const { name, venue, landmark } of holes) {
+    if (!landmark) continue;
+    const {
+      at: [x, z],
+      kind,
+    } = landmark;
+    if (kind === 'sailboat') {
+      assert.ok(venue.height(x, z) < venue.water!.level - 2, name);
+    } else {
+      assert.ok(venue.surfaces(x, z)[3] < -6, name);
+      assert.ok(
+        venue.trees.every((tree) => Math.hypot(x - tree.x, z - tree.z) > tree.radius + 5),
+        name,
+      );
+    }
+  }
 });

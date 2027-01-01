@@ -4,8 +4,8 @@ import { ellipse, join, mix, path, smooth, wobble } from '../shapes.ts';
 import type { Ellipse, Point, Shape } from '../shapes';
 
 // A par 3 over a lake in the woods, 106 m from a knoll to an island that is little more
-// than its green. A second island, short and right, catches a safe shot but leaves a chip
-// back over the water.
+// than its green. A second island, short and right, is an easier target but leaves a
+// pitch back over the water.
 const pin: Point = [3, -128];
 const lobes: Ellipse[] = [
   { at: [-3, -126], size: [12, 11], turn: 0 },
@@ -22,7 +22,7 @@ const isle: Shape = (x, z) => {
       4 * wobble(x, -z, 0.1),
   );
 };
-const safe: Ellipse = { at: [46, -96], size: [15, 10], turn: -0.5 };
+const safe: Ellipse = { at: [46, -96], size: [25, 19], turn: -0.5 };
 const safeIsle: Shape = (x, z) => ellipse(x, z, safe) + 3 * wobble(x, -z, 0.12);
 const lake: Ellipse = { at: [2, -88], size: [78, 80], turn: 0 };
 const shore: Shape = (x, z) => ellipse(x, z, lake) + 22 * wobble(x, -z, 0.035);
@@ -67,8 +67,9 @@ export default golfHole({
   area: { left: -125, right: 129, far: -206, near: 54 },
   tees: [{ at: [0, -20], half: [4.5, 5.5], raise: 1.4, ease: 9 }],
   pin,
+  routes: [{ name: 'Safe island', via: [[41, -93]] }],
   land,
-  fairway: (x, z) => ellipse(x, z, { ...safe, size: [11, 6.5] }),
+  fairway: (x, z) => ellipse(x, z, { ...safe, size: [20, 14] }),
   green,
   // Tilts toward the tee, to hold a short iron.
   greenTop: (x, z) => greenLevel - 0.022 * (z + 128) + 0.7 * wobble(x, z, 0.09),
@@ -109,6 +110,7 @@ export default golfHole({
     scan: 'cliff',
     edge: (x, z) => Math.abs(water(x, z)) - 0.2 - 6 * wobble(x, z, 0.16),
   },
+  landmark: { kind: 'chalet', at: [-99, -152], yaw: 0.45 },
   views: [
     [[0.5, -15], 2, pin],
     [[46, -92], 1.7, pin],

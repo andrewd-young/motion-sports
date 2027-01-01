@@ -5,7 +5,7 @@ export interface DerbyState {
   button: string;
 }
 export interface DerbyAction {
-  do: 'pitch';
+  do: 'hello' | 'pitch';
 }
 
 // The ball in the design, mitt up and bat ready. It stands on the scorecard and greets the

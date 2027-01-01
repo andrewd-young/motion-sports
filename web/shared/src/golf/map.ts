@@ -43,6 +43,13 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   const scenery = draw(svg, 'g', {}),
     marks = draw(svg, 'g', { stroke: '#fff', 'stroke-linejoin': 'round' });
   // Marks are drawn in pixels of a page-wide map, then scaled to stay readable.
+  const zone = draw(marks, 'circle', {
+    r: 13,
+    fill: 'none',
+    'stroke-width': 3.5,
+    'stroke-dasharray': '8 5.6',
+    visibility: 'hidden',
+  });
   const pin = draw(marks, 'g', { visibility: 'hidden' });
   draw(pin, 'path', { d: 'M0 0V-40', 'stroke-width': 4, 'stroke-linecap': 'round' });
   draw(pin, 'path', { d: 'M0 -42l30 12l-30 12z', 'stroke-width': 3.5, fill: '#D9342B' });
@@ -79,6 +86,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   let whole: MapBox | undefined,
     chosen: MapBox | undefined,
     pinAt: Point = [0, 0],
+    zoneAt: Point | undefined,
     current: ShotState | undefined,
     // Metres to one pixel of a mark.
     scale = 1,
@@ -94,6 +102,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
     // Small maps get smaller marks, but not in proportion.
     scale = Math.min(1, svg.clientWidth / 390) ** 0.75 / Math.hypot(matrix.a, matrix.b);
     place(pin, pinAt, scale);
+    if (zoneAt) place(zone, zoneAt, scale);
     const penalty = current?.last?.penalty;
     lost.setAttribute('visibility', penalty ? 'inherit' : 'hidden');
     if (penalty) place(lost, penalty.at, scale);
@@ -169,7 +178,7 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
   new ResizeObserver(arrange).observe(svg);
 
   return {
-    hole({ box, pin: at, areas, trees }: HoleMap) {
+    hole({ box, pin: at, drop, areas, trees }: HoleMap) {
       scenery.replaceChildren();
       // Outlines of a kind share a path, so one inside another cuts a hole in it.
       const paths = new Map<keyof typeof fills, string>();
@@ -187,6 +196,8 @@ export function golfMap(svg: SVGSVGElement, swings = false) {
       whole = box;
       pinAt = at;
       pin.setAttribute('visibility', 'inherit');
+      zoneAt = drop;
+      zone.setAttribute('visibility', drop ? 'inherit' : 'hidden');
       frame();
     },
     shot(state: ShotState | undefined) {

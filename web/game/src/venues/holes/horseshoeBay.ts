@@ -3,13 +3,13 @@ import { golfHole } from '../golfHole.ts';
 import { ellipse, join, mix, path, smooth, wobble } from '../shapes.ts';
 import type { Ellipse, Point, Shape } from '../shapes';
 
-// A par 4 bent around a bay. The green is 261 m from the tee straight across the water,
-// which only a strong drive carries, even with the breeze behind it. By land it is a drive
-// and a middle iron, 383 m in all. Open sea lies behind both.
+// A par 4 bent around a bay. The green is 286 m from the tee straight across the water,
+// which only a player's hardest drive carries, even with the breeze behind it. By land it is
+// a drive and a middle iron. Open sea lies behind both.
 const pin: Point = [76, -32],
   bend: Point = [-4, -155];
 const arc: Point[] = [
-  [-183, -6],
+  [-208, -6],
   [-180, -54],
   [-140, -104],
   [-84, -143],
@@ -26,7 +26,7 @@ const lobes: Ellipse[] = [
 const green: Shape = (x, z) => join(ellipse(x, z, lobes[0]), ellipse(x, z, lobes[1]), 6);
 
 // Kept back from the green, to leave room for a slope down to the beach.
-const bay: Ellipse = { at: [-48, -34], size: [83, 66], turn: 0 };
+const bay: Ellipse = { at: [-40, -34], size: [91, 66], turn: 0 };
 const mouth: Point[] = [
   [-40, 20],
   [-44, 70],
@@ -41,7 +41,7 @@ const bounds: Shape = (x, z) =>
     path(x, z, arc) - 40 + 12 * wobble(x, z, 0.03),
     ellipse(x, z, bay) - 26,
     // Everything along the shore is in play.
-    Math.max(-24 - z, Math.abs(x + 49) - 172) + 10 * wobble(x, z, 0.04),
+    Math.max(-24 - z, Math.abs(x + 61) - 184) + 10 * wobble(x, z, 0.04),
   );
 
 const greenLevel = 4.5;
@@ -61,13 +61,10 @@ export default golfHole({
   name: 'Horseshoe Bay',
   par: 4,
   seed: 'horseshoe bay',
-  area: { left: -240, right: 142, far: -228, near: 60 },
-  tees: [{ at: [-183, 1], half: [4, 5], raise: 2.4, ease: 13 }],
+  area: { left: -264, right: 142, far: -228, near: 60 },
+  tees: [{ at: [-208, 1], half: [4, 5], raise: 2.4, ease: 13 }],
   pin,
-  routes: [
-    { name: 'Around the bay', via: [bend] },
-    { name: 'Over the water', via: [] },
-  ],
+  routes: [{ name: 'Around the bay', via: [bend] }],
   land,
   fairway: (x, z) => path(x, z, arc) - 17 + 5 * wobble(x, z, 0.06),
   green,
@@ -103,25 +100,25 @@ export default golfHole({
   trees: [
     [116, 12],
     [-158, 12],
-    [-211, 11],
+    [-236, 11],
     [107, 10],
-    [-228, 9],
+    [-250, 9],
     [81, 7],
-    [-201, 6],
+    [-226, 6],
     [99, 5],
     [72, 4],
     [119, 4],
     [90, 4],
-    [-227, 1],
+    [-251, 1],
     [112, -2],
-    [-210, -4],
+    [-234, -4],
     [66, -4],
     [88, -4],
     [97, -10],
     [110, -10],
-    [-205, -14],
+    [-229, -14],
     [-213, -33],
-    [-202, -47],
+    [-215, -46],
     [107, -48],
     [-221, -48],
     [116, -51],
@@ -162,8 +159,12 @@ export default golfHole({
       ? ['palm']
       : ['round', 'vase', 'round', 'column', 'round'],
   water: { level: 0, edge: water, look: 'sea' },
+  time: 10 * 60,
+  haze: 0.00065,
+  clouds: 0.16,
+  landmark: { kind: 'sailboat', at: [-55, 12], yaw: -1.22 },
   views: [
-    [[-184, 5.5], 2.1, pin],
+    [[-209, 5.5], 2.1, pin],
     [bend, 1.8, pin],
     [[-60, -112], 1.7, [-20, -50]],
     [[62, -56], 1.8, pin],

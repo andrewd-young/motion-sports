@@ -91,7 +91,7 @@ export function golfDial(svg: SVGSVGElement) {
 // A swing within this share of the speed expected was well paced.
 const near = 0.08;
 export const share = ({ speed, expected }: Swing) => speed / expected;
-export const overhit = (share: number) => share > 1 + near;
+const overhit = (share: number) => share > 1 + near;
 export function paceName(swing: Swing) {
   const pace = share(swing);
   return overhit(pace) ? 'Too hard' : pace < 1 - near ? 'Too soft' : 'Good power';

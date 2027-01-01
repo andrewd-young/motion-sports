@@ -196,8 +196,12 @@ export default golfHole({
   rock: { scan: 'cliff' },
   snow: 74,
   haze: 0.0005,
+  time: 8 * 60,
+  clouds: 0.235,
+  cloudBase: 84,
+  landmark: { kind: 'chalet', at: [-78, -140], yaw: 0.44 },
   views: [
-    [[-14.6, 28], 3, pin],
+    [[-14.6, 28], 4.5, pin, 29],
     [[-2, -108], 1.7, pin],
     [[16, -150], 1.8, [-14, 24]],
     [[30, -70], 1.8, [-37, -104]],

@@ -1,4 +1,5 @@
 import type { Venue } from '../graphics/venue';
+import { treeContact } from './golfTrees.ts';
 import type { Strike } from './golfSwing';
 
 // How a golf ball leaves the club, flies, bounces and rolls. No rendering, and
@@ -47,11 +48,20 @@ export const clubs: readonly Club[] = [
   { name: 'Lob wedge', loft: 44, speed: 29.6, spin: 10000 },
 ];
 export const putter: Club = { name: 'Putter', loft: 0, speed: 0, spin: 0 };
-// Metres per second off the putter for each degree per second it turns.
-export const puttPace = 0.015;
-// Share of the swing's own direction the ball starts on. Recorded swings vary by
-// about 4° either way. A tenth of that decides a long putt, so putts take less.
-export const steer = { swing: 0.6, putt: 0.2 };
+// Ball speed grows with this power of how fast the club turns, whichever club it is, so
+// every stroke forgives a slip in speed alike. Ten percent still costs a putt about 15% of
+// its distance, against 8 to 10% for a full swing.
+const gain = 0.75;
+// Metres per second off the putter at 100 degrees a second. Recorded putts turned 130 to
+// 380, which rolls the ball about 3 to 13 m. Longer ones take a harder stroke than that.
+const putted = 1.45;
+export const puttSpeed = (turn: number) => putted * (turn / 100) ** gain;
+// How fast to turn the putter for a ball speed.
+export const puttTurn = (speed: number) => 100 * (speed / putted) ** (1 / gain);
+// A full swing starts the ball the way the club was moving, misses and all. Recorded swings
+// vary by about 4° either way, and a tenth of that decides a long putt, so a putt takes only
+// this share of it.
+export const puttSteer = 0.2;
 
 // Every number that turns a swing into a shot. Tuned on one player's swings, so
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
@@ -64,9 +74,9 @@ export function launch({ backswing, speed, curve }: Strike, club: Club, power = 
   // Length of backswing sets most of the distance, because full and half swings
   // can be equally fast. A rushed full swing still goes long and a lazy one short.
   const size = Math.min(1, backswing / enough) ** 0.7;
-  const struck = power * size * (fastest / 700) ** 0.6;
+  const struck = power * size * (fastest / 700) ** gain;
   return {
-    speed: club.loft ? club.speed * struck : power * puttPace * fastest,
+    speed: club.loft ? club.speed * struck : power * puttSpeed(fastest),
     spin: club.spin * struck * (Math.PI / 30),
     loft: club.loft * degrees,
     // The curve is capped at 30, which bends a full shot 15 to 20 m.
@@ -81,14 +91,23 @@ export interface Surface {
   // Share of a normal turf bounce, and of the forward speed kept in a hard one.
   bounce: number;
   keep: number;
+  // Limit on the impulse from grip, as a share of the normal impulse.
+  grip: number;
   // Slowing while rolling, in m/s².
   drag: number;
 }
-export const green: Surface = { name: 'Green', power: 1, bounce: 1, keep: 0.55, drag: 0.6 };
-const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, drag: 1.2 },
-  rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, drag: 3.5 },
-  rock: Surface = { name: 'Rock', power: 0.8, bounce: 1.3, keep: 0.75, drag: 2 },
-  sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, drag: 12 };
+export const green: Surface = {
+  name: 'Green',
+  power: 1,
+  bounce: 1,
+  keep: 0.55,
+  grip: 0.45,
+  drag: 0.6,
+};
+const fairway: Surface = { name: 'Fairway', power: 1, bounce: 1, keep: 0.5, grip: 0.43, drag: 1.2 },
+  rough: Surface = { name: 'Rough', power: 0.87, bounce: 0.6, keep: 0.35, grip: 0.27, drag: 3.5 },
+  rock: Surface = { name: 'Rock', power: 0.8, bounce: 1.3, keep: 0.75, grip: 0.15, drag: 2 },
+  sand: Surface = { name: 'Sand', power: 0.75, bounce: 0.1, keep: 0.1, grip: 0.12, drag: 12 };
 
 // Radius and depth of the hole.
 export const cup = 0.054,
@@ -99,7 +118,8 @@ const dropping = 2,
   // Share of the upward kick from the far lip that the turf does not soak up.
   kick = 0.5;
 
-export type Ground = Pick<Venue, 'height' | 'surfaces' | 'rock' | 'waterline'>;
+export type Ground = Pick<Venue, 'height' | 'surfaces' | 'rock' | 'waterline'> &
+  Partial<Pick<Venue, 'trees'>> & { treeHeight?: Venue['height'] };
 
 // Edges match the paint in golf.glsl, where a collar of fairway rings the green.
 export function surfaceAt(ground: Ground, x: number, z: number) {
@@ -144,9 +164,13 @@ export interface Shot {
   // Seconds until it first touches the ground, or 0 for a putt, and until it stops.
   landed: number;
   stopped: number;
+  // Speed into the surface at first ground contact, in m/s.
+  impactSpeed?: number;
   holed: boolean;
   // Whether it ended in water.
   wet: boolean;
+  // Seconds to the first deflection off wood.
+  struckTree?: number;
 }
 
 const calm = [0, 0] as const;
@@ -167,6 +191,7 @@ export function fly(
   let vx = speed * Math.cos(loft) * Math.sin(heading),
     vy = speed * Math.sin(loft),
     vz = -speed * Math.cos(loft) * Math.cos(heading);
+  let impactSpeed: number | undefined;
   // A putt rolls from the start. Dropping off the peg would take half its speed.
   let landed = 0,
     rolling = loft === 0,
@@ -177,6 +202,52 @@ export function fly(
     wet = false;
   if (rolling) y = ground.height(x, z) + radius;
   const path = [x, y, z];
+
+  const contact = ground.trees?.length
+    ? treeContact(ground.trees, ground.treeHeight ?? ground.height, radius)
+    : undefined;
+  let struckTree: number | undefined;
+  function advance(i: number, slopeX = 0, slopeZ = 0) {
+    let left = step,
+      level = y;
+    // Sweep the rest of the step after a rebound, bounding work at branch forks.
+    for (let bounce = 0; bounce < 4; bounce++) {
+      // A bough flexes under a slow ball and lets it drop through.
+      const hit = contact?.(
+        x,
+        level,
+        z,
+        vx * left,
+        vy * left,
+        vz * left,
+        vx * vx + vy * vy + vz * vz > 1,
+      );
+      const dt = (hit?.at ?? 1) * left;
+      x += vx * dt;
+      level += vy * dt;
+      if (!rolling) y = level;
+      z += vz * dt;
+      if (!hit) return;
+      vx *= hit.drag;
+      vy *= hit.drag;
+      vz *= hit.drag;
+      if (hit.at === 1) return;
+      left -= dt;
+      const n = hit.normal;
+      if (rolling) n.set(n.x + n.y * slopeX, 0, n.z + n.y * slopeZ).normalize();
+      const into = -(vx * n.x + vy * n.y + vz * n.z);
+      if (into <= 0) return;
+      struckTree ??= i * step - left;
+      // Thinner branches yield more. A glancing blow keeps most of its speed.
+      const firm = hit.branch ? Math.min(1, hit.width / 0.14) : 1;
+      const keep = 1 - 0.23 * firm;
+      const push = into * 1.15 * firm;
+      vx = vx * keep + push * n.x;
+      vz = vz * keep + push * n.z;
+      vy = rolling ? vx * slopeX + vz * slopeZ : vy * keep + push * n.y;
+      turning *= keep;
+    }
+  }
 
   for (let i = 1; i <= longest; i++) {
     if (!rolling) {
@@ -196,9 +267,7 @@ export function fly(
       vx += (-slow * alongX - (up * rise * alongX) / level - (side * alongZ) / level) * step;
       vy += (-slow * vy + (up * level) / (v || 1) - gravity) * step;
       vz += (-slow * alongZ - (up * rise * alongZ) / level + (side * alongX) / level) * step;
-      x += vx * step;
-      y += vy * step;
-      z += vz * step;
+      advance(i);
       const floor = ground.height(x, z) + radius;
       if (y <= floor) {
         landed ||= i * step;
@@ -209,18 +278,32 @@ export function fly(
         const into = -(vy - vx * slopeX - vz * slopeZ) / n;
         // Already leaving the ground, as when it clips the top of a rise.
         if (into > 0) {
-          const { bounce, keep } = surfaceAt(ground, x, z);
+          if (loft) impactSpeed ??= into;
+          const { bounce, keep, grip } = surfaceAt(ground, x, z);
           // Hard landings dent the turf and bounce less. Fitted by A. R. Penner.
           const hard = Math.min(into, 20);
           const out = bounce * (0.51 - 0.0375 * hard + 0.0009 * hard * hard) * into;
-          const kept = mix(1, keep, Math.min(1, into));
-          turning *= kept;
-          // Take away the speed into the ground, slow the rest, then add the bounce.
           rolling = out < 0.3;
           const push = rolling ? 0 : out;
-          vx = kept * (vx - (into * slopeX) / n) - (push * slopeX) / n;
-          vy = kept * (vy + into / n) + push / n;
-          vz = kept * (vz - (into * slopeZ) / n) - (push * slopeZ) / n;
+          // Resolve the velocity along the landing surface.
+          vx -= (into * slopeX) / n;
+          vy += into / n;
+          vz -= (into * slopeZ) / n;
+          let kept = mix(1, keep, Math.min(1, into));
+          if (turning > 0) {
+            // Backspin adds to the slip at the contact point. For a solid sphere
+            // friction takes 2/7 of that slip out of translation and 5/7 out of
+            // rotation. Apply only braking beyond the usual loss to the turf.
+            const along = Math.hypot(vx, vy, vz);
+            const slip = along + turning * Math.max(0, Math.cos(tilt));
+            // Limit the bite to the available grip and stop short of reversing the roll.
+            const brake = Math.min((2 / 7) * slip, grip * (into + push), along);
+            if (along > 0) kept = Math.min(kept, 1 - brake / along);
+            turning = Math.max(0, turning - 2.5 * brake);
+          }
+          vx = kept * vx - (push * slopeX) / n;
+          vy = kept * vy + push / n;
+          vz = kept * vz - (push * slopeZ) / n;
         }
       }
     } else {
@@ -237,8 +320,13 @@ export function fly(
       vx *= slowed;
       vz *= slowed;
       vy = vx * slopeX + vz * slopeZ;
-      x += vx * step;
-      z += vz * step;
+      advance(i, slopeX, slopeZ);
+      // A trunk can hold the ball on a slope too steep for turf alone.
+      const tenth = Math.round(0.1 / step);
+      if (struckTree !== undefined && i >= tenth && Math.hypot(vx, vz) < 0.05) {
+        const then = path.length - 3 * tenth;
+        if (Math.hypot(x - path[then], z - path[then + 2]) < 0.0005) break;
+      }
       if (hole) {
         const inX = hole[0] - x,
           inZ = hole[1] - z,
@@ -311,6 +399,8 @@ export function fly(
     stopped: (path.length / 3 - 1) * step,
     holed,
     wet,
+    ...(impactSpeed !== undefined && { impactSpeed }),
+    ...(struckTree !== undefined && { struckTree }),
   };
 }
 

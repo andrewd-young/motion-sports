@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { about, distance, scoreName } from 'shared/golf/words';
+import { about, distance, scoreName, slopeName, toPar } from 'shared/golf/words';
 import { clubs, driver, putter, radius, type Ground } from './golfFlight.ts';
 import { golfRound } from './golfRound.ts';
 
@@ -134,10 +134,20 @@ void test('distances read in yards, and putts in feet and inches', () => {
   );
 });
 
+void test('a slope is given with its size and the way the ball will go', () => {
+  assert.equal(slopeName({ climb: 0.18, side: 0.041 }, 6), 'Uphill 3% · slopes left 4%');
+  assert.equal(slopeName({ climb: 0, side: -0.06 }, 6), 'Slopes right 6%');
+  assert.equal(slopeName({ climb: -0.02, side: 0.004 }, 6), 'Flat');
+});
+
 void test('scores have their names', () => {
   assert.deepEqual(
     [1, 2, 3, 4, 5, 8].map((strokes) => scoreName(strokes, 3)),
-    ['Hole in one', 'Birdie', 'Par', 'Bogey', 'Double bogey', '5 over par'],
+    ['Hole in one!', 'Birdie!', 'Par!', 'Bogey', 'Double bogey', '5 over par'],
+  );
+  assert.deepEqual(
+    [1, 3, 4, 8].map((strokes) => toPar(strokes, 3)),
+    ['−2', 'Even', '+1', '+5'],
   );
 });
 
@@ -167,17 +177,19 @@ void test('a ball in water is dropped where it went in, for a stroke', () => {
 });
 
 void test('with only water behind it, a ball is dropped back across the water', () => {
-  // It lands on an island green, then runs off the back of it or falls short of it.
+  // It carries an island green that comes to a point at the back, which leaves no room for a
+  // drop behind where it crossed.
+  const island = (x: number, z: number) => z < 12 && Math.abs(x) < 0.5 * (z + 12);
   const round = from(
     -1,
     130,
-    pond((x, z) => Math.hypot(x, z) > 12 && z < 100),
+    pond((x, z) => !island(x, z) && z < 100),
   );
-  const { shot, result } = round.play({ ...full, speed: 790 });
+  const { shot, result } = round.play({ ...full, speed: 856 });
   assert.equal(result, 'water');
   const { path } = shot;
   let i = path.length - 3;
-  while (Math.hypot(path[i], path[i + 2]) > 12 && i > 0) i -= 3;
+  while (!island(path[i], path[i + 2]) && i > 0) i -= 3;
   assert.ok(i > 0 && path[i + 2] < 0, 'over the island first');
   // In line with the hole and the point it crossed, that is further into the water.
   assert.ok(round.stance().at[2] >= 100, `${round.stance().at.join()}`);
@@ -222,19 +234,23 @@ void test('a ball in a hazard is dropped at its edge', () => {
   assert.ok(z > 110 && z < 112.8, `${z}`);
 });
 
-void test('a route is followed from point to point, and can be changed', () => {
+void test('a hole starts aimed at the pin, and a route is followed once chosen', () => {
   const land = ground(),
     corner = [-100, 0] as const;
-  const round = golfRound(land, [-100, radius, 130], hole, [
-    { name: 'Around', via: [corner] },
-    { name: 'Across', via: [] },
-  ]);
+  const round = golfRound(land, [-100, radius, 130], hole, [{ name: 'Around', via: [corner] }]);
+  const direct = round.stance();
+  assert.ok(Math.abs(direct.heading - Math.atan2(100, 130)) < 0.01);
+  assert.equal(direct.toTarget, direct.toPin);
+  round.turn(1);
   assert.ok(Math.abs(round.stance().heading) < 0.01);
   assert.equal(round.stance().route, 'Around');
   assert.ok(Math.abs(round.stance().toTarget - 130) < 0.1);
   round.turn(1);
   assert.ok(round.stance().heading > 0.5);
   assert.equal(round.stance().toTarget, round.stance().toPin);
+  round.turn(1);
+  round.restart();
+  assert.equal(round.stance().heading, direct.heading, 'starting over aims at the pin again');
   round.turn(1);
   // Near the corner only the pin is left to aim for.
   round.play(full);

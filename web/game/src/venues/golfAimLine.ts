@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Venue } from '../graphics/venue';
+import { surface, type Venue } from '../graphics/venue';
 import { detailLayer } from '../graphics/water';
 
 // Sizes are in pixels of a page this tall, so the dots look the same on any screen.
@@ -39,14 +39,9 @@ void main(){
 
 // Shows where a shot is aimed, as a dotted line along the ground from the ball, with a
 // mark where it should finish.
-export function golfAimLine(
-  scene: T.Scene,
-  { height, waterline }: Pick<Venue, 'height' | 'waterline'>,
-) {
+export function golfAimLine(scene: T.Scene, ground: Pick<Venue, 'height' | 'waterline'>) {
   const size = { value: dotSize },
-    markWide = { value: markSize },
-    // Over any water, not along its bed.
-    top = (x: number, z: number) => Math.max(height(x, z), waterline?.(x, z) ?? -Infinity);
+    markWide = { value: markSize };
   const dots = new T.Points(
     new T.BufferGeometry(),
     new T.ShaderMaterial({
@@ -141,14 +136,14 @@ export function golfAimLine(
           px = x + along * Math.sin(heading),
           pz = z - along * Math.cos(heading);
         path[3 * piece] = px;
-        path[3 * piece + 1] = top(px, pz) + 0.02;
+        path[3 * piece + 1] = surface(ground, px, pz) + 0.02;
         path[3 * piece + 2] = pz;
       }
       mark.visible = turned !== undefined;
       if (turned !== undefined) {
         const endX = x + length * Math.sin(heading + turned),
           endZ = z - length * Math.cos(heading + turned);
-        mark.position.set(endX, top(endX, endZ) + 0.02, endZ);
+        mark.position.set(endX, surface(ground, endX, endZ) + 0.02, endZ);
       }
       dots.visible = changed = true;
     },

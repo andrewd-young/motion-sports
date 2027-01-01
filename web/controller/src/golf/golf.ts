@@ -7,6 +7,7 @@ import {
   type HoleMap,
   type Mode,
   type Practice,
+  type Screen,
   type ShotState,
   type State,
 } from 'shared/golf/messages';
@@ -17,9 +18,12 @@ import {
   distance,
   isWood,
   missedBy,
+  nextName,
   practiceKey,
+  roundScore,
   scoreName,
   swingName,
+  toPar,
   turnName,
   windSpeed,
 } from 'shared/golf/words';
@@ -49,6 +53,8 @@ const clubMark = (name: string) =>
 const trust = 1000;
 // Milliseconds between turns sent while a button is held. The game smooths over them.
 const often = 50;
+// Milliseconds to believe that the game is only loading a hole.
+const loadsWithin = 30_000;
 
 export type Choice = Partial<Pick<ShotState, 'club' | 'goal' | 'turn'>>;
 
@@ -65,7 +71,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     // Strokes when the last result was dealt with, and whether one is waiting to be read.
     counted: number | undefined,
     landed = false,
-    shown: string | undefined;
+    shown: Screen | undefined,
+    // When the game left for another hole, until it is back.
+    left = -Infinity;
   const lift = liftDetector(),
     dial = golfDial(find('#dial')),
     setSpeed = speedBar(find('#speed')),
@@ -96,8 +104,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     send({ do: 'mode', mode });
   };
 
-  function name(): string | undefined {
-    if (!sent || !hole) return;
+  const loading = () => performance.now() - left < loadsWithin;
+  function name(): Exclude<Screen, 'blocked'> | undefined {
+    if (!sent || !hole || loading()) return;
     if (sent.phase === 'holed') return 'finished';
     if (sent.phase === 'moving') return 'grip';
     if (landed) return 'result';
@@ -111,9 +120,13 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     svg.classList.toggle('driving', isWood(name));
     for (const mark of svg.querySelectorAll('text')) mark.textContent = clubMark(name);
   }
-  const paint: Record<string, (now: ShotState) => void> = {
+  const paint: Record<Exclude<Screen, 'blocked'>, (now: ShotState) => void> = {
     choose(now) {
       write('#to-pin', `${distance(now.toPin, now.putting)} to pin`);
+      const slopes = find('#slopes');
+      slopes.hidden = !now.putting;
+      slopes.setAttribute('aria-pressed', `${now.slopes}`);
+      write('#slopes', now.slopes ? 'Slopes on' : 'Slopes');
       write('#club-name', clubName(now));
       drawClub(find('#choose .club'), now);
       const longer = find<HTMLButtonElement>('#longer'),
@@ -192,9 +205,14 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       write('#swing-size', swingName(size));
       write('#shape', curveName(curve));
     },
-    finished({ strokes, par }) {
-      write('#finished h1', `${scoreName(strokes, par)}!`);
-      write('#finished p', `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'}`);
+    finished({ strokes, par, round }) {
+      write('#finished h1', scoreName(strokes, par));
+      write(
+        '#finished p',
+        `${strokes} ${strokes === 1 ? 'stroke' : 'strokes'} · ${toPar(strokes, par)}`,
+      );
+      write('#round', round ? roundScore(round).join(' · ') : '');
+      write('#next-hole', nextName(round));
     },
   };
 
@@ -232,6 +250,9 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     });
   }
 
+  press('#slopes', () => {
+    send({ do: 'slopes', on: !sent?.slopes });
+  });
   press('#open-map', () => {
     mapping = true;
     map.open(current()!);
@@ -272,11 +293,21 @@ export function golf(send: (action: Action) => void, changed: () => void) {
     landed = false;
     changed();
   });
+  press('#next-hole', () => {
+    send({ do: 'next' });
+  });
   press('#play-again', () => {
     send({ do: 'restart' });
   });
 
   return {
+    hello() {
+      send({ do: 'hello' });
+    },
+    // Tell the game what the phone shows, so that its own words match.
+    showing(screen: string) {
+      send({ do: 'showing', screen: screen as Screen });
+    },
     // Drop what a game said before it left.
     forget() {
       hole = sent = practice = seen = counted = undefined;
@@ -284,12 +315,15 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       choice = {};
     },
     state(state: unknown) {
-      const { map: seenHole, shot } = state as State;
+      const { map: seenHole, shot, loading } = state as State;
+      if (loading) left = performance.now();
       if (seenHole) {
         hole = seenHole;
         map.hole(hole);
       }
       if (!shot) return;
+      // The page that is leaving may have more to say, but nothing it said is kept.
+      if (!sent) left = -Infinity;
       const before = sent;
       sent = shot;
       // Choices made for one shot mean nothing to the next.
@@ -314,6 +348,8 @@ export function golf(send: (action: Action) => void, changed: () => void) {
       if (shown !== 'grip' || sent?.phase !== 'ready') return;
       if (lift.read(orientation, time)) mode('choose');
     },
+    // Whether the game has gone only to load another hole.
+    loading,
     // The screen to show, or none until the game has sent everything.
     screen: name,
     // Bring that screen up to date once it is on the page.
@@ -322,7 +358,7 @@ export function golf(send: (action: Action) => void, changed: () => void) {
         now = current();
       if (next !== shown) lift.reset();
       shown = next;
-      if (next && now) paint[next]!(now);
+      if (next && now) paint[next](now);
     },
   };
 }

@@ -5,9 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Motion Sports</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <!-- Nothing is painted until this has set up the page, so the last hole's stays meanwhile. -->
+    <script type="module" blocking="render" src="/src/main.ts"></script>
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <p id="loading" class="pill">Loading</p>
+    <!-- Behind the scene until it is ready. The last page's view takes the place of this one. -->
+    <img id="cover" src="/src/cover.webp" alt="" decoding="sync" />
     <!-- Switches to the other sport. -->
     <a id="sport" class="pill stat" href="/?sport=derby">
       <svg aria-hidden="true" viewBox="0 0 34 34">
@@ -31,6 +36,7 @@
         <p id="club" class="choice"></p>
         <p id="detail" class="note"></p>
         <p id="route" class="note"></p>
+        <p id="slope-key" class="note" hidden>Red is high, blue is low</p>
         <div id="firmness">
           <svg role="img" aria-label="How firmly to putt" viewBox="0 0 150 18">
             <path d="M4 9H146" />
@@ -48,11 +54,34 @@
         <p class="ends"><span>Soft</span><span>Hard</span></p>
       </div>
     </div>
+    <!-- Choosing a hole, while the camera shows it off. -->
+    <section id="holes" class="panel" hidden>
+      <h2>
+        <button type="button" aria-label="Previous hole">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7l7 7" /></svg>
+        </button>
+        <span></span>
+        <button type="button" aria-label="Next hole">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7l-7 7" /></svg>
+        </button>
+      </h2>
+      <div class="body">
+        <p class="name"></p>
+        <p class="facts"></p>
+        <svg class="map" role="img">
+          <image width="100%" height="100%" />
+          <g />
+        </svg>
+        <nav aria-label="Holes"></nav>
+        <button class="play" type="button">Play</button>
+      </div>
+    </section>
     <!-- Opens the phone page. Until a phone has joined. -->
     <div id="join" class="panel" hidden>
       <svg role="img" aria-label="QR code for the phone page" shape-rendering="crispEdges">
         <path />
       </svg>
+      <p>Scan to play</p>
     </div>
     <!-- What to do next. The ring fills while holding still. -->
     <output id="prompt" class="pill play-prompt" hidden>
@@ -111,7 +140,10 @@
       </svg>
       <h2></h2>
       <div class="body">
-        <p>Strokes <span></span></p>
+        <p>Strokes <span id="strokes"></span></p>
+        <p>To par <span id="to-par"></span></p>
+        <p id="round"><span></span><span></span></p>
+        <button id="next" class="primary" type="button">Next hole</button>
         <button id="again" class="primary" type="button">Play again</button>
       </div>
     </section>
@@ -122,6 +154,5 @@
         <p class="body">Wake it to rejoin</p>
       </section>
     </div>
-    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

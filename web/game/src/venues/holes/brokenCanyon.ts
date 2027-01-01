@@ -274,6 +274,10 @@ export default golfHole({
     [88.0, -493.0],
   ],
   habits: ['round', 'vase'],
+  time: 16 * 60,
+  haze: 0.0008,
+  clouds: 0.14,
+  landmark: { kind: 'pergola', at: [-73, -242], yaw: 0.25 },
   views: [
     [[-109, 66], 2, first],
     [first, 1.7, second],

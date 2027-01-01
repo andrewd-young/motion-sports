@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { sailboat } from '../graphics/sailboat';
 import { random } from '../graphics/random';
 import { bursts } from './bursts';
 import { coast, light, sea } from './coast';
@@ -137,23 +138,18 @@ export function park(scene: T.Scene) {
     for (let i = -2; i <= 2; i++)
       for (const h of [17.4, 18.6]) box(white, x + i * 1.2, h, z + 0.28, 1, 1, 0.28);
   }
-  // Small sailing dinghies moored off the point.
-  const sail = new T.BufferGeometry();
-  sail.setAttribute('position', new T.Float32BufferAttribute([0, 1, 0, 0, 10, 0, -4, 1, 0], 3));
-  const canvas = material(0xfff8e1);
-  canvas.side = T.DoubleSide;
-  for (const [x, z] of [
-    [-34, -173],
-    [14, -164],
-    [5, -219],
-    [-56, -202],
+  // Sailboats moored off the point, each swung its own way.
+  const boat = sailboat();
+  for (const [x, z, yaw] of [
+    [-34, -173, 0.5],
+    [14, -164, -0.35],
+    [5, -219, 2.6],
+    [-56, -202, 3.5],
   ]) {
-    box(navy, x, sea + 0.24, z, 8, 1, 2.5);
-    box(white, x, sea + 0.81, z, 8.2, 0.2, 2.6);
-    box(white, x, sea + 5.6, z, 0.12, 10, 0.12);
-    const cloth = new T.Mesh(sail, canvas);
-    cloth.position.set(x, sea + 0.9, z);
-    scene.add(cloth);
+    const moored = boat.clone();
+    moored.position.set(x, sea, z);
+    moored.rotation.y = yaw;
+    scene.add(moored);
   }
   const beacon = lighthouse();
   beacon.position.set(light[0], venue.height(...light) - 0.3, light[1]);

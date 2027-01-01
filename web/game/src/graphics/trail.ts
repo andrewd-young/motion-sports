@@ -4,11 +4,17 @@ const vertexShader = (step: number) => `
 attribute vec3 along;
 attribute float side;
 uniform float now,landed;
-varying float across,fresh;
+varying float across,strength;
 void main(){
   // Two vertices per step of the flight.
   float at=float(gl_VertexID/2)*${step},age=now-at;
-  fresh=clamp(1.-age/2.2,0.,1.);
+  // Keep a full flight line against the sky. After impact let it disappear
+  // from the tail, keeping only a short trace of the roll behind the ball.
+  float roll=smoothstep(0.,.65,now-landed);
+  float recent=1.-smoothstep(.25,1.65,age);
+  strength=mix(.62+.38*recent,.75*recent,roll);
+  float tip=smoothstep(0.,.055,age);
+  strength*=tip;
   across=side;
   vec4 p=modelViewMatrix*vec4(position,1.);
   // Along the ground, come forward out of the turf without moving on the page.
@@ -16,33 +22,31 @@ void main(){
   // Face the camera. The line narrows into the distance like a real ribbon, which
   // shows how far away the ball is, but never gets too thin or thick to look at.
   vec3 edge=cross(mat3(modelViewMatrix)*along,p.xyz);
-  p.xyz+=edge/max(length(edge),1e-6)*side*clamp(.17,-p.z*.0022,-p.z*.013);
+  p.xyz+=edge/max(length(edge),1e-6)*side*mix(.2,1.,tip)*(1.-.45*roll)*clamp(.17,-p.z*.0022,-p.z*.013);
   gl_Position=projectionMatrix*p;
 }`;
 const fragmentShader = `
 uniform vec3 color;
 uniform float opacity;
-varying float across,fresh;
+varying float across,strength;
 void main(){
   // A solid core inside a faint glow.
   float edge=abs(across);
   float cover=max(1.-smoothstep(.3,.5,edge),.3*(1.-edge)*(1.-edge));
-  gl_FragColor=vec4(1.4*color,opacity*cover*mix(.6,1.,fresh));
+  gl_FragColor=vec4(1.4*color,opacity*cover*strength);
 }`;
 
-// Yellow like the good part of the speed bar, and red like the part past it.
-const good = new T.Color(0xffc21a),
-  tooHard = new T.Color(0xff1622);
+// Red shows against pale sky, water, sand and turf alike. Lighter colors are lost in the haze.
+const red = new T.Color(0xff1622);
 
 // The line a ball leaves in the air and along the ground, like a broadcast shot tracer:
-// brightest at the ball, fainter where it is older but never lost, and gone soon after
-// it stops.
+// taper just before the ball so it stands out against the ground.
 export function flightTrail(scene: T.Scene, step: number) {
   const uniforms = {
     now: { value: 0 },
     landed: { value: 0 },
     opacity: { value: 1 },
-    color: { value: good },
+    color: { value: red },
   };
   const line = new T.Mesh(
     new T.BufferGeometry(),
@@ -61,13 +65,9 @@ export function flightTrail(scene: T.Scene, step: number) {
     // Seconds after stopping until the line has gone. It would hide a splash.
     fade = 0;
   return {
-    start(
-      shot: { path: Float32Array; landed: number; stopped: number; wet: boolean },
-      hard: boolean,
-    ) {
+    start(shot: { path: Float32Array; landed: number; stopped: number; wet: boolean }) {
       stopped = shot.stopped;
       uniforms.landed.value = shot.landed;
-      uniforms.color.value = hard ? tooHard : good;
       fade = shot.wet ? 0.35 : 1.6;
       const { path } = shot;
       const count = path.length / 3;

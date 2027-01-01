@@ -307,7 +307,12 @@ button[aria-pressed='true'] {
 }
 
 #to-pin {
+  margin-right: auto;
   font-size: 20px;
+}
+
+#slopes {
+  margin-right: 8px;
 }
 
 .clubs {
@@ -593,10 +598,6 @@ button[aria-pressed='true'] {
   font-size: min(52px, 13.3vw);
 }
 
-#play-again {
-  margin-top: auto;
-}
-
 /* Too short even for small gaps. */
 @media (height < 500px) {
   #choose h2 {
@@ -622,7 +623,6 @@ button[aria-pressed='true'] {
 
   .foot,
   #retry,
-  #play-again,
   #switch {
     margin-top: 12px;
   }

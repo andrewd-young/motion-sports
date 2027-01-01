@@ -17,7 +17,9 @@ function start() {
   let online = false,
     games = 0,
     frames = 0,
-    silent = 0;
+    silent = 0,
+    // The screen the game was last told of.
+    told: string | undefined;
   const link = connect({
     message(message) {
       if (message.type === 'peers') {
@@ -25,7 +27,7 @@ function start() {
         if (!online || !games) sport.forget();
         online = true;
         games = message.count;
-        if (games) send({ do: 'hello' });
+        if (games) sport.hello();
       } else if (message.type === 'state') {
         sport = (message.state as { sport?: string })?.sport === 'derby' ? baseball : clubs;
         theme(sport === baseball);
@@ -49,14 +51,21 @@ function start() {
   function update() {
     const [title, more] = !online
       ? ['Reconnecting', '']
-      : !games
-        ? ['Open the game', 'on your computer']
-        : ['Connecting', ''];
+      : sport.loading()
+        ? ['Loading', 'the next hole']
+        : !games
+          ? ['Open the game', 'on your computer']
+          : ['Connecting', ''];
     element('#wait h1').textContent = title!;
     element('#wait p').textContent = more!;
     const playing = online && games > 0 && sport.screen();
-    show(silent >= patience ? 'blocked' : playing || 'wait');
+    const screen = silent >= patience ? 'blocked' : playing;
+    show(screen || 'wait');
     if (playing) sport.paint();
+    if (playing && screen && screen !== told) {
+      told = screen;
+      sport.showing(screen);
+    }
   }
 
   readSensors((frame, orientation, time) => {
@@ -69,7 +78,9 @@ function start() {
     // A hidden page is sent no motion, which is not a fault.
     silent = frames || document.visibilityState !== 'visible' ? 0 : silent + 1;
     frames = 0;
-    if (online && games && !sport.screen()) send({ do: 'hello' });
+    if (online && games && !sport.screen()) sport.hello();
+    // Say it again now and then, for a game that has just opened or missed it.
+    told = undefined;
     update();
   }, 1000);
   update();

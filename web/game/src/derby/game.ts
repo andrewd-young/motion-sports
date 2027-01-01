@@ -9,9 +9,21 @@ import { derbyHud, feet, type Phase } from './hud';
 import { batSwing, pitchAt } from './swing';
 import './style.css';
 
+// The camera never cuts.
+const nowhere: T.Vector3[] = [];
 const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
-export function derby({ scene, camera, pose, focus, joined, send, splash }: SportContext): Sport {
+export async function derby({
+  scene,
+  camera,
+  pose,
+  focus,
+  showCode,
+  painted,
+  send,
+  splash,
+}: SportContext): Promise<Sport> {
+  await painted;
   document.title = 'Home Run Derby · Motion Sports';
   const { venue, machine, ball, bat, fans, sparks, target } = park(scene);
   const trail = flightTrail(scene, step),
@@ -71,7 +83,7 @@ export function derby({ scene, camera, pose, focus, joined, send, splash }: Spor
   }
   function advance(phone = false) {
     if (!loaded) return;
-    joined();
+    showCode(false);
     if (phase === 'intro' || phase === 'final') {
       results.length = 0;
       ready();
@@ -133,7 +145,7 @@ export function derby({ scene, camera, pose, focus, joined, send, splash }: Spor
     started = struck = now();
     flown = 0;
     gaze.set(0, 0.89, -4);
-    trail.start(flight, false);
+    trail.start(flight);
     ball.position.fromArray(flight.path);
     sparks.start(...ball.position.toArray(), 0.55, 0xffe2a8, 0.4);
     display('');
@@ -237,8 +249,8 @@ export function derby({ scene, camera, pose, focus, joined, send, splash }: Spor
     venue,
     weather: { time: 17 * 60 + 15, haze: 0.0009, clouds: 0.19 },
     hands: bat.position,
+    next: () => nowhere,
     connect() {
-      joined();
       send(state);
     },
     disconnect() {

@@ -9,8 +9,22 @@ const width = 0.8,
 const red = '#c8202a',
   cream = '#f6ead0';
 
+// Drawn, so they do not depend on the fonts installed. The practice hole has no number.
+const digits = [
+  '',
+  'M212 124L254 97V225M210 225H300',
+  'M216 132A40 35 0 1 1 286 152L222 225H300',
+  'M216 122A38 31 0 1 1 254 158A41 34 0 1 1 213 194',
+  'M276 240V97L214 188H308',
+  'M294 97H228L222 156Q236 144 254 144A41 40 0 1 1 215 198',
+  'M288 104C240 78 215 130 215 184A41 40 0 1 0 297 184A41 40 0 1 0 215 184',
+  'M210 97H296L240 240',
+  'M256 97A34 31 0 1 1 256 159A34 31 0 1 1 256 97M256 159A41 33 0 1 1 256 225A41 33 0 1 1 256 159',
+  'M224 218C272 244 297 192 297 138A41 40 0 1 0 215 138A41 40 0 1 0 297 138',
+];
+
 // Woven red cloth with stitched hems, two stripes and the hole number.
-function clothTexture() {
+function clothTexture(number: number) {
   const w = 512,
     h = 320,
     hem = 14;
@@ -23,23 +37,10 @@ function clothTexture() {
   context.fillStyle = cream;
   context.fillRect(0, 34, w, 16);
   context.fillRect(0, h - 50, w, 16);
-  // A drawn "1", so it does not depend on the fonts installed.
-  context.beginPath();
-  for (const [x, y] of [
-    [236, 82],
-    [282, 82],
-    [282, 210],
-    [310, 210],
-    [310, 240],
-    [204, 240],
-    [204, 210],
-    [236, 210],
-    [236, 124],
-    [204, 136],
-    [204, 104],
-  ])
-    context.lineTo(x, y);
-  context.fill();
+  context.strokeStyle = cream;
+  context.lineWidth = 30;
+  context.lineJoin = 'round';
+  context.stroke(new Path2D(digits[number]));
   // Hems are folded double, so less light gets through them.
   context.fillStyle = 'rgb(60 0 10 / 0.22)';
   context.fillRect(0, 0, w, hem);
@@ -96,9 +97,9 @@ function ripple(shader: T.WebGLProgramParametersWithUniforms) {
       );
 }
 
-function flag() {
+function flag(number: number) {
   const cloth = new T.MeshStandardMaterial({
-    map: clothTexture(),
+    map: clothTexture(number),
     side: T.DoubleSide,
     roughness: 0.85,
   });
@@ -143,13 +144,13 @@ function flag() {
 }
 
 // A flag that swings downwind on its pole, which stands on the floor of the hole.
-export function flagstick(shade: Cup['shade']) {
+export function flagstick(number: number, shade: Cup['shade']) {
   const group = new T.Group();
   const pole = new T.Mesh(
     new T.CylinderGeometry(0.014, 0.014, 2.5 + cupDepth, 16).translate(0, 1.25 - cupDepth / 2, 0),
     shade(new T.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.6 })),
   );
-  const cloth = flag();
+  const cloth = flag(number);
   cloth.position.y = 2.22;
   for (const part of [pole, cloth]) part.castShadow = part.receiveShadow = true;
   // A shadow map is too coarse for cloth this thin and would shade both sides.

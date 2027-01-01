@@ -1,12 +1,22 @@
 import { encode } from 'uqr';
+import { keep, take } from './keep';
 
-// Shows a code that opens the phone page, until told to stop. Shows nothing when the
-// server does not know the page's address.
+// Where the page's address is kept, so the next hole shows the code at once.
+const kept = 'phone page';
+
+// A code that opens the phone page. Returns how to show or hide it. Shows nothing when
+// the server does not know the page's address.
 export function joinCode(box: HTMLElement) {
-  async function draw() {
+  let wanted = false,
+    drawn = false;
+  async function find() {
     const response = await fetch('/api/phone'),
       link = response.ok ? await response.text() : '';
     if (!link) return;
+    keep(kept, link);
+    draw(link);
+  }
+  function draw(link: string) {
     const page = new URL(link, location.href);
     const sport = new URLSearchParams(location.search).get('sport');
     if (sport) page.searchParams.set('sport', sport);
@@ -17,10 +27,17 @@ export function joinCode(box: HTMLElement) {
     const svg = box.querySelector('svg')!;
     svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
     svg.querySelector('path')!.setAttribute('d', squares.join(''));
-    box.hidden = false;
+    drawn = true;
+    box.hidden = !wanted;
   }
-  draw().catch(console.error);
-  return () => {
-    box.remove();
+  const last = take(kept);
+  if (typeof last === 'string') {
+    box.classList.add('carried');
+    draw(last);
+  }
+  find().catch(console.error);
+  return (on: boolean) => {
+    wanted = on;
+    box.hidden = !wanted || !drawn;
   };
 }
