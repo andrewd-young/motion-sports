@@ -13,7 +13,7 @@ const files = import.meta.glob<string>('./textures/*.webp', {
   query: '?url',
   import: 'default',
 });
-// Shortest to longest, as numbered in ground.glsl, with a gap for the woods. Any rock and snow follow.
+// Shortest to longest, as numbered in ground.glsl, with a gap for the woods. Any dirt, rock and snow follow.
 const turf = ['Grass008', 'Grass005', 'Grass006', 'Grass001', '', 'Ground093C'];
 // What the woods layer among them wears, and its tint toward natural color.
 const woods = {
@@ -507,6 +507,7 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
   const wears = rock && rocks[rock.scan];
   const scans = [
     ...turf.map((scan) => scan || woods[woodland].scan),
+    ...(venue.dirt ? ['red_laterite_soil_stones'] : []),
     ...(wears ? [wears.scan] : []),
     ...(snow === undefined ? [] : ['Snow006']),
   ];
@@ -524,7 +525,7 @@ export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
   const bare =
     `const vec3 woodsTone=${vec3(woods[woodland].tone)};\nconst float horizon=${horizon}.;\n` +
     (wears
-      ? `#define ROCK 6
+      ? `#define ROCK ${scans.indexOf(wears.scan)}
 const float rockRepeat=${wears.repeat.toFixed(2)},rockRelief=${wears.relief.toFixed(2)},rockBeds=${wears.beds.toFixed(2)},rockShade=${wears.shade.toFixed(3)},rockWorn=${wears.worn.toFixed(2)};
 const vec3 rockTone=${vec3(wears.tone)},rockDust=${vec3(wears.dust)};
 ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`

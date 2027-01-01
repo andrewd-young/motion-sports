@@ -10,14 +10,14 @@ float noiseAt(vec2 p){
 // Left, far, width and depth of the detailed area.
 uniform vec4 surfaceArea;
 
-// Shortest to longest, in the order of the layers in ground.ts.
-const int FINE=0,LAWN=1,CUT=2,ROUGH=3,MOSS=4,SAND=5,LAYERS=6;
+// Shortest to longest, in the order of the layers in ground.ts. Only a venue with dirt may lay DIRT.
+const int FINE=0,LAWN=1,CUT=2,ROUGH=3,MOSS=4,SAND=5,DIRT=6,LAYERS=7;
 // Metres per repeat, normal strength, and a tint toward natural color.
-const float repeats[LAYERS]=float[](1.1,1.6,1.5,2.,3.1,2.4);
-const float relief[LAYERS]=float[](.25,.45,.8,.7,.9,.16);
+const float repeats[LAYERS]=float[](1.1,1.6,1.5,2.,3.1,2.4,1.2);
+const float relief[LAYERS]=float[](.25,.45,.8,.7,.9,.16,.8);
 const vec3 tones[LAYERS]=vec3[](
   vec3(.70,.87,1.35),vec3(.46,.66,1.05),vec3(.44,.56,1.),
-  vec3(.95,.95,1.),woodsTone,vec3(.84,.84,.86));
+  vec3(.95,.95,1.),woodsTone,vec3(.84,.84,.86),vec3(2.2,2.25,1.95));
 
 // 1 in the detailed area, easing to 0 at its rim.
 float detailed(vec2 p){
@@ -187,7 +187,7 @@ vec3 turfColor(vec2 p,vec4 edges,out vec2 slope){
     color+=cover[i]*tones[i]*scan;
   }
   float broad=.6*noiseAt(p*.09)+.4*noiseAt(p*.5)-.5;
-  color*=1.+broad*mix(.55,.16,cover[FINE]+cover[LAWN]+cover[SAND]);
+  color*=1.+broad*mix(.55,.16,cover[FINE]+cover[LAWN]+cover[SAND]+cover[DIRT]);
   return finish(color,slope,edges,p);
 }
 vec3 groundColor(vec3 at,vec3 up,out vec3 lean){

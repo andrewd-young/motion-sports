@@ -35,6 +35,8 @@ export interface Venue {
   top?: (x: number, z: number) => number;
   // What covers the ground in the woods. Moss unless given.
   woodland?: 'moss' | 'needles';
+  // Whether the paint lays red dirt anywhere.
+  dirt?: boolean;
   // Snow lies on ground above this height, where it is not too steep to hold it.
   snow?: number;
   // Still water at this level, wherever the ground is lower. Its bed is part of height.

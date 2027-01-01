@@ -14,13 +14,13 @@ void layTurf(vec4 edges,vec2 p){
   // Shade and fallen leaves under the woods.
   lay(MOSS,smoothstep(7.,18.,edges.x+5.*(noiseAt(p*.2)-.5)));
   lay(LAWN,1.-smoothstep(-.12,.12,edges.x+.15*(noiseAt(p*4.)-.5)));
-  lay(SAND,1.-smoothstep(-.04,.04,dirt));
+  lay(DIRT,1.-smoothstep(-.04,.04,dirt));
   lay(SAND,1.-smoothstep(-.3,.5,edges.y));
 }
 // Crushed brick and clay, dragged smooth between innings, then watered and walked on.
 vec3 clay(vec3 color,inout vec2 slope,vec2 p,float fine){
   float damp=smoothstep(.25,.85,.4*noiseAt(p*.27)+.35*noiseAt(p*1.1+9.)+.25*noiseAt(p*3.7));
-  color*=mix(vec3(.66,.35,.215),vec3(.47,.235,.145),.3+.08*damp);
+  color*=1.-.16*damp;
   // Turned over by feet at the plate, the rubber and the bases.
   vec2 corner=vec2(abs(p.x),p.y+19.4);
   float trodden=1.-smoothstep(.8,2.6,min(min(length(p),length(p+vec2(0.,18.2))),
@@ -32,19 +32,18 @@ vec3 clay(vec3 color,inout vec2 slope,vec2 p,float fine){
   slope+=groove*.07*cos(r*95.)*out_/max(r,.1);
   color*=1.+groove*.035*sin(r*95.);
   if(fine>0.){
-    float crumbs=noiseAt(p*34.),scuff=noiseAt(p*7.);
-    color*=1.+fine*(.26*(crumbs-.5)+(.06+.12*trodden)*(scuff-.5));
+    float scuff=noiseAt(p*7.);
+    color*=1.+fine*(.06+.12*trodden)*(scuff-.5);
     slope+=fine*trodden*.5*(vec2(noiseAt(p*7.+vec2(.3,0.)),noiseAt(p*7.+vec2(0.,.3)))-scuff);
   }
   return color;
 }
 vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   float pixel=max(length(dFdx(p)),length(dFdy(p)));
-  float lawn=cover[LAWN],bare=cover[SAND];
-  if(bare>.004){
-    vec3 sand=length(p)>103.?color*vec3(1.,.88,.72):clay(color,slope,p,1.-smoothstep(.01,.05,pixel));
-    color=mix(color,sand,bare);
-  }
+  float lawn=cover[LAWN],bare=cover[DIRT];
+  // The beach.
+  color*=mix(vec3(1.),vec3(1.,.88,.72),cover[SAND]);
+  if(bare>.004)color=mix(color,clay(color,slope,p,1.-smoothstep(.01,.05,pixel)),bare);
   if(lawn>.004){
     // Rollers bend the blades one way, then the other. Those that lean away from the eye shine
     // and those that lean toward it look dark, so the stripes change with the view.

@@ -163,6 +163,7 @@ export function coast(): Venue {
     area,
     height,
     paint,
+    dirt: true,
     surfaces: (x, z) => {
       const { edge, slope } = bank(x, z);
       // A waterfall runs over bare rock.
