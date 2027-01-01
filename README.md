@@ -67,8 +67,10 @@ allow for the slope. Tap Slopes on the phone to color the green by height: the b
 breaks from red toward blue, and more where the bands are narrower. The bar shows how firmly to hit it.
 A ball in water or a canyon costs a stroke and is dropped where it last crossed the edge, no nearer the
 hole. If there is no room there, it is dropped further back in line with the hole. Some water has a drop zone
-instead, shown as a dashed ring on the map. One out of bounds, or
-with no drop nearer the hole, costs a stroke and is played again from the same place. A red cross on the map shows where it was lost.
+instead, shown as a dashed ring on the map. One out of bounds,
+even in water or a canyon out there, costs a stroke and is played again from the same place. So does one
+with no drop nearer the hole. A red cross on the map shows where it was lost.
+Everything out of bounds is darker on the map, past a dashed white line.
 Trunks and branches can deflect the ball, and leaves slow it down.
 Only right-handed play is supported so far.
 

@@ -11,6 +11,8 @@ interface Hole {
   shore: Shape;
   // The same for ground a ball cannot be played from.
   hazard?: Shape;
+  // Metres past the edge of the course, negative on it.
+  bounds: Shape;
   drop?: DropZone;
   venue: Pick<Venue, 'area' | 'height' | 'surfaces' | 'rock' | 'snow' | 'water' | 'trees'>;
 }
@@ -28,7 +30,7 @@ const tolerance = 0.3;
 // on this share of the longer side of the hole past the box, for maps of another shape.
 const coarse = { step: 4, tolerance: 2, least: 400, beyond: 0.2 };
 // Metres between trees in the woods. Drawing them all is too busy on a small map.
-const spacing = 10;
+const spacing = 12;
 // Metres of woods to show around the short grass.
 const margin = 20;
 // In the order to paint them, before any rock, snow and water. Sand wins over the green it
@@ -37,7 +39,7 @@ const turf: readonly Kind[] = ['fairway', 'green', 'sand'];
 
 // Look down on a hole and trace what is there, for a map. Can take a few hundred milliseconds, so
 // do it once.
-export function holeMap({ tee, pin, shore, hazard, drop, venue }: Hole): HoleMap {
+export function holeMap({ tee, pin, shore, hazard, bounds, drop, venue }: Hole): HoleMap {
   const { area, height, surfaces, rock, snow, water, trees } = venue;
   // Signed distances to each kind's edge, negative inside.
   const edges = (x: number, z: number) => {
@@ -90,19 +92,34 @@ export function holeMap({ tee, pin, shore, hazard, drop, venue }: Hole): HoleMap
   };
   include(...tee);
   include(...pin);
-  function add(kind: Kind, field: Float32Array, step = 1, stray = tolerance, least = 0) {
+  function outlines(field: Float32Array, step: number, stray: number, least = 0) {
     const across = (columns - 1) / step + 1,
       // To the nearest tenth of a metre, or whole metre where that is plenty.
       parts = step > 1 ? 1 : 10;
-    for (const loop of trace(field, across, field.length / across)) {
-      const points = simplify(
-        loop.map(([c, r]): Point => [left + c * step * cell, far + r * step * cell]),
-        stray,
-      );
-      if (points.length < 3 || size(points) < least) continue;
-      if (kind === 'fairway' || kind === 'green') for (const [x, z] of points) include(x, z);
-      areas.push({ kind, outline: points.flat().map((v) => Math.round(v * parts) / parts) });
+    return trace(field, across, field.length / across)
+      .map((loop) =>
+        simplify(
+          loop.map(([c, r]): Point => [left + c * step * cell, far + r * step * cell]),
+          stray,
+        ),
+      )
+      .filter((points) => points.length >= 3 && size(points) >= least)
+      .map((points) => points.flat().map((v) => Math.round(v * parts) / parts));
+  }
+  function add(kind: Kind, field: Float32Array, step = 1, stray = tolerance, least = 0) {
+    for (const outline of outlines(field, step, stray, least)) {
+      if (kind === 'fairway' || kind === 'green')
+        for (let i = 0; i < outline.length; i += 2) include(outline[i], outline[i + 1]);
+      areas.push({ kind, outline });
     }
+  }
+  // Measure an edge at every few samples.
+  function sample(step: number, edge: Shape) {
+    const field = new Float32Array(((columns - 1) / step + 1) * ((rows - 1) / step + 1));
+    let k = 0;
+    for (let r = 0; r < rows; r += step)
+      for (let c = 0; c < columns; c += step) field[k++] = edge(left + c * cell, far + r * cell);
+    return field;
   }
   function addCoarse(kind: Kind, edge: Shape) {
     const across = Math.max(box.right - box.left, box.near - box.far),
@@ -110,15 +127,10 @@ export function holeMap({ tee, pin, shore, hazard, drop, venue }: Hole): HoleMap
       // Small holes are drawn larger.
       fine = across < 300 ? 2 : 1,
       step = coarse.step / fine;
-    const field = new Float32Array(((columns - 1) / step + 1) * ((rows - 1) / step + 1));
-    let k = 0;
-    for (let r = 0; r < rows; r += step)
-      for (let c = 0; c < columns; c += step) {
-        const x = left + c * cell,
-          z = far + r * cell;
-        const past = Math.max(box.left - x, x - box.right, box.far - z, z - box.near);
-        field[k++] = past > reach ? Infinity : edge(x, z);
-      }
+    const field = sample(step, (x, z) => {
+      const past = Math.max(box.left - x, x - box.right, box.far - z, z - box.near);
+      return past > reach ? Infinity : edge(x, z);
+    });
     add(kind, field, step, coarse.tolerance / fine, coarse.least / fine ** 2);
   }
   turf.forEach((kind, i) => add(kind, fields[i]));
@@ -146,6 +158,7 @@ export function holeMap({ tee, pin, shore, hazard, drop, venue }: Hole): HoleMap
     pin,
     ...(drop && { drop: drop.at }),
     areas,
+    course: outlines(sample(coarse.step, bounds), coarse.step, 1),
     // To the nearest half metre.
     trees: shown.flatMap(({ x, z, radius }) => [x, z, radius].map((v) => Math.round(v * 2) / 2)),
   };

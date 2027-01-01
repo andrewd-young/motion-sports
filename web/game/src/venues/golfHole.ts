@@ -409,7 +409,7 @@ export function golfHole(plan: Plan) {
     return result;
   }
 
-  // Leave room for a ball still playable a few metres past the edge.
+  // Keep loose rocks a few metres back from the edge of play.
   const outside = (x: number, z: number) => bounds(x, z) - 6;
 
   // The ground paint is added in holes/index.ts, so tests can load a hole without it.
@@ -453,6 +453,7 @@ export function golfHole(plan: Plan) {
     routes: plan.routes,
     shore,
     hazard: plan.hazard,
+    bounds,
     drop: plan.drop,
     haze: plan.haze,
     time: plan.time,

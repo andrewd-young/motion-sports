@@ -148,6 +148,8 @@ export interface HoleMap {
     kind: 'fairway' | 'green' | 'sand' | 'cliff' | 'sandstone' | 'lava' | 'snow' | 'water';
     outline: readonly number[];
   }[];
+  // Outlines of the same form around everything in bounds.
+  course: (readonly number[])[];
   // Trees as x, z, radius and so on.
   trees: readonly number[];
 }

@@ -109,9 +109,9 @@ export function golfPlay(
   // The spray goes about 1.5 m up at size 1.
   splash?: (x: number, z: number, size: number) => void,
 ) {
-  const { venue, pin, routes, hazard, drop } = hole;
+  const { venue, pin, routes, hazard, bounds, drop } = hole;
   const { x, y, z } = ball.position;
-  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard, drop);
+  const round = golfRound(venue, [x, y, z], pin, routes, wind, hazard, bounds, drop);
   const at = ball.position.clone(),
     rest = new T.Vector3();
   // The camera and the shadows' focus glide between these.
@@ -474,7 +474,7 @@ export function golfPlay(
         if (shot.wet) at.y -= sinking * Math.max(0, seconds - shot.stopped);
         if (before < told && seconds >= told) {
           // It rests in the hole, unless the flagstick is where it would lie.
-          ball.visible = result !== 'water' && (result !== 'holed' || flagOut);
+          ball.visible = !shot.wet && (result !== 'holed' || flagOut);
           changed(result, round);
         }
         if (result !== 'holed' && seconds >= told + (following ? trailing : 0) + pause) address();
