@@ -114,6 +114,56 @@ export function paintedStone(bands: readonly string[]) {
   });
 }
 
+// Zinc-dipped steel: a patchwork of dull crystals, streaked where rain has run.
+export function galvanized() {
+  const size = 512,
+    rand = random('galvanized');
+  return drawn(size, size, (context) => {
+    context.fillStyle = '#a9afb0';
+    context.fillRect(0, 0, size, size);
+    for (let i = 0; i < 2600; i++) {
+      const x = rand() * size,
+        y = rand() * size,
+        r = 6 + 16 * rand();
+      context.fillStyle = `rgb(${rand() < 0.5 ? '96 106 112' : '214 219 218'} / ${0.22 * rand()})`;
+      context.beginPath();
+      for (let k = 0; k < 5; k++) {
+        const a = 1.257 * (k + 0.7 * rand());
+        context.lineTo(x + r * Math.cos(a), y + r * Math.sin(a));
+      }
+      context.fill();
+    }
+    weather(context, rand, size, size, 1.3);
+  });
+}
+
+// The glass of a floodlight: a hot middle in a ridged reflector, and a dim rim.
+export function lens() {
+  const size = 128,
+    half = size / 2;
+  return drawn(size, size, (context) => {
+    const shine = context.createRadialGradient(half, half, 0, half, half, half);
+    shine.addColorStop(0, '#ffffff');
+    shine.addColorStop(0.3, '#fffdf6');
+    shine.addColorStop(0.75, '#dfdccf');
+    shine.addColorStop(1, '#8f8d84');
+    context.fillStyle = shine;
+    context.fillRect(0, 0, size, size);
+    context.strokeStyle = 'rgb(60 62 60 / 28%)';
+    context.lineWidth = 1.5;
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      context.beginPath();
+      context.moveTo(half + 0.32 * half * Math.cos(a), half + 0.32 * half * Math.sin(a));
+      context.lineTo(half + half * Math.cos(a), half + half * Math.sin(a));
+      context.stroke();
+    }
+    context.beginPath();
+    context.arc(half, half, 0.32 * half, 0, 7);
+    context.stroke();
+  });
+}
+
 // Ash for a bat, from the knob at the bottom to the tip. Grain runs its length and meets
 // itself around the back. Bands are where paint goes, as shares of the length.
 export function ash(bands: readonly (readonly [from: number, to: number, color: string])[]) {

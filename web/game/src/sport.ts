@@ -112,8 +112,10 @@ export interface Scene {
   // A reading from the phone of whoever's turn it is, which will have happened this many
   // seconds ago once seen.
   motion: (pose: T.Quaternion, motion: Motion, late: number) => void;
-  // Call once per frame, with the phone's likely pose in it.
-  frame: (delta: number, likely: T.Quaternion | undefined) => void;
+  // Call once per frame, with the phone's likely pose in it. Time is when the frame is for, in
+  // milliseconds on the page's clock. Place what moves by it or by delta, in seconds. The clock
+  // itself runs on unevenly before each frame gets here.
+  frame: (delta: number, likely: T.Quaternion | undefined, time: number) => void;
   // Left out of the game players get. See dev.ts.
   tools?: () => Promise<Tools>;
 }

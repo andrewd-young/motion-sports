@@ -2,6 +2,7 @@ import * as T from 'three';
 import { cloudLight } from './clouds';
 import { crownBase } from './crown';
 import type { Daylight } from './daylight';
+import { hood, type lightLamps } from './lamps';
 import type { Quality } from './quality';
 import { breeze } from './wind';
 import vertexShader from './shaders/fullscreen.vert.glsl?raw';
@@ -10,18 +11,20 @@ import shadow from './shaders/cloudShadow.glsl?raw';
 import crown from './shaders/crown.glsl?raw';
 import fog from './shaders/fog.glsl?raw';
 import marchShader from './shaders/fog.frag.glsl?raw';
+import lampAir from './shaders/lampAir.glsl?raw';
 import filterShader from './shaders/fogBlur.glsl?raw';
 import displayShader from './shaders/display.glsl?raw';
 import enlargeShader from './shaders/enlarge.glsl?raw';
 
 // Draw the scene in linear HDR, then ambient occlusion and temporal filtering,
-// a low-resolution march through sunlit fog, and finally tone mapping. Below full scale, all
-// but the last step have fewer pixels than the screen.
+// low-resolution marches through lamplit and sunlit haze, and finally tone mapping. Below full
+// scale, all but the last step have fewer pixels than the screen.
 export function presentation(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   light: Daylight,
+  lamps: ReturnType<typeof lightLamps>,
   cloudBase?: number,
 ) {
   const size = new T.Vector2();
@@ -97,6 +100,8 @@ export function presentation(
   const source = { value: volume.texture };
   const axis = new T.Vector2();
   const filter = pass(fog + filterShader, { source, axis: { value: axis } });
+  const glow = buffer(),
+    lamplight = pass(fog + hood + lampAir, { ...air, lit: { value: lamps } });
   const localFog = { value: false };
   const display = pass(shadow + fog + displayShader, {
     bankBase: { value: cloudBase ?? 0 },
@@ -106,21 +111,22 @@ export function presentation(
     localFog,
     fogMap: { value: volume.texture },
     radiance: color,
+    lampMap: { value: glow.texture },
   });
+  if (lamps.length)
+    for (const { material } of [lamplight, display]) material.defines.LAMPS = lamps.length;
   if (cloudBase !== undefined) display.material.defines.RIDGE_CLOUDS = 1;
   const picture = buffer();
   picture.texture.minFilter = picture.texture.magFilter = T.LinearFilter;
-  // Both ways to the screen are used in the first frame, so that changing scale later does not
-  // stop to compile a shader.
-  let first = true;
   const enlarge = pass(enlargeShader, { picture: { value: picture.texture } });
   function draw(mesh: T.Mesh, to: T.WebGLRenderTarget | null) {
     renderer.setRenderTarget(to);
     renderer.render(mesh, camera);
   }
 
-  // Time is in milliseconds.
-  return (time: number, { scale }: Quality) => {
+  // Time is in milliseconds. `everyWay` uses both ways to the screen, so that changing scale
+  // later does not stop to compile a shader.
+  return (time: number, { scale }: Quality, everyWay = false) => {
     renderer.getDrawingBufferSize(size).multiplyScalar(scale).round();
     share.value = scale;
     // Fog is as fine on the screen at any scale.
@@ -150,7 +156,11 @@ export function presentation(
     color.value = resolved.texture;
     [history, resolved] = [resolved, history];
 
-    // Byte targets cannot hold depth in metres, so they get only analytic haze.
+    if (lamps.length) {
+      glow.setSize(Math.ceil(size.x / cell.value), Math.ceil(size.y / cell.value));
+      draw(lamplight, glow);
+    }
+    // Byte targets cannot hold depth in metres, so they get only analytic sunlit haze.
     solidDepth.value = light.shadow.map?.depthTexture ?? null;
     localFog.value = hdr && !!solidDepth.value && breeze.hazeDensity.value > 0;
     if (localFog.value) {
@@ -166,12 +176,12 @@ export function presentation(
       source.value = scratch.texture;
       draw(filter, volume);
     }
-    if (scale < 1 || first) {
+    renderer.toneMappingExposure = light.exposure.value;
+    if (scale < 1 || everyWay) {
       picture.setSize(size.x, size.y);
       draw(display, picture);
       draw(enlarge, null);
     }
-    if (scale === 1 || first) draw(display, null);
-    first = false;
+    if (scale === 1 || everyWay) draw(display, null);
   };
 }

@@ -22,10 +22,8 @@ void main(){
   vec3 lit=vec3(0.);
   float transmission=1.;
   for(int i=0;i<steps;i++){
-    vec3 edge=abs(uvz-.5);
-    float fade=smoothstep(.39,.49,max(max(edge.x,edge.y),edge.z));
-    float visible=mix(texture(solidDepth,uvz),1.,fade);
-    lit+=transmission*visible*throughCrown(uvz.xy,p.y)*cloudSun(p);
+    float visible=mix(texture(solidDepth,uvz),1.,beyondShadow(uvz));
+    lit+=transmission*visible*throughCrown(uvz,p.y)*cloudSun(p);
     transmission*=decay;
     p+=stepWorld;
     uvz+=delta;

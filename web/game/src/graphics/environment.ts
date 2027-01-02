@@ -3,6 +3,8 @@ import { crags } from './crags';
 import { daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
+import { lightLamps } from './lamps';
+import { lighting } from './lighting';
 import { picturesReady } from './picture';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
@@ -20,12 +22,36 @@ import { breeze } from './wind';
 export interface Weather {
   // Minutes past midnight.
   time: number;
+  // Degrees to swing the sun's path clockwise, to put a sunrise or sunset where it looks best.
+  // Without it the sun rises near -Z and sets midway between -X and +Z.
+  sunTurn?: number;
   // Fog extinction per metre. 0.0004 is a clear day and 0.01 is a misty morning.
   haze: number;
   // 0 is a clear sky and 1 is overcast.
   clouds: number;
   // A second, shallow bank of cloud between ridges. Metres above the venue datum.
   cloudBase?: number;
+}
+
+// Show everything while drawing, hidden or out of view. The first draw of a material holds the
+// page up for a tenth of a second, which must not happen as a ball is struck.
+function revealed(scene: T.Scene, draw: () => void) {
+  const before: [T.Object3D, boolean, boolean][] = [];
+  scene.traverse((object) => {
+    // A light more or less would make every material different.
+    if (object instanceof T.Light) return;
+    before.push([object, object.visible, object.frustumCulled]);
+    object.visible = true;
+    object.frustumCulled = false;
+  });
+  try {
+    draw();
+  } finally {
+    for (const [object, visible, culled] of before) {
+      object.visible = visible;
+      object.frustumCulled = culled;
+    }
+  }
 }
 
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
@@ -35,14 +61,15 @@ export async function environment(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, haze, clouds, cloudBase }: Weather,
+  { time, sunTurn, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
-  const light = daylight(scene, time, haze);
+  const light = daylight(scene, time, haze, sunTurn);
+  const lamps = lightLamps(scene, venue.lamps ?? [], lighting(time).lamps);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
   addRocks(scene, venue, turf.material);
@@ -55,7 +82,7 @@ export async function environment(
   const plants = plantGarden(scene, solid, light);
   const trees = plantTrees(scene, solid, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light, cloudBase);
+  const present = presentation(renderer, scene, camera, light, lamps, cloudBase);
   await picturesReady();
 
   const { left, right, far, near } = venue.area;
@@ -106,6 +133,10 @@ export async function environment(
       // From head height at the focus, clear of the player.
       reflect(above.copy(focus).setY(focus.y + 1.5));
       streams?.reflect(renderer);
+      revealed(scene, () => {
+        water?.update(0, true);
+        present(now, quality, true);
+      });
     }
     shaded = true;
     water?.update(seconds, all || !turn);

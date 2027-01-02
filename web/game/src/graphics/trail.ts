@@ -64,7 +64,11 @@ export function flightTrail(scene: T.Scene, step: number) {
     side: T.DoubleSide,
   };
   const line = new T.Mesh(
-    new T.BufferGeometry(),
+    // Something to draw before the first flight, so that one does not wait for the shaders.
+    new T.BufferGeometry()
+      .setAttribute('position', new T.Float32BufferAttribute(9, 3))
+      .setAttribute('along', new T.Float32BufferAttribute(9, 3))
+      .setAttribute('side', new T.Float32BufferAttribute(3, 1)),
     new T.ShaderMaterial({ ...material, depthWrite: false }),
   );
   // Haze goes by depth, so without this the line would be as hazy as whatever is behind it.

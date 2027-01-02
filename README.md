@@ -93,7 +93,8 @@ A deploy restarts the server, which pauses every game for a few seconds.
 ## Baseball
 
 Pick Baseball, or open `/?sport=derby`. Everyone gets the same six pitches, and the batter changes
-after each one. Someone who joins late bats from the pitch the others have got to.
+after each one. Someone who joins late bats from the pitch the others have got to. It opens at night,
+then in the afternoon, then at sunset, and so on each time.
 
 Tap I'm ready, grip the phone securely with both hands, stand side-on and point the top of the phone
 across the plate, where you would meet the ball. Hold still until Bat back appears. That sets which way
@@ -192,7 +193,8 @@ Next hole, on the phone or the scorecard, goes on through the nine holes and kee
 the last comes the total, then a new round. Nine holes start from the one picked and come back around to it.
 
 Hole 1 opens by default. A hole's name in the game's address opens it instead, as in
-`?hole=lone-island`:
+`?hole=lone-island`. Add `time` to see any hole at another hour from 5:30 to 20:30, or baseball until
+21:30, as in `?hole=horseshoe-bay&time=06:30` or `?sport=derby&time=21:30`.
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |

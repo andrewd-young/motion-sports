@@ -2,6 +2,7 @@ import type { Action } from 'shared/golf/messages';
 import { shortPar, toPar } from 'shared/golf/words';
 import { usualHaze } from './graphics/daylight';
 import type { Scene, Sport, SportContext } from './sport';
+import { askedTime } from './time';
 import { golfGame } from './venues/golfGame';
 import { golfMatch, type Match } from './venues/golfMatch';
 import { golfMenu } from './venues/golfMenu';
@@ -133,7 +134,8 @@ export function golf(context: SportContext): Sport {
     return {
       venue: hole.venue,
       weather: {
-        time: hole.time ?? 8 * 60 + 30,
+        time: askedTime() ?? hole.time ?? 8 * 60 + 30,
+        sunTurn: hole.sunTurn,
         haze: hole.haze ?? usualHaze,
         clouds: hole.clouds ?? 0.2,
         cloudBase: hole.cloudBase,

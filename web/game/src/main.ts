@@ -101,6 +101,9 @@ function leave(query: Record<string, string>, loading: NonNullable<State['loadin
   link.show({ loading } satisfies State);
   save();
   const to = new URL(address.pathname, address);
+  // An hour that was asked for lasts.
+  const time = address.searchParams.get('time');
+  if (time) to.searchParams.set('time', time);
   for (const [name, value] of Object.entries(query)) to.searchParams.set(name, value);
   location.replace(to);
 }
@@ -266,7 +269,7 @@ renderer.setAnimationLoop((time) => {
     touring = built.touring();
     tell();
   }
-  built.frame(delta, link.predict(game.who()?.slot ?? -1, time));
+  built.frame(delta, link.predict(game.who()?.slot ?? -1, time), time);
   const draw = (at: number) => {
     scenery.draw(at, focus, built.hands, built.next());
   };

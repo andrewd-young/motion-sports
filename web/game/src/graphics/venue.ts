@@ -1,3 +1,4 @@
+import type { Lamp } from './lamps';
 import type { Tree } from './trees';
 import type { Plant } from './plants';
 
@@ -56,6 +57,8 @@ export interface Venue {
   waterline?: (x: number, z: number) => number;
   // Where distant stands of pines may grow beyond the detailed trees.
   treeLine?: (x: number, z: number) => boolean;
+  // Electric lights, on at dusk.
+  lamps?: Lamp[];
   trees: Tree[];
   plants: Plant[];
   // GLSL that chooses a turf for each surface. See ground.glsl.

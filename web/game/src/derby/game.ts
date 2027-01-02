@@ -1,10 +1,13 @@
 import type { Action, BatState, Call } from 'shared/derby/messages';
 import * as T from 'three';
+import { lighting } from '../graphics/lighting';
 import { random } from '../graphics/random';
 import { flightTrail } from '../graphics/trail';
 import { keep, kept } from '../keep';
 import type { Player } from '../party';
 import type { Scene, Sport, SportContext } from '../sport';
+import { askedTime } from '../time';
+import { nextHour } from './hours';
 import { derbyHud, feet, type Phase } from './hud';
 import { derbyMatch, type DerbyMatch, type Match } from './match';
 import { park } from './park';
@@ -94,7 +97,14 @@ function derbyGame(
   { scene, camera, focus, party, send, changed, advance, splash, lined, note }: SportContext,
   match: DerbyMatch,
 ) {
-  const { venue, machine, ball, bat, fans, sparks, target } = park(scene);
+  // A game that goes on after a reload does so at the same hour.
+  const before = match.match.stage === 'lobby' ? null : (kept('hour') as number | null),
+    hour = askedTime(21.5 * 60) ?? before ?? nextHour();
+  keep('hour', hour);
+  const { venue, machine, turnBeacon, ball, bat, fans, sparks, target } = park(
+    scene,
+    lighting(hour).lamps,
+  );
   const trail = flightTrail(scene, step),
     swing = batSwing(),
     hud = derbyHud();
@@ -362,8 +372,8 @@ function derbyGame(
   resetBat();
   // Follow the ball. It leaves the bat at once and at its true speed, and slows only where it
   // just clears the wall or just does not.
-  function fly(shot: NonNullable<typeof flight>, seconds: number) {
-    const time = now() - struck,
+  function fly(shot: NonNullable<typeof flight>, seconds: number, time: number) {
+    const since = time - struck,
       gone = away(),
       moving = flown < shot.stopped;
     const close = shot.margin !== undefined && Math.abs(shot.margin) < 5,
@@ -382,7 +392,7 @@ function derbyGame(
       .slerp(spun.fromArray(shot.turns, 4 * i + 4), flown / step - i);
     const { x, y, z } = ball.position;
     if (moving && flown >= shot.stopped) {
-      rested = now();
+      rested = time;
       if (shot.wet) splash(x, z, 3.5);
     }
     // Larger than life, to stay in sight from far behind.
@@ -390,7 +400,7 @@ function derbyGame(
     ball.scale.setScalar(size);
     ball.position.y += size - radius;
     ball.visible = !shot.wet || flown < shot.stopped;
-    trail.update(flown < shot.stopped ? flown : shot.stopped + now() - rested, size - radius);
+    trail.update(flown < shot.stopped ? flown : shot.stopped + time - rested, size - radius);
 
     // From behind and a little above, so the bay and the skyline stay in view. Stop
     // short of the wall and rise, to look out over the edge.
@@ -408,11 +418,11 @@ function derbyGame(
     look.set(x + (x / reach) * 9, Math.max(y, -6) + 0.4, z + (z / reach) * 9);
     gaze.lerp(look, 1 - Math.exp(-9 * seconds));
     // A short knock on contact.
-    const knock = 0.02 * Math.exp(-time * 16);
+    const knock = 0.02 * Math.exp(-since * 16);
     camera.lookAt(
       look
         .copy(gaze)
-        .add(wanted.set(Math.sin(time * 95), Math.cos(time * 80), 0).multiplyScalar(4 * knock)),
+        .add(wanted.set(Math.sin(since * 95), Math.cos(since * 80), 0).multiplyScalar(4 * knock)),
     );
     focus.set(x, Math.max(0, venue.height(x, z)), z);
     if (phase === 'flight') hud.distance(gone);
@@ -440,7 +450,7 @@ function derbyGame(
 
   const shown: Scene = {
     venue,
-    weather: { time: 17 * 60 + 40, haze: 0.0006, clouds: 0.19 },
+    weather: { time: hour, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
     take(entry) {
@@ -515,14 +525,15 @@ function derbyGame(
         if (contact) strike(contact.error, contact.speed, contact, Math.max(0, late));
       }
     },
-    frame(delta, likely) {
-      const time = now(),
+    frame(delta, likely, at) {
+      const time = at / 1000,
         seconds = Math.min(0.1, delta);
       // Ended early.
       if (match.match.stage !== 'play' && phase !== 'rest') clear();
       // Nobody comes to watch practice.
       fans.show(!practising());
       fans.update(seconds);
+      turnBeacon(seconds);
       sparks.update(seconds);
       // The phone is told again now and then, in case a message was lost.
       age += delta;
@@ -585,11 +596,12 @@ function derbyGame(
           }
         }
       } else if (phase === 'flight' && flight) {
-        fly(flight, seconds);
+        // Only from the strike on, which came part way through the first frame.
+        fly(flight, T.MathUtils.clamp(time - started, 0, seconds), time);
         machine.feed(time - plate + pitch().duration, left, ball);
         if (flown >= flight.called && pending) finish(pending, ...met);
       } else if (phase === 'result') {
-        if (flight) fly(flight, seconds);
+        if (flight) fly(flight, seconds, time);
         else if (passing) pitchAt(time - plate, pitch().duration, ball.position);
         // Longer for a home run, to see the fireworks.
         // A long roll need not hold up the next pitch.

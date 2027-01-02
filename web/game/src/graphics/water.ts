@@ -101,9 +101,17 @@ export async function fillWater(
       skyHorizon: light.uniforms.horizon.value,
     },
   });
+  const look = looks[water.look];
+  // Light enough for dim turf would make the water's own color glow, so give the extra back.
+  const own = (color: string) =>
+    '#' + new T.Color(color).multiplyScalar(1 / light.lift.value).getHexString();
   surface.setPreset({
     windDirDeg: T.MathUtils.radToDeg(Math.atan2(wind.y, wind.x)),
-    ...looks[water.look],
+    ...look,
+    deep: own(look.deep),
+    shallow: own(look.shallow),
+    // A low sun glances off. Shining through the waves, its yellow would turn them green.
+    ...('scatter' in look && { scatter: look.scatter * (1 - light.low.value) }),
   });
   // Drawn before other see-through things, which would vanish behind it.
   surface.mesh.renderOrder = -1;

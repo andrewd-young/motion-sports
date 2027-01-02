@@ -4,6 +4,7 @@ import { random } from '../graphics/random';
 import { bursts } from './bursts';
 import { coast, light, sea } from './coast';
 import { crowd, type Seat } from './crowd';
+import { floodlights } from './floodlights';
 import { lighthouse } from './lighthouse';
 import { ash, boards, tape } from './materials';
 import { merged } from './merged';
@@ -11,13 +12,13 @@ import { pitcher } from './pitcher';
 import { fence, wallHeight } from './rules';
 import { barrel, batProfile } from './swing';
 
-export function park(scene: T.Scene) {
+// Lamps is how far up the electric lights are, from 0 to 1.
+export function park(scene: T.Scene, lamps: number) {
   const venue = coast();
   const cube = new T.BoxGeometry();
   const material = (color: number) => new T.MeshStandardMaterial({ color });
   const white = material(0xfff5df),
     red = material(0xe63724),
-    navy = material(0x122e49),
     gold = material(0xffbe16);
   function box(
     mat: T.Material,
@@ -105,8 +106,7 @@ export function park(scene: T.Scene) {
   }
   scene.add(merged(frame));
   // Stack the benches into the rising ground behind the foul lines.
-  const cedar = new T.MeshStandardMaterial({ color: 0xa98a68, map: boards(6), roughness: 0.9 }),
-    timber = material(0x4a3b2e);
+  const cedar = new T.MeshStandardMaterial({ color: 0xa98a68, map: boards(6), roughness: 0.9 });
   const seats: Seat[] = [],
     rand = random('seats');
   for (const side of [-1, 1]) {
@@ -135,14 +135,10 @@ export function park(scene: T.Scene) {
         ]);
       }
     }
-    // Floodlight towers at the ends of the stands.
-    const x = side * 74,
-      z = -79;
-    box(timber, x, 9, z, 0.42, 18, 0.42);
-    box(navy, x, 18, z, 6.5, 2.8, 0.5);
-    for (let i = -2; i <= 2; i++)
-      for (const h of [17.4, 18.6]) box(white, x + i * 1.2, h, z + 0.28, 1, 1, 0.28);
   }
+  const lights = floodlights(venue.height, lamps);
+  scene.add(lights.towers);
+  venue.lamps = lights.lamps;
   // Sailboats moored off the point, each swung its own way.
   const boat = sailboat();
   for (const [x, z, yaw] of [
@@ -156,7 +152,7 @@ export function park(scene: T.Scene) {
     moored.rotation.y = yaw;
     scene.add(moored);
   }
-  const beacon = lighthouse();
+  const { group: beacon, turn: turnBeacon } = lighthouse(lamps);
   beacon.position.set(light[0], venue.height(...light) - 0.3, light[1]);
   // Its door and windows look toward the field.
   beacon.rotation.y = Math.atan2(-light[0], -light[1]);
@@ -214,6 +210,7 @@ export function park(scene: T.Scene) {
   return {
     venue,
     machine,
+    turnBeacon,
     bat,
     ball,
     fans: crowd(scene, seats),
