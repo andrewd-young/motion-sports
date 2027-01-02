@@ -203,7 +203,7 @@ export function coast(): Venue {
         smooth(60, 20, z) *
         smooth(150, 130, Math.abs(x)),
     },
-    treeLine: (x, z) => shore(x, z) > 20 && height(x, z) > 16,
+    treeLine: (x, z) => shore(x, z) > 20 && height(x, z) > 16 && bank(x, z).edge > 4,
   };
 
   const rand = random('breakwater woods');
