@@ -200,13 +200,7 @@ function lineAt(lines: number[], first: number, last: number, x: number) {
 // How much of the sun and of the sky the land leaves to each point of its grid, from 0
 // to 1. The shadow map only covers the player, so hills and walls shade each other here.
 // Worked out for every third line and spread between them, as shade on this scale is soft.
-function landLight(
-  columns: number[],
-  rows: number[],
-  positions: number[],
-  area: Area,
-  sun: T.Vector3,
-) {
+function landLight(columns: number[], rows: number[], positions: number[], area: Area) {
   const every = 3,
     wide = columns.length;
   const x0 = columns.indexOf(area.left),
@@ -233,45 +227,60 @@ function landLight(
       steepest = Math.max(steepest, (top(x + dx * d, z + dz * d) - y) / d);
     return steepest;
   };
-  const flat = Math.hypot(sun.x, sun.z),
-    height = sun.y / flat;
   const w = Math.ceil(wide / every) + 1,
-    h = Math.ceil(rows.length / every) + 1;
-  const coarse = new Float32Array(w * h * 2);
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const column = Math.min(i * every, wide - 1),
-        row = Math.min(j * every, rows.length - 1);
-      const x = columns[column],
-        z = rows[row],
-        y = positions[3 * (row * wide + column) + 1] + 0.3;
-      const shade = rise(x, y, z, sun.x / flat, sun.z / flat, 700);
-      // Skylight is lost up to the skyline on each side.
-      let sky = 0;
-      for (let k = 0; k < 6; k++) {
-        const s = rise(x, y, z, Math.cos(k * 1.047), Math.sin(k * 1.047), 60);
-        sky += 1 / (1 + s * s) / 6;
+    h = Math.ceil(rows.length / every) + 1,
+    land = positions.length / 3;
+  function spread(measure: (x: number, y: number, z: number) => number) {
+    const coarse = new Float32Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const column = Math.min(i * every, wide - 1),
+          row = Math.min(j * every, rows.length - 1);
+        coarse[j * w + i] = measure(
+          columns[column],
+          positions[3 * (row * wide + column) + 1] + 0.3,
+          rows[row],
+        );
       }
-      coarse[(j * w + i) * 2] = 1 - T.MathUtils.smoothstep(shade, height * 0.93, height * 1.07);
-      coarse[(j * w + i) * 2 + 1] = sky;
+    const result = new Float32Array(land);
+    for (let n = 0; n < land; n++) {
+      // Extra vertices of fine cells come after the grid and find their place by position.
+      const i = n < wide * rows.length ? n % wide : lineAt(columns, x0, x1, positions[3 * n]),
+        j =
+          n < wide * rows.length
+            ? Math.floor(n / wide)
+            : lineAt(rows, z0, z1, positions[3 * n + 2]);
+      const a = Math.floor(i / every),
+        b = Math.floor(j / every),
+        u = i / every - a,
+        v = j / every - b,
+        p = b * w + a;
+      result[n] =
+        (coarse[p] * (1 - u) + coarse[p + 1] * u) * (1 - v) +
+        (coarse[p + w] * (1 - u) + coarse[p + w + 1] * u) * v;
     }
-  const result = new Float32Array((positions.length / 3) * 2);
-  for (let n = 0; n < positions.length / 3; n++) {
-    // Extra vertices of fine cells come after the grid and find their place by position.
-    const i = n < wide * rows.length ? n % wide : lineAt(columns, x0, x1, positions[3 * n]),
-      j =
-        n < wide * rows.length ? Math.floor(n / wide) : lineAt(rows, z0, z1, positions[3 * n + 2]);
-    const a = Math.floor(i / every),
-      b = Math.floor(j / every),
-      u = i / every - a,
-      v = j / every - b,
-      p = (b * w + a) * 2;
-    for (let c = 0; c < 2; c++)
-      result[2 * n + c] =
-        (coarse[p + c] * (1 - u) + coarse[p + 2 + c] * u) * (1 - v) +
-        (coarse[p + 2 * w + c] * (1 - u) + coarse[p + 2 * w + 2 + c] * u) * v;
+    return result;
   }
-  return result;
+  return {
+    sun({ x: east, y: up, z: south }: T.Vector3) {
+      const flat = Math.hypot(east, south),
+        height = up / flat;
+      return spread((x, y, z) => {
+        const shade = rise(x, y, z, east / flat, south / flat, 700);
+        return 1 - T.MathUtils.smoothstep(shade, height * 0.93, height * 1.07);
+      });
+    },
+    // Skylight is lost up to the skyline on each side.
+    sky: () =>
+      spread((x, y, z) => {
+        let sky = 0;
+        for (let k = 0; k < 6; k++) {
+          const s = rise(x, y, z, Math.cos(k * 1.047), Math.sin(k * 1.047), 60);
+          sky += 1 / (1 + s * s) / 6;
+        }
+        return sky;
+      }),
+  };
 }
 // Fine cells are split this many times each way, to about 9 cm.
 const splits = 8;
@@ -289,7 +298,7 @@ interface Tile {
   errors: number[];
   box: T.Box3;
 }
-function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
+function terrain({ area, height, fine }: Venue, sun: T.Vector3) {
   const columns = gridLines(area.left, area.right),
     rows = gridLines(area.far, area.near);
   const positions: number[] = [];
@@ -355,8 +364,12 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
   whole.setIndex(tiles.flat());
   whole.computeVertexNormals();
   const normals = Array.from(whole.getAttribute('normal').array),
-    lights = Array.from(landLight(columns, rows, positions, area, sun)),
-    land = positions.length / 3;
+    shade = landLight(columns, rows, positions, area),
+    sunlit = shade.sun(sun),
+    lights = Array.from(shade.sky()).flatMap((sky, n) => [sunlit[n], sky]),
+    land = positions.length / 3,
+    // The land each point of a skirt hangs from.
+    hung: number[] = [];
 
   // Every merge-th line of a tile, and always its last.
   const lines = (first: number, last: number, merge: number) => {
@@ -447,6 +460,7 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
       positions.push(positions[3 * k], positions[3 * k + 1] - deep, positions[3 * k + 2]);
       normals.push(normals[3 * k], normals[3 * k + 1], normals[3 * k + 2]);
       lights.push(lights[2 * k], lights[2 * k + 1]);
+      hung.push(k);
       hems.set(k, index);
       return index;
     };
@@ -479,7 +493,7 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
     normal: new T.Float32BufferAttribute(normals, 3),
     landLight: new T.Float32BufferAttribute(lights, 2),
   };
-  return levels.map((indices, n) => {
+  const pieces = levels.map((indices, n): Tile => {
     const box = new T.Box3(),
       point = new T.Vector3();
     for (const i of indices[0]) box.expandByPoint(point.fromArray(positions, 3 * i));
@@ -499,6 +513,17 @@ function terrain({ area, height, fine }: Venue, sun: T.Vector3): Tile[] {
       }),
     };
   });
+  return {
+    tiles: pieces,
+    // Light the land from where the sun is now.
+    relight(this: void, sun: T.Vector3) {
+      const { landLight } = attributes,
+        sunlit = shade.sun(sun);
+      for (let n = 0; n < landLight.count; n++)
+        landLight.setX(n, sunlit[n < land ? n : hung[n - land]]);
+      landLight.needsUpdate = true;
+    },
+  };
 }
 
 export async function ground(scene: T.Scene, venue: Venue, light: Daylight) {
@@ -591,7 +616,8 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
     polygonOffsetFactor: 0.5,
     polygonOffsetUnits: 2,
   });
-  const tiles = terrain(venue, light.dir).map((tile) => {
+  const { tiles: pieces, relight } = terrain(venue, light.dir);
+  const tiles = pieces.map((tile) => {
     const mesh = new T.Mesh(tile.levels[0], material),
       first = new T.Mesh(tile.levels[0], depthOnly);
     mesh.receiveShadow = true;
@@ -605,9 +631,10 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
     material,
     // Every tile shares its vertices.
     geometry: tiles[0].levels[0],
+    relight,
     // Draw each tile as simply as looks the same from here. Focal is the pixels that a metre
     // covers from a metre away.
-    update(focal: number) {
+    update(this: void, focal: number) {
       for (const tile of tiles) {
         const allowed = (tolerance * tile.box.distanceToPoint(viewer)) / focal;
         let level = merges.length - 1;

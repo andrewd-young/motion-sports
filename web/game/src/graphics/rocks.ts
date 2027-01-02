@@ -3,10 +3,11 @@ import { noise, random } from './random';
 import type { Venue } from './venue';
 
 // The loose stone and the cliff share their scans, shadows and swash. Bake the fragments
-// together in world space so they take one draw and no new material or texture.
+// together in world space so they take one draw and no new material or texture. Returns how to
+// light them again once the land has been.
 export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
   const { area, rock, height, waterline } = venue;
-  if (!rock) return;
+  if (!rock) return undefined;
   const { left, right, far, near } = area;
   const rand = random(`outcrops ${rock.scan} ${left} ${far}`);
   const boulder = new T.IcosahedronGeometry(1, 1).getAttribute('position'),
@@ -28,7 +29,9 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
     return row * wide + column;
   }
   const vertices: number[] = [],
-    light: number[] = [];
+    light: number[] = [],
+    // The land that each corner takes its light from.
+    from: number[] = [];
   const local = new T.Vector3(),
     tilt = new T.Euler(),
     rotation = new T.Quaternion();
@@ -53,6 +56,7 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
       local.multiplyScalar(radius * (0.87 + 0.23 * chip)).applyQuaternion(rotation);
       vertices.push(x + local.x, floor + local.y, z + local.z);
       const exposed = T.MathUtils.smoothstep(local.y / radius, -0.5, 0.5);
+      from.push(land);
       light.push(sun, sky * (0.45 + 0.48 * exposed), wet ? 0.5 + 0.24 * exposed : 1);
     }
   }
@@ -105,6 +109,7 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
         for (const k of [j, j + 1, j + 4, j + 4, j + 1, j + 5]) {
           vertices.push(panel[k * 3], panel[k * 3 + 1], panel[k * 3 + 2]);
           const gap = k % 4 === 0 || k % 4 === 3 || k < 4 || k >= 12;
+          from.push(i);
           light.push(landLight.getX(i), landLight.getY(i) * (gap ? 0.55 : 1), gap ? 0.66 : 1);
         }
       }
@@ -165,12 +170,17 @@ export function addRocks(scene: T.Scene, venue: Venue, turf: T.Material) {
     }
   }
 
-  if (!vertices.length) return;
+  if (!vertices.length) return undefined;
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('landLight', new T.Float32BufferAttribute(light, 3));
+  const baked = new T.Float32BufferAttribute(light, 3);
+  geometry.setAttribute('landLight', baked);
   geometry.computeVertexNormals();
   const mesh = new T.Mesh(geometry, turf);
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
+  return () => {
+    from.forEach((land, n) => baked.setX(n, landLight.getX(land)));
+    baked.needsUpdate = true;
+  };
 }

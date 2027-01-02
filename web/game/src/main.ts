@@ -47,6 +47,7 @@ let snapshot = () => still;
 // Set once the scenery is ready. Nothing is sent or splashed before then.
 let send: ReturnType<typeof phone>['show'] = () => undefined;
 let test: ReturnType<typeof phone>['test'] = () => undefined;
+let relight: (time: number) => () => void = () => () => undefined;
 let splash: Awaited<ReturnType<typeof environment>>['splash'] = undefined;
 // A phone that was here needs no code. It is back once the scenery is ready.
 const showCode = joinCode(document.querySelector('#join')!);
@@ -79,9 +80,44 @@ const game: Sport = await create({
   splash: (...where) => {
     splash?.(...where);
   },
+  relight: (time) => relight(time),
 });
 const scenery = await environment(renderer, scene, camera, game.venue, game.weather);
 splash = scenery.splash;
+// Hold a picture of the old light over the page while the new is worked out, then fade it away.
+relight = (time) => {
+  const old = document.createElement('canvas');
+  old.id = 'dissolve';
+  old.width = canvas.width;
+  old.height = canvas.height;
+  // The canvas is empty between frames.
+  scenery.draw(performance.now(), focus, game.hands, game.next());
+  old.getContext('2d')!.drawImage(canvas, 0, 0);
+  canvas.after(old);
+  let rate = 1,
+    fade: Animation | undefined;
+  const paint = (then: () => void) => requestAnimationFrame(() => setTimeout(then));
+  paint(() => {
+    scenery.setTime?.(time);
+    // The first frame after is slow.
+    paint(() => {
+      paint(() => {
+        fade = old.animate(
+          { opacity: [1, 0] },
+          { duration: 3000, easing: 'ease-in-out', fill: 'forwards' },
+        );
+        fade.playbackRate = rate;
+        fade.onfinish = () => {
+          old.remove();
+        };
+      });
+    });
+  });
+  return () => {
+    rate = 8;
+    fade?.updatePlaybackRate(rate);
+  };
+};
 
 const readings = document.querySelector<HTMLElement>('#phone')!,
   shot = document.querySelector<HTMLElement>('#shot')!;

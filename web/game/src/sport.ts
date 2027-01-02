@@ -17,6 +17,10 @@ export interface SportContext {
   // Wait for this before building a venue, which holds the page up.
   painted: Promise<void>;
   splash: (x: number, z: number, size: number) => void;
+  // Dissolve to another time of day, in minutes past midnight. Ask for `changes` in the weather.
+  // Anything the sport lights itself can change right after, out of sight. Returns how to
+  // hurry it along, for when the camera cuts.
+  relight: (time: number) => () => void;
 }
 export interface Sport {
   venue: Venue;

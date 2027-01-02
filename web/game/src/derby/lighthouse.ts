@@ -40,8 +40,7 @@ void main(){
 
 // A working light: painted stone, a railed gallery, a glazed lantern and a keeper's cottage.
 // Its foot is at the origin.
-// Level is how bright its light is, from 0 to 1.
-export function lighthouse(level: number) {
+export function lighthouse() {
   const group = new T.Group();
   const matte = (color: number, roughness = 0.85) =>
     new T.MeshStandardMaterial({ color, roughness });
@@ -51,15 +50,7 @@ export function lighthouse(level: number) {
     dark = matte(0x1a2228, 0.35),
     slate = matte(0x4b5358),
     // Panes with someone home.
-    lit =
-      level > 0
-        ? new T.MeshStandardMaterial({
-            color: 0x1a2228,
-            emissive: 0xff9a3c,
-            emissiveIntensity: 0.9 * level,
-            roughness: 0.35,
-          })
-        : dark;
+    lit = new T.MeshStandardMaterial({ color: 0x1a2228, emissive: 0xff9a3c, roughness: 0.35 });
   function add(geometry: T.BufferGeometry, material: T.Material, x = 0, y = 0, z = 0) {
     const mesh = new T.Mesh(geometry, material);
     mesh.position.set(x, y, z);
@@ -124,7 +115,6 @@ export function lighthouse(level: number) {
   const lens = new T.MeshStandardMaterial({
     color: 0xc9d2cc,
     emissive: 0xffc46a,
-    emissiveIntensity: 5 * level,
     roughness: 0.2,
   });
   add(new T.SphereGeometry(0.62, 20, 14).scale(1, 1.35, 1), lens, 0, tall + 2.55);
@@ -188,7 +178,6 @@ export function lighthouse(level: number) {
   cottage.rotation.y = 1.25;
   group.add(cottage);
   merged(group);
-  if (level <= 0) return { group, turn() {} };
 
   // The glow around the lantern. A ball of it stands in front from every side.
   const glow = glowing(0, 0xffc074, '.22*pow(depth,5.)+.9*pow(depth,40.)'),
@@ -198,17 +187,26 @@ export function lighthouse(level: number) {
   const shaft = new T.CylinderGeometry(6.5, 0.6, reach, 40, 1, true)
       .rotateX(Math.PI / 2)
       .translate(0, 0, reach / 2 + 1.5),
-    haze = glowing(0.16 * level, 0xffdca6, 'depth*depth*pow(max(0.,1.-along),1.6)/(1.+3.*along)'),
+    haze = glowing(0, 0xffdca6, 'depth*depth*pow(max(0.,1.-along),1.6)/(1.+3.*along)'),
     beams = new T.Group();
   haze.side = T.DoubleSide;
   beams.add(new T.Mesh(shaft, haze), new T.Mesh(shaft.clone().rotateY(Math.PI), haze));
   beams.position.y = halo.position.y;
   group.add(halo, beams);
+  let level = 0;
   function turn(seconds: number) {
     beams.rotation.y = (beams.rotation.y + (seconds * 2 * Math.PI) / round) % (2 * Math.PI);
     // It flashes as a beam passes over the field.
     glow.uniforms.strength.value = level * (0.5 + 0.7 * Math.cos(beams.rotation.y) ** 30);
   }
-  turn(0);
-  return { group, turn };
+  // Level is how bright its light is, from 0 to 1.
+  function dim(to: number) {
+    level = to;
+    halo.visible = beams.visible = level > 0;
+    lit.emissiveIntensity = 0.9 * level;
+    lens.emissiveIntensity = 5 * level;
+    haze.uniforms.strength.value = 0.16 * level;
+    turn(0);
+  }
+  return { group, turn, dim };
 }

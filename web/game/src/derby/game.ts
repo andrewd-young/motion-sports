@@ -31,15 +31,15 @@ export async function derby({
   send,
   test: feed,
   splash,
+  relight,
   phoneHere,
 }: SportContext): Promise<Sport> {
   await painted;
   document.title = 'Home Run Derby · Motion Sports';
-  const hour = askedTime(21.5 * 60) ?? nextHour();
-  const { venue, machine, turnBeacon, ball, bat, fans, sparks, target } = park(
-    scene,
-    lighting(hour).lamps,
-  );
+  const asked = askedTime(21.5 * 60);
+  let hour = asked ?? nextHour();
+  const { venue, machine, turnBeacon, dim, ball, bat, fans, sparks, target } = park(scene);
+  dim(lighting(hour).lamps);
   const trail = flightTrail(scene, step),
     swing = batSwing();
   const hud = derbyHud();
@@ -126,6 +126,21 @@ export async function derby({
       'Pitch',
     );
   }
+  // When the sky changes after a round, and when the camera moves again once it has.
+  let changes = 0,
+    moves = Infinity,
+    changing = false,
+    hurry = () => {};
+  // Each round has the next time of day.
+  function moveOn() {
+    changing = false;
+    moves = now();
+    if (asked !== undefined) return;
+    moves += 4;
+    hour = nextHour(hour);
+    hurry = relight(hour);
+    dim(lighting(hour).lamps);
+  }
   let released = false;
   function pitchBall() {
     released = swingSent = false;
@@ -139,6 +154,9 @@ export async function derby({
     showCode(false);
     if (phase === 'intro' || phase === 'final') {
       results.length = 0;
+      // Too soon to have seen it change.
+      if (changing) moveOn();
+      hurry();
       ready();
     } else if (phase === 'ready') {
       usingPhone = phone;
@@ -357,7 +375,7 @@ export async function derby({
   }
   return {
     venue,
-    weather: { time: hour, haze: 0.0006, clouds: 0.19 },
+    weather: { time: hour, changes: asked === undefined, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
     connect() {
@@ -449,8 +467,12 @@ export async function derby({
         bat.rotation.set(0, Math.min(2, (time - swung) * 9), -1.57);
       if (wide) {
         focus.set(0, 0, 0);
-        const turn = Math.sin(time * 0.1);
-        camera.position.set(9 * turn, 9 + 1.5 * Math.cos(time * 0.13), 17);
+        if (changing && time > changes) moveOn();
+        // Ease off from a standstill, or the old sky and the new would not line up.
+        const moved = Math.max(0, time - moves),
+          sway = phase === 'final' ? (moved * moved) / (moved + 3) : time,
+          turn = Math.sin(sway * 0.1);
+        camera.position.set(9 * turn, 9 + 1.5 * Math.cos(sway * 0.13), 17);
         camera.lookAt(-14 - 12 * turn, 8, -90);
       } else if (phase === 'ready') {
         if (!tracking) resetBat();
@@ -488,10 +510,14 @@ export async function derby({
         else {
           test.stop();
           phase = 'final';
+          changing = true;
+          moves = Infinity;
           const { points, homers, longest } = score(results);
           const record = points > best;
           best = Math.max(best, points);
           if (record) celebrate(4);
+          // A record's fireworks come first.
+          changes = time + (asked !== undefined ? 0 : record ? 4.5 : 1.5);
           display(
             record ? 'New best!' : 'Round over',
             `${count(points, 'point')} · ${count(homers, 'homer')} · Longest ${feet(longest)}`,

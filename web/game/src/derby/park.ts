@@ -12,8 +12,7 @@ import { pitcher } from './pitcher';
 import { fence, wallHeight } from './rules';
 import { barrel, batProfile } from './swing';
 
-// Lamps is how far up the electric lights are, from 0 to 1.
-export function park(scene: T.Scene, lamps: number) {
+export function park(scene: T.Scene) {
   const venue = coast();
   const cube = new T.BoxGeometry();
   const material = (color: number) => new T.MeshStandardMaterial({ color });
@@ -136,7 +135,7 @@ export function park(scene: T.Scene, lamps: number) {
       }
     }
   }
-  const lights = floodlights(venue.height, lamps);
+  const lights = floodlights(venue.height);
   scene.add(lights.towers);
   venue.lamps = lights.lamps;
   // Sailboats moored off the point, each swung its own way.
@@ -152,7 +151,7 @@ export function park(scene: T.Scene, lamps: number) {
     moored.rotation.y = yaw;
     scene.add(moored);
   }
-  const { group: beacon, turn: turnBeacon } = lighthouse(lamps);
+  const { group: beacon, turn: turnBeacon, dim: dimBeacon } = lighthouse();
   beacon.position.set(light[0], venue.height(...light) - 0.3, light[1]);
   // Its door and windows look toward the field.
   beacon.rotation.y = Math.atan2(-light[0], -light[1]);
@@ -211,6 +210,11 @@ export function park(scene: T.Scene, lamps: number) {
     venue,
     machine,
     turnBeacon,
+    // How far up everything electric is, from 0 to 1.
+    dim(this: void, level: number) {
+      lights.dim(level);
+      dimBeacon(level);
+    },
     bat,
     ball,
     fans: crowd(scene, seats),

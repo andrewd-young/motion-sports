@@ -21,7 +21,7 @@ export function presentation(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   light: Daylight,
-  lamps: ReturnType<typeof lightLamps>,
+  lamps: ReturnType<typeof lightLamps>['air'],
   cloudBase?: number,
 ) {
   const size = new T.Vector2();

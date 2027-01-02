@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { crags } from './crags';
-import { daylight } from './daylight';
+import { daylight, type Daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
 import { lightLamps } from './lamps';
@@ -24,6 +24,8 @@ export interface Weather {
   // Degrees to swing the sun's path clockwise, to put a sunrise or sunset where it looks best.
   // Without it the sun rises near -Z and sets midway between -X and +Z.
   sunTurn?: number;
+  // Whether the time can change while playing, which takes memory, and lamps even by day.
+  changes?: boolean;
   // Fog extinction per metre. 0.0004 is a clear day and 0.01 is a misty morning.
   haze: number;
   // 0 is a clear sky and 1 is overcast.
@@ -32,14 +34,31 @@ export interface Weather {
   cloudBase?: number;
 }
 
+// Move the sun, or swap it for the moon, and light everything again. Takes about half a second.
+// Parts go in the order they were first lit, as each starts from the one before. Apart from
+// environment() so that a place whose time never changes can free what this needs.
+function timeSetter(
+  light: Daylight,
+  lamps: ReturnType<typeof lightLamps>,
+  parts: (((sun: T.Vector3) => void) | undefined)[],
+  done: () => void,
+) {
+  return (minutes: number) => {
+    light.setTime(minutes);
+    lamps.dim(lighting(minutes).lamps);
+    for (const relight of parts) relight?.(light.dir);
+    done();
+  };
+}
+
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
-// how to draw it and, where there is water, how to splash it.
+// how to draw it, how to change its time and, where there is water, how to splash it.
 export async function environment(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, sunTurn, haze, clouds, cloudBase }: Weather,
+  { time, changes, sunTurn, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -47,20 +66,22 @@ export async function environment(
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
   const light = daylight(scene, time, haze, sunTurn);
-  const lamps = lightLamps(scene, venue.lamps ?? [], lighting(time).lamps);
+  const { lamps: level } = lighting(time),
+    lamps = lightLamps(scene, level > 0 || changes ? (venue.lamps ?? []) : []);
+  lamps.dim(level);
   camera.layers.enable(detailLayer);
-  const turf = await ground(scene, venue, light);
-  addRocks(scene, venue, turf.material);
-  crags(scene, venue, turf.material, light.dir, turf.geometry);
+  const { material, geometry, update, relight } = await ground(scene, venue, light);
+  const lightRocks = addRocks(scene, venue, material);
+  const lightCrags = crags(scene, venue, material, light.dir, geometry);
   // Water meets the broken rock and plants root on it, not on the land inside it.
   const solid = { ...venue, height: venue.top ?? venue.height };
-  const water = await fillWater(renderer, scene, camera, solid, light, turf.material);
+  const water = await fillWater(renderer, scene, camera, solid, light, material);
   const streams = runStreams(scene, venue, light);
   const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, solid, light);
   const trees = plantTrees(scene, solid, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light, lamps, cloudBase);
+  const present = presentation(renderer, scene, camera, light, lamps.air, cloudBase);
   await picturesReady();
 
   const { left, right, far, near } = venue.area;
@@ -80,14 +101,12 @@ export async function environment(
   // sharpest for things on the close layer within 1.1 m of the player's hands. Grass is
   // grown early at the places the camera may cut to next.
   function draw(now: number, focus: T.Vector3, hands: T.Vector3, next: readonly T.Vector3[]) {
-    const seconds = Math.min(0.1, (now - (previous ?? now)) / 1000);
+    const seconds = T.MathUtils.clamp((now - (previous ?? now)) / 1000, 0, 0.1);
     breeze.advance(seconds);
     previous = now;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
-    turf.update(
-      (0.5 * renderer.domElement.height) / Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
-    );
+    update((0.5 * renderer.domElement.height) / Math.tan(T.MathUtils.degToRad(camera.fov / 2)));
     trees();
     plants();
     grass(next);
@@ -115,5 +134,10 @@ export async function environment(
     else streams?.ripple(x, z, size);
     spray?.start(x, level, z, size);
   }
-  return { draw, splash: spray && drop };
+  const setTime = changes
+    ? timeSetter(light, lamps, [relight, lightRocks, lightCrags, water?.relight], () => {
+        shaded = false;
+      })
+    : undefined;
+  return { draw, splash: spray && drop, setTime };
 }
