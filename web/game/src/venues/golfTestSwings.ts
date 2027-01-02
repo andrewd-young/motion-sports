@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Key } from '../testSwing.ts';
-import { address } from './golfSwing.ts';
+import { address, lie } from './golfSwing.ts';
 
 // Angles are the turn of the club, 0 at the ball and positive toward the target, then the
 // heading of the swing and the roll of the wrists.
@@ -25,15 +25,22 @@ export function strokeKeys(back: number, speed: number, rolled = 0): Key[] {
     finish = ball + (2.4 * through) / speed;
   // A turn of the body alone reads a few degrees to the right. See golfSwing.ts.
   const heading = -6,
-    roll = rolled - 5;
+    roll = rolled - 5,
+    // That also swings the shaft back around the player, which reads as this much less turn.
+    met = -heading * Math.cos(lie);
   return [
     [0, 0, 0, 0],
     [hold, 0, 0, 0],
-    [top, -back, heading, roll],
-    ...[0.25, 0.5, 0.75, 1].map((u): Key => [top + u * down, back * (u * u - 1), heading, roll]),
-    [ball + 0.08, 0.07 * speed, heading, roll],
-    [finish, through, heading, roll],
-    [finish + 0.5, through, heading, roll],
+    [top, met - back, heading, roll],
+    ...[0.25, 0.5, 0.75, 1].map((u): Key => [
+      top + u * down,
+      met + back * (u * u - 1),
+      heading,
+      roll,
+    ]),
+    [ball + 0.08, met + 0.07 * speed, heading, roll],
+    [finish, met + through, heading, roll],
+    [finish + 0.5, met + through, heading, roll],
     [finish + 1.3, 0, 0, 0],
   ];
 }

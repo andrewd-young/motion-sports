@@ -15,10 +15,11 @@ void test('the derby goes from night to afternoon to sunset and around again', (
   assert.deepEqual([nextHour(), nextHour(), nextHour(), nextHour()], [1290, 1060, 1200, 1290]);
 });
 
-void test('it is night where nothing can be remembered', () => {
+void test('it starts at night and still moves on where nothing can be remembered', () => {
   const refuse = () => {
     throw new Error('refused');
   };
   remember({ getItem: refuse, setItem: refuse });
   assert.equal(nextHour(), 1290);
+  assert.equal(nextHour(1290), 1060);
 });

@@ -123,6 +123,8 @@ export function golfGame(
     if (player !== who) {
       practice = last = undefined;
       setMode('choose');
+      // Quiet for the next to play.
+      if (phase === 'holed') play.hush();
     }
     struck = undefined;
     who = player;
@@ -336,11 +338,13 @@ export function golfGame(
   // A new round, or this hole again. Everyone is back on the tee.
   function clear() {
     rounds.clear();
+    play.hush();
     who = last = undefined;
   }
   function redo({ id }: Player) {
     const round = rounds.get(id);
     if (!canRedo(id) || !round?.undo()) return;
+    play.hush();
     practice = last = undefined;
     setMode('choose');
     match.undo(id, round.progress(), round.stance().toPin);

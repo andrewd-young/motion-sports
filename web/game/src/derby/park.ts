@@ -1,19 +1,30 @@
 import * as T from 'three';
 import { sailboat } from '../graphics/sailboat';
+import { crowd, type Look } from '../graphics/crowd';
 import { random } from '../graphics/random';
 import { bursts } from './bursts';
 import { coast, light, sea } from './coast';
-import { crowd, type Seat } from './crowd';
 import { floodlights } from './floodlights';
 import { lighthouse } from './lighthouse';
 import { ash, boards, tape } from './materials';
 import { merged } from './merged';
 import { pitcher } from './pitcher';
 import { fence, wallHeight } from './rules';
+import { aisle, fillSeats, rows, stairs, stands } from './stands';
 import { barrel, batProfile } from './swing';
 
-// Lamps is how far up the electric lights are, from 0 to 1.
-export function park(scene: T.Scene, lamps: number) {
+// The crowd wears blue and white, so that what it waves stands out.
+const look: Look = {
+  shirts: [0x1b5fc4, 0x2f78d0, 0xf4efe2, 0xf4efe2, 0x8fb4d6, 0x22344a],
+  hats: [0x1b4f8f, 0x22344a, 0xfff5df],
+  gears: [0xff5a14, 0xff5a14, 0xffb813],
+  holding: { flag: 0.015, finger: 0.335, towel: 0.4 },
+  seated: true,
+  restless: true,
+  shadows: false,
+};
+
+export function park(scene: T.Scene) {
   const venue = coast();
   const cube = new T.BoxGeometry();
   const material = (color: number) => new T.MeshStandardMaterial({ color });
@@ -105,38 +116,39 @@ export function park(scene: T.Scene, lamps: number) {
     frame.add(top);
   }
   scene.add(merged(frame));
-  // Stack the benches into the rising ground behind the foul lines.
+  // Stack the benches into the rising ground behind the wall and the foul lines.
   const cedar = new T.MeshStandardMaterial({ color: 0xa98a68, map: boards(6), roughness: 0.9 });
-  const seats: Seat[] = [],
-    rand = random('seats');
+  const steps = new T.Group(),
+    concrete = material(0xb9b2a4);
   for (const side of [-1, 1]) {
-    const stand = 0.59,
-      turn = -side * stand;
-    for (let row = 0; row < 10; row++) {
-      const distance = 102 + row * 0.94;
-      box(
-        cedar,
-        side * distance * Math.sin(stand),
-        0.6 + row * 0.52,
-        -distance * Math.cos(stand),
-        26,
-        0.46,
-        1,
-        turn,
-      );
-      for (let offset = -12.4; offset < 12.5; offset += 0.72) {
-        if (rand() < 0.42) continue;
-        const along = offset + 0.2 * (rand() - 0.5);
-        seats.push([
-          side * distance * Math.sin(stand) + along * Math.cos(stand),
-          0.83 + row * 0.52,
-          -distance * Math.cos(stand) + along * side * Math.sin(stand),
-          turn,
-        ]);
+    for (const angle of stands)
+      for (const [row, { distance, top, half }] of rows.entries()) {
+        // The front one reaches the ground, which shows where no wall hides it.
+        const deep = row ? 0.46 : 1;
+        box(
+          cedar,
+          side * distance * Math.sin(angle),
+          top - deep / 2,
+          -distance * Math.cos(angle),
+          2 * half,
+          deep,
+          1,
+          -side * angle,
+        );
       }
+    for (const { distance, top } of stairs) {
+      const x = side * distance * Math.sin(aisle.angle),
+        z = -distance * Math.cos(aisle.angle);
+      // They end where they meet the hill.
+      if (venue.height(x, z) > top) break;
+      steps.add(
+        box(concrete, x, top - 0.3, z, aisle.width, 0.6, aisle.tread + 0.02, -side * aisle.angle),
+      );
     }
   }
-  const lights = floodlights(venue.height, lamps);
+  const seats = fillSeats(venue.height, random('seats'));
+  scene.add(merged(steps));
+  const lights = floodlights(venue.height);
   scene.add(lights.towers);
   venue.lamps = lights.lamps;
   // Sailboats moored off the point, each swung its own way.
@@ -152,7 +164,7 @@ export function park(scene: T.Scene, lamps: number) {
     moored.rotation.y = yaw;
     scene.add(moored);
   }
-  const { group: beacon, turn: turnBeacon } = lighthouse(lamps);
+  const { group: beacon, turn: turnBeacon, dim: dimBeacon } = lighthouse();
   beacon.position.set(light[0], venue.height(...light) - 0.3, light[1]);
   // Its door and windows look toward the field.
   beacon.rotation.y = Math.atan2(-light[0], -light[1]);
@@ -211,9 +223,15 @@ export function park(scene: T.Scene, lamps: number) {
     venue,
     machine,
     turnBeacon,
+    // How far up everything electric is, from 0 to 1.
+    dim(this: void, level: number) {
+      lights.dim(level);
+      dimBeacon(level);
+    },
     bat,
     ball,
-    fans: crowd(scene, seats),
+    seats,
+    fans: crowd(scene, seats, look),
     sparks: bursts(scene),
     target(this: void, side: number) {
       for (const [i, stain] of panels.entries())

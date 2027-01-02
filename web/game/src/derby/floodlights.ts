@@ -18,8 +18,7 @@ const beams = {
   rows = [-1.2, 0, 1.2];
 
 // Steel masts, each with a bank of lamps turned down on the field.
-// Level is how far up they are, from 0 to 1.
-export function floodlights(height: (x: number, z: number) => number, level: number) {
+export function floodlights(height: (x: number, z: number) => number) {
   const steel = new T.MeshStandardMaterial({
       map: galvanized(),
       roughness: 0.55,
@@ -33,7 +32,6 @@ export function floodlights(height: (x: number, z: number) => number, level: num
       emissiveMap: shine,
       roughness: 0.25,
       emissive: white,
-      emissiveIntensity: 4 * level,
     });
   // Keep the crystals round up a tall mast.
   steel.map!.wrapT = T.RepeatWrapping;
@@ -151,5 +149,12 @@ export function floodlights(height: (x: number, z: number) => number, level: num
     light(Math.sign(x), [x + reach * (aim[0] - x), high, z + reach * (aim[2] - z)], beam, 26);
   }
   for (const side of [-1, 1]) light(side, [side * 58, beams.home.high, 50], beams.home);
-  return { towers: merged(group), lamps };
+  return {
+    towers: merged(group),
+    lamps,
+    // Level is how far up they are, from 0 to 1.
+    dim(level: number) {
+      glass.emissiveIntensity = 4 * level;
+    },
+  };
 }

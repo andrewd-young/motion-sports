@@ -3,13 +3,15 @@ import { beforeLit, groveShade, sunVisibility } from './crown';
 import type { Daylight } from './daylight';
 import { mist, type Foot } from './mist';
 import { random } from './random';
-import type { Stream, Venue } from './venue';
+import { brim, type Stream, type Venue } from './venue';
+import { wavesGlsl } from './waves';
 import { windField } from './wind';
 import streamShader from './shaders/stream.glsl?raw';
 
-// Metres under each bank and between rows.
-const margin = 1,
-  spacing = 1.2;
+// Metres between rows.
+const spacing = 1.2;
+// Metres from the middle to under each bank. A wide pool needs more, to fill its bends.
+const halfOf = (width: number) => width / 2 + Math.max(1, 0.1 * (width - 10));
 
 // Tileable noise: a slope in red and green, a lace of bubbles in blue and clouds in alpha.
 function flowNoise() {
@@ -66,6 +68,10 @@ function flowNoise() {
 }
 
 type Course = Stream['course'][number];
+// Metres inside other water that is drawn before a stream and as high as this point.
+type Inside = (x: number, y: number, z: number) => number;
+// How far a stream is raised to meet still water.
+type Lift = (x: number, y: number, z: number) => number;
 // Whether each end of a stream is in other water, which it melts into.
 type Ends = [first: boolean, last: boolean];
 
@@ -90,7 +96,7 @@ function rowsOf({ course }: Stream, melts: Ends) {
   const rows: Row[] = [];
   // Its bed is round at an end that is not in other water, so fill that too.
   const past = ([x, y, z, width]: Course, [bx, , bz]: Course): Course => {
-    const reach = (width / 2 + margin) / Math.hypot(x - bx, z - bz);
+    const reach = halfOf(width) / Math.hypot(x - bx, z - bz);
     return [x + reach * (x - bx), y, z + reach * (z - bz), width];
   };
   course = [
@@ -164,7 +170,7 @@ function feetOf(rows: Row[]) {
   return feet;
 }
 
-function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height']) {
+function surfaceOf(rows: Row[], inside: Inside, lift: Lift, feet: Foot[], height: Venue['height']) {
   const strips = rows.some((row) => row.steep > 0) ? 18 : 12;
   const position: number[] = [],
     fall: number[] = [],
@@ -185,17 +191,24 @@ function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height
     }
     const drop = Math.max(0, lip - row.at.y);
     const arc = Math.min(1, drop / 10);
-    const half = row.width / 2 + margin;
+    const half = halfOf(row.width);
     out.crossVectors(row.across, row.along);
-    const ends = T.MathUtils.smoothstep(
-      Math.min(melts[0] ? row.far : 9, melts[1] ? length - row.far : 9),
-      0,
-      7,
-    );
+    const toEnd = Math.min(row.far, length - row.far),
+      end = 1 - T.MathUtils.smoothstep(toEnd, 0, 13);
     for (let k = 0; k <= strips; k++) {
       const side = (2 * k) / strips - 1;
       p.copy(row.at).addScaledVector(row.across, side * half);
+      const within = inside(p.x, p.y, p.z);
+      p.y += lift(p.x, p.y, p.z);
       const depth = p.y - height(p.x, p.z);
+      // In other water it thins out toward its end and its sides, which no bank hides there.
+      const thin = Math.max(end, T.MathUtils.smoothstep(Math.abs(side), 0.3, 0.95));
+      // It lasts until the other water is deep enough to take over.
+      const margin = Math.min(brim, (1 - Math.abs(side)) * half),
+        start = T.MathUtils.smoothstep(toEnd, 0, 4);
+      const whole =
+        (1 - thin * T.MathUtils.smoothstep(within - margin, 0, 3)) *
+        (1 - (1 - start) * T.MathUtils.smoothstep(within, 0, 1));
       // Carry the same folds over the rounded crest as the sheet fans out.
       const x = side * span + rows[0].at.x;
       const ridge = 0.2 * Math.sin(2.3 * x) + 0.11 * Math.sin(3.1 * x);
@@ -216,7 +229,7 @@ function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height
       }, 0);
       fall.push(x, drop, boil);
       flow.push(side * half, row.travel, row.speed, row.churn);
-      bed.push(depth, row.steep, ends, side);
+      bed.push(depth, row.steep, whole, side);
       across.push(...row.across);
       if (i && k) {
         const b = i * (strips + 1) + k,
@@ -246,7 +259,7 @@ function surfaceOf(rows: Row[], melts: Ends, feet: Foot[], height: Venue['height
 // Lay running water along each stream, with mist where it falls. It is one sheet, and the
 // ground shows through it as its bed. Returns an update to run once per frame, a way to
 // make rings, and a way to picture what it reflects once the scenery is lit.
-export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
+export function runStreams(scene: T.Scene, venue: Venue, light: Daylight, waves: T.Texture) {
   const { streams = [], height, water } = venue;
   if (!streams.length) return undefined;
   // One still picture from the middle of the longest does for all of them, because
@@ -258,6 +271,7 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
   });
   const uniforms = {
     streamNoise: { value: flowNoise() },
+    tWaves: { value: waves },
     surroundings: { value: picture.texture },
     toSun: { value: light.dir },
     streamTime: { value: 0 },
@@ -293,6 +307,7 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
         streamWorld=transformed;`,
       );
     shader.fragmentShader =
+      wavesGlsl +
       streamShader +
       shader.fragmentShader
         .replace('#include <color_fragment>', 'diffuseColor=streamColor();')
@@ -321,26 +336,42 @@ export function runStreams(scene: T.Scene, venue: Venue, light: Daylight) {
     transparent: true,
     side: T.DoubleSide,
   });
-  // Whether other water covers a point at the same height.
-  const covered = ([x, y, z]: Course, mine: Stream) =>
-    (!!water && Math.abs(y - water.level) < 0.3 && height(x, z) < water.level) ||
-    streams.some(
-      (stream) =>
-        stream !== mine &&
-        stream.course.some(
-          ([a, b, c, width]) => Math.abs(b - y) < 0.3 && Math.hypot(a - x, c - z) < width / 2,
-        ),
-    );
-  const melts = streams.map((stream): Ends => {
+  const still: Inside = (x, y, z) =>
+    water && Math.abs(y - water.level) < 0.3 && height(x, z) < water.level
+      ? brim - (water.within?.(x, z) ?? -Infinity)
+      : -Infinity;
+  // It would hide a stream that is any lower.
+  const lift: Lift = (x, y, z) =>
+    water && y < water.level + 0.02
+      ? (water.level + 0.02 - y) * T.MathUtils.smoothstep(still(x, y, z), -6, 0)
+      : 0;
+  const courses: Row[][] = [];
+  const insides = streams.map((stream): Inside => {
+    const before = courses.slice();
+    const inside: Inside = (x, y, z) => {
+      let most = still(x, y, z);
+      for (const rows of before) {
+        const length = rows[rows.length - 1].far;
+        for (const { at, width, far } of rows)
+          // Most rows are far off, and this runs for every corner of every stream.
+          if (Math.abs(at.x - x) < width / 2 && Math.abs(at.y - y) < 0.3)
+            most = Math.max(
+              most,
+              Math.min(width / 2 - Math.hypot(at.x - x, at.z - z), far, length - far),
+            );
+      }
+      return most;
+    };
     const { course } = stream;
-    return [covered(course[0], stream), covered(course[course.length - 1], stream)];
+    const melts = ([x, y, z]: Course) => inside(x, y, z) > 0;
+    courses.push(rowsOf(stream, [melts(course[0]), melts(course[course.length - 1])]));
+    return inside;
   });
-  const courses = streams.map((stream, i) => rowsOf(stream, melts[i])),
-    feet = courses.flatMap(feetOf),
+  const feet = courses.flatMap(feetOf),
     sheets = new T.Group();
   scene.add(sheets);
   courses.forEach((rows, i) => {
-    const { surface, lips } = surfaceOf(rows, melts[i], feet, height);
+    const { surface, lips } = surfaceOf(rows, insides[i], lift, feet, height);
     const mesh = new T.Mesh(surface, material);
     mesh.receiveShadow = true;
     // After still water, and each stream over the ones before it.

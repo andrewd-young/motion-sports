@@ -3,6 +3,7 @@ import * as T from 'three';
 import { flyover } from '../graphics/flyover';
 import type { golfClub } from './golfClub';
 import { ballAt, green, putter, radius, step, type Shot } from './golfFlight';
+import { golfGallery } from './golfGallery';
 import { golfImpacts } from './golfImpacts';
 import type { golfProps } from './golfProps';
 import type { Hole } from './holes';
@@ -96,6 +97,10 @@ const ballLow = 0.3,
 // the view. Past this many radians to the side, the view turns too.
 const puttSide = 0.25;
 
+// Metres from the hole that a missed putt is a near miss, and another shot is superb.
+const nearMiss = 1,
+  superb = 4;
+
 // Another player's ball, by their number.
 export interface Lying {
   number: number;
@@ -140,6 +145,7 @@ export function golfPlay(
   // A white ball is lost against a bright sky, so it leaves a line.
   const trail = flightTrail(scene, step, radius);
   const impacts = golfImpacts(scene, venue);
+  const gallery = golfGallery(scene, hole);
   let round: Round,
     // The ball being played, and where the others lie.
     ball = ballOf(1),
@@ -284,6 +290,12 @@ export function golfPlay(
   function faceTarget() {
     faced = round.stance().heading;
     turning.off = turning.speed = 0;
+    gallery?.wait(
+      at.x,
+      at.z,
+      faced,
+      others.map(({ at: [x, , z] }) => [x, z]),
+    );
   }
   // Bring the view and the club around the ball to the player's heading, the short way.
   function swivel(delta: number) {
@@ -298,6 +310,15 @@ export function golfPlay(
     faceBall();
     // A walk already under way ends at the new heading.
     if (walked >= walk) cut();
+  }
+  // Cheer a shot that ends well, and feel for one that only just misses.
+  function react() {
+    const toPin = Math.hypot(pin[0] - at.x, pin[1] - at.z);
+    if (result === 'holed') gallery?.celebrate(round.strokes() <= hole.par ? 0.8 : 0.6);
+    else if (result !== 'lies') gallery?.sigh();
+    else if (onGreen) {
+      if (toPin < nearMiss) gallery?.sigh();
+    } else if (round.stance().lie === green) gallery?.cheer(toPin < superb ? 0.9 : 0.5);
   }
   function address() {
     const stance = round.stance();
@@ -341,6 +362,8 @@ export function golfPlay(
       for (const { number } of others) ballOf(number).visible = true;
       address();
     },
+    // Whatever the fans were cheering no longer counts.
+    hush: () => gallery?.hush(),
     // Where the ball is.
     ball: () => at,
     ready: () => !shot && walked >= walk,
@@ -426,6 +449,7 @@ export function golfPlay(
       to.copy(rest).addScaledVector(line, blocked ? -0.8 * back : -back);
       if (blocked) to.addScaledVector(side, 0.6 * back);
       to.y = Math.max(venue.height(to.x, to.z), rest.y) + 1.3 + 0.2 * back;
+      gallery?.hit(shot, [to.x, to.z]);
       from.copy(camera.position);
       focusFrom.copy(focus);
       // A shot that mostly rolls has longer.
@@ -485,6 +509,7 @@ export function golfPlay(
         if (before < told && seconds >= told) {
           // It rests in the hole, unless the flagstick is where it would lie.
           ball.visible = !shot.wet && (result !== 'holed' || flagOut);
+          react();
           changed(result);
         }
         const over =
@@ -498,6 +523,7 @@ export function golfPlay(
       }
       if (touring) tour.frame(delta);
       show();
+      gallery?.update(delta, at);
       if (shot) trail.update(seconds, ball.position, ball.scale.x * radius);
     },
   };

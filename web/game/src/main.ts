@@ -88,6 +88,7 @@ let snapshot = () => still;
 // There is nothing to play until the scenery is ready. People can come and go before then.
 let place: Scene | undefined = undefined,
   splash: Awaited<ReturnType<typeof environment>>['splash'] = undefined,
+  relight: SportContext['relight'] = () => () => undefined,
   // Whether everyone is still to be told of a change.
   stale = true;
 function changed() {
@@ -132,6 +133,7 @@ const sport = create[id]({
     leave({ sport: id, ...query }, { sport: id, ...loading });
   },
   splash: (...where) => splash?.(...where),
+  relight: (time) => relight(time),
   lined: () => tools?.lined(),
   note: (text) => tools?.note(text),
 });
@@ -238,6 +240,40 @@ await new Promise((resolve) => {
 const built = await sport.load(),
   scenery = await environment(renderer, scene, camera, built.venue, built.weather);
 splash = scenery.splash;
+// Hold a picture of the old light over the page while the new is worked out, then fade it away.
+relight = (time) => {
+  const old = document.createElement('canvas');
+  old.id = 'dissolve';
+  old.width = canvas.width;
+  old.height = canvas.height;
+  // The canvas is empty between frames.
+  scenery.draw(performance.now(), focus, built.hands, built.next());
+  old.getContext('2d')!.drawImage(canvas, 0, 0);
+  canvas.after(old);
+  let rate = 1,
+    fade: Animation | undefined;
+  const paint = (then: () => void) => requestAnimationFrame(() => setTimeout(then));
+  paint(() => {
+    scenery.setTime?.(time);
+    // The first frame after is slow.
+    paint(() => {
+      paint(() => {
+        fade = old.animate(
+          { opacity: [1, 0] },
+          { duration: 3000, easing: 'ease-in-out', fill: 'forwards' },
+        );
+        fade.playbackRate = rate;
+        fade.onfinish = () => {
+          old.remove();
+        };
+      });
+    });
+  });
+  return () => {
+    rate = 8;
+    fade?.updatePlaybackRate(rate);
+  };
+};
 const paced = graphicsSetting(
   document.querySelector<HTMLSelectElement>('#graphics')!,
   scenery.setQuality,

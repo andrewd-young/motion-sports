@@ -88,7 +88,11 @@ export function golfTools(
       feed = to;
       game.swing();
       const { club, full } = game.round().stance();
-      test.play(club === putter ? strokeKeys(60, full) : strokes[chosen].keys, test.stop);
+      // A putt goes back in proportion to its speed, as recorded ones did.
+      test.play(
+        club === putter ? strokeKeys(Math.max(8, 0.24 * full), full) : strokes[chosen].keys,
+        test.stop,
+      );
     },
     motion(motion) {
       swings.motion(motion);

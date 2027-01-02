@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Daylight } from './daylight';
-import type { Venue } from './venue';
+import { brim, type Venue } from './venue';
+import { wavesGlsl } from './waves';
 import { breeze } from './wind';
 import sandUrl from './textures/Ground093C.webp';
 
@@ -56,11 +57,55 @@ function basin({ area, height, water }: Venue) {
   const box = new T.Box3();
   for (let x = area.left; x < area.right; x += 3)
     for (let z = area.far; z < area.near; z += 3)
-      if (within(x, z) < 3) box.expandByPoint(new T.Vector3(x, level, z));
+      if (within(x, z) < brim) box.expandByPoint(new T.Vector3(x, level, z));
   return {
     box,
-    bed: (x: number, z: number) => Math.max(height(x, z), level + 0.1 * (within(x, z) - 3)),
+    bed: (x: number, z: number) => Math.max(height(x, z), level + 0.3 * (within(x, z) - brim)),
   };
+}
+
+// The library's own waves are a few sines and a small tile, which repeat in plain sight, and
+// its reflection picks a blur for each bent pixel, which breaks it into blocks.
+function betterWaves(material: T.ShaderMaterial) {
+  const swap = (from: RegExp, to: string) => {
+    const shader = material.fragmentShader.replace(from, () => to);
+    if (shader === material.fragmentShader) throw Error(`cozywater no longer has ${from.source}`);
+    material.fragmentShader = shader;
+  };
+  swap(
+    /vec2 rippleSlope\(vec2 xz, vec2 flow, float t\) \{[^}]*\}/,
+    `${wavesGlsl}
+    vec2 rippleSlope(vec2 xz, vec2 flow, float t) {
+      // Gusts roughen some patches and leave others smooth.
+      vec2 gust = (xz - uWind * t * 1.5) / 173.0;
+      float strength = 0.35 + 0.65 * (texture2D(tRipple, gust).b + texture2D(tRipple, gust.yx * 2.7).a);
+      return 0.75 * strength * (uFlowSpeed == 0.0 ? shortWaves(xz) : carriedWaves(xz, flow, t));
+    }`,
+  );
+  swap(/windWaves\(vWorld\.xz, windAmp, fp, ws\);/, 'ws = windAmp * longWaves(vWorld.xz);');
+  // Light on the bed gathers in a net as fine as the waves above it.
+  swap(
+    /float c1 = texture2D\(tRipple, bedXZ[^;]*;\s*float c2 = texture2D\(tRipple, bedXZ[^;]*;\s*float ca = [^;]*;/,
+    `float c1 = texture2D(tWaves, bedXZ / 9.1).z;
+    float c2 = texture2D(tWaves, bedXZ.yx / 11.3).w;
+    float ca = 0.55 * pow(1.0 - abs(c1 - c2), 14.0);`,
+  );
+  // Only flecks of foam in the shallows of a slow river, not a white border.
+  swap(/float riffle = /, 'float riffle = 0.3 * ');
+  // Blur by how far apart the pixels are on flat water. Four looks that overlap hide the
+  // squares of the small copies that a wide blur reads. Ripples a few pixels wide would fold
+  // the picture into more squares, so far off they only blur it.
+  swap(
+    /ruv \+= bend;\s*ruv = clamp\(ruv, 0\.002, 0\.998\);\s*refl = texture2D\(tRefl, ruv, ([^;]*)\)\.rgb;/,
+    `float spread = exp2(uReflBlur + 1.6 * pawMask * uMirror + 2.0 * rough - 1.0);
+    vec2 across = dFdx(ruv) * spread, down = dFdy(ruv) * spread;
+    bend *= 1.0 - 0.8 * smoothstep(0.02, 0.1, fp);
+    refl = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 aside = across * (i % 2 == 0 ? -0.7 : 0.7) + down * (i < 2 ? -0.7 : 0.7);
+      refl += 0.25 * textureGrad(tRefl, clamp(ruv + bend + aside, 0.002, 0.998), across, down).rgb;
+    }`,
+  );
 }
 
 // Fill a venue's low ground with water. Waves wash up the ground, which has to be the
@@ -73,6 +118,7 @@ export async function fillWater(
   venue: Venue,
   light: Daylight,
   ground: T.Material,
+  waves: T.Texture,
 ) {
   const { area, height, water } = venue;
   if (!water) return undefined;
@@ -105,19 +151,25 @@ export async function fillWater(
   // Light enough for dim turf would make the water's own color glow, so give the extra back.
   const own = (color: string) =>
     '#' + new T.Color(color).multiplyScalar(1 / light.lift.value).getHexString();
-  surface.setPreset({
-    windDirDeg: T.MathUtils.radToDeg(Math.atan2(wind.y, wind.x)),
-    ...look,
-    deep: own(look.deep),
-    shallow: own(look.shallow),
-    // A low sun glances off. Shining through the waves, its yellow would turn them green.
-    ...('scatter' in look && { scatter: look.scatter * (1 - light.low.value) }),
-  });
+  // Suit the water to the light there is now.
+  function relight() {
+    surface.setPreset({
+      windDirDeg: T.MathUtils.radToDeg(Math.atan2(wind.y, wind.x)),
+      ...look,
+      deep: own(look.deep),
+      shallow: own(look.shallow),
+      // A low sun glances off. Shining through the waves, its yellow would turn them green.
+      ...('scatter' in look && { scatter: look.scatter * (1 - light.low.value) }),
+    });
+  }
+  relight();
   // Drawn before other see-through things, which would vanish behind it.
   surface.mesh.renderOrder = -1;
   const { material, geometry } = surface.mesh;
-  if (water.look === 'sea') {
-    // Its own bed is a river's, with cobbles. Use the sand of the beach instead.
+  material.uniforms.tWaves = { value: waves };
+  betterWaves(material);
+  if (water.look !== 'river') {
+    // Its own bed is a river's, with cobbles. Use the sand of the shore instead.
     const sand = await new T.TextureLoader().loadAsync(sandUrl);
     sand.wrapS = sand.wrapT = T.RepeatWrapping;
     sand.colorSpace = T.SRGBColorSpace;
@@ -164,6 +216,7 @@ export async function fillWater(
     );
   };
   return {
+    relight,
     // Without `reflect`, keep the last reflection if there is one.
     update: (seconds: number, reflect: boolean) => {
       surface.mesh.visible = seen();

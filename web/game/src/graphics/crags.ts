@@ -36,7 +36,7 @@ function topOf({ area, height }: Venue, tops: Float32Array, wide: number) {
 // vertices from top to bottom. Build those faces again as solid rock: upright blocks with flat
 // sides and deep clefts between them, ledges where level beds are set back, and a notch that the
 // sea has cut. It only ever covers the land, and shades what is left of it. Sets the venue's `top`
-// to the height of the result.
+// to the height of the result. Returns how to light it, and the land, from where the sun is now.
 export function crags(
   scene: T.Scene,
   venue: Venue,
@@ -45,7 +45,7 @@ export function crags(
   ground: T.BufferGeometry,
 ) {
   const { area, rock, height, water } = venue;
-  if (!rock?.juts) return;
+  if (!rock?.juts) return undefined;
   const { juts } = rock;
   const wide = Math.ceil((area.right - area.left) / cell),
     long = Math.ceil((area.near - area.far) / cell),
@@ -292,7 +292,7 @@ export function crags(
       else indices.push(a, b, c, a, c, d);
     }
   }
-  if (!indices.length) return;
+  if (!indices.length) return undefined;
   // Leave out crumbs that nothing holds up. First find what each vertex is joined to.
   const joined = Int32Array.from({ length: vertices.length / 3 }, (_, n) => n),
     size = new Int32Array(joined.length);
@@ -335,15 +335,18 @@ export function crags(
     for (const d of [0.9, 2.2, 4.5]) sky += open(x + d * nx, y + d * (ny + 0.5), z + d * nz) / 3;
     return (0.25 + 0.75 * sky) * (0.72 + 0.28 * ny);
   };
+  // Just out from a face of the rock.
+  const over = (n: number, axis: number) =>
+    vertices[3 * n + axis] + 0.45 * normal.getComponent(n, axis);
   for (let n = 0; n < normal.count; n++) {
-    const nx = normal.getX(n),
-      ny = normal.getY(n),
-      nz = normal.getZ(n),
-      x = vertices[3 * n] + 0.45 * nx,
-      y = vertices[3 * n + 1] + 0.45 * ny,
-      z = vertices[3 * n + 2] + 0.45 * nz;
-    light[3 * n] = sunAt(x, y, z, open);
-    light[3 * n + 1] = skyAt(x, y, z, nx, ny, nz);
+    light[3 * n + 1] = skyAt(
+      over(n, 0),
+      over(n, 1),
+      over(n, 2),
+      normal.getX(n),
+      normal.getY(n),
+      normal.getZ(n),
+    );
     // Rock all over, whatever the land is painted with. Past 1, its faces are flat.
     light[3 * n + 2] = 2;
   }
@@ -354,6 +357,8 @@ export function crags(
     landLight = ground.getAttribute('landLight');
   // The land's own shade is already there.
   const openRock = (x: number, y: number, z: number) => (built[columnAt(x, z)] ? open(x, y, z) : 1);
+  // Where the land near the rock gets its light: a point of it, and then three coordinates.
+  const nearby: number[] = [];
   for (let n = 0; n < at.count; n++) {
     let x = at.getX(n),
       z = at.getZ(n);
@@ -371,15 +376,26 @@ export function crags(
     x += out * nx;
     y += out * ny;
     z += out * nz;
-    landLight.setX(n, Math.min(landLight.getX(n), sunAt(x, y, z, openRock)));
+    nearby.push(n, x, y, z);
     if (!among) continue;
     // Sheer land shows between the blocks, so it gets their skylight. Level land only loses some.
     const sky = skyAt(x, y, z, nx, ny, nz),
       own = landLight.getY(n);
     landLight.setY(n, lerp(sky, Math.min(own, sky), smoothstep(ny, 0.4, 0.8)));
   }
-  landLight.needsUpdate = true;
-  geometry.setAttribute('landLight', new T.BufferAttribute(light, 3));
+  const baked = new T.BufferAttribute(light, 3);
+  function relight() {
+    for (let n = 0; n < normal.count; n++)
+      light[3 * n] = sunAt(over(n, 0), over(n, 1), over(n, 2), open);
+    for (let i = 0; i < nearby.length; i += 4) {
+      const n = nearby[i],
+        lit = sunAt(nearby[i + 1], nearby[i + 2], nearby[i + 3], openRock);
+      landLight.setX(n, Math.min(landLight.getX(n), lit));
+    }
+    baked.needsUpdate = landLight.needsUpdate = true;
+  }
+  relight();
+  geometry.setAttribute('landLight', baked);
   // The pieces share one set of vertices.
   const pieces = new Map<string, number[]>();
   for (let n = 0; n < indices.length; n += 3) {
@@ -405,4 +421,5 @@ export function crags(
     mesh.renderOrder = -1;
     scene.add(mesh);
   }
+  return relight;
 }

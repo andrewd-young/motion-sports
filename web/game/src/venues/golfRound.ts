@@ -363,7 +363,8 @@ export function golfRound(
         heading,
         turn,
         clubIndex: -1,
-        full: puttTurn(pace),
+        // A softer stroke than this may not count. See `putting` in golfSwing.ts.
+        full: Math.max(30, puttTurn(pace)),
         share: 1,
         distances: [],
         meant: toPin,

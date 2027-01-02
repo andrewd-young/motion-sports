@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { crags } from './crags';
-import { daylight } from './daylight';
+import { daylight, type Daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
 import { lightLamps } from './lamps';
@@ -17,6 +17,7 @@ import { plantTrees } from './trees';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
 import { detailLayer, fillWater } from './water';
+import { waveField } from './waves';
 import { breeze } from './wind';
 
 export interface Weather {
@@ -25,6 +26,8 @@ export interface Weather {
   // Degrees to swing the sun's path clockwise, to put a sunrise or sunset where it looks best.
   // Without it the sun rises near -Z and sets midway between -X and +Z.
   sunTurn?: number;
+  // Whether the time can change while playing, which takes memory, and lamps even by day.
+  changes?: boolean;
   // Fog extinction per metre. 0.0004 is a clear day and 0.01 is a misty morning.
   haze: number;
   // 0 is a clear sky and 1 is overcast.
@@ -49,6 +52,23 @@ function shades(scene: T.Scene) {
   });
 }
 
+// Move the sun, or swap it for the moon, and light everything again. Takes about half a second.
+// Parts go in the order they were first lit, as each starts from the one before. Apart from
+// environment() so that a place whose time never changes can free what this needs.
+function timeSetter(
+  light: Daylight,
+  lamps: ReturnType<typeof lightLamps>,
+  parts: (((sun: T.Vector3) => void) | undefined)[],
+  done: () => void,
+) {
+  return (minutes: number) => {
+    light.setTime(minutes);
+    lamps.dim(lighting(minutes).lamps);
+    for (const relight of parts) relight?.(light.dir);
+    done();
+  };
+}
+
 // Show everything while drawing, hidden or out of view. The first draw of a material holds the
 // page up for a tenth of a second, which must not happen as a ball is struck.
 function revealed(scene: T.Scene, draw: () => void) {
@@ -71,13 +91,13 @@ function revealed(scene: T.Scene, draw: () => void) {
 }
 
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
-// how to draw it and, where there is water, how to splash it.
+// how to draw it, how to change its time and, where there is water, how to splash it.
 export async function environment(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, sunTurn, haze, clouds, cloudBase }: Weather,
+  { time, changes, sunTurn, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
@@ -85,20 +105,28 @@ export async function environment(
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
   const light = daylight(scene, time, haze, sunTurn);
-  const lamps = lightLamps(scene, venue.lamps ?? [], lighting(time).lamps);
+  const { lamps: level } = lighting(time),
+    lamps = lightLamps(scene, level > 0 || changes ? (venue.lamps ?? []) : []);
+  lamps.dim(level);
   camera.layers.enable(detailLayer);
-  const turf = await ground(scene, venue, light);
-  addRocks(scene, venue, turf.material);
-  crags(scene, venue, turf.material, light.dir, turf.geometry);
+  const { material, geometry, update, relight } = await ground(scene, venue, light);
+  const lightRocks = addRocks(scene, venue, material);
+  const lightCrags = crags(scene, venue, material, light.dir, geometry);
   // Water meets the broken rock and plants root on it, not on the land inside it.
   const solid = { ...venue, height: venue.top ?? venue.height };
-  const water = await fillWater(renderer, scene, camera, solid, light, turf.material);
-  const streams = runStreams(scene, venue, light);
+  // All water shares one field of waves.
+  const waves =
+    venue.water || venue.streams?.length
+      ? waveField(renderer, breeze.uniforms.windVelocity.value)
+      : undefined;
+  const water =
+    waves && (await fillWater(renderer, scene, camera, solid, light, material, waves.texture));
+  const streams = waves && runStreams(scene, venue, light, waves.texture);
   const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, solid, light);
-  const trees = plantTrees(scene, solid, light);
+  const trees = plantTrees(renderer, scene, solid, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light, lamps, cloudBase);
+  const present = presentation(renderer, scene, camera, light, lamps.air, cloudBase);
   await picturesReady();
 
   const { left, right, far, near } = venue.area;
@@ -123,12 +151,12 @@ export async function environment(
   // grown early at the places the camera may cut to next.
   function draw(now: number, focus: T.Vector3, hands: T.Vector3, next: readonly T.Vector3[]) {
     if (!shaded) shades(scene);
-    const seconds = Math.min(0.1, (now - (previous ?? now)) / 1000);
+    const seconds = T.MathUtils.clamp((now - (previous ?? now)) / 1000, 0, 0.1);
     breeze.advance(seconds);
     previous = now;
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
-    turf.update(
+    update(
       (0.5 * quality.scale * renderer.domElement.height) /
         Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
     );
@@ -136,7 +164,7 @@ export async function environment(
     plants();
     grass(next);
     turn = !turn;
-    const all = !quality.takeTurns || restored || !(eye.distanceToSquared(viewer) < 1),
+    const all = !shaded || !quality.takeTurns || restored || !(eye.distanceToSquared(viewer) < 1),
       shade = all || turn;
     eye.copy(viewer);
     // The shade stays where it was drawn for until it is drawn again.
@@ -145,6 +173,7 @@ export async function environment(
     light.clouds.render(renderer, camera, light.dir, false, restored);
     if (shade) light.crowns.render(renderer, scene);
     light.close.render(renderer, scene, light.dir, hands);
+    waves?.update(seconds);
     if (!shaded || restored) {
       light.grove.render(renderer, scene, light.dir, middle, radius);
       // From head height at the focus, clear of the player.
@@ -169,11 +198,17 @@ export async function environment(
     else streams?.ripple(x, z, size);
     spray?.start(x, level, z, size);
   }
+  const setTime = changes
+    ? timeSetter(light, lamps, [relight, lightRocks, lightCrags, water?.relight], () => {
+        shaded = false;
+      })
+    : undefined;
   return {
     draw,
     splash: spray && drop,
     setQuality: (next: Quality) => {
       quality = next;
     },
+    setTime,
   };
 }

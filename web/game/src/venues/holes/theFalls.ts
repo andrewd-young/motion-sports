@@ -332,6 +332,46 @@ export default golfHole({
   // For the pool, the falls and the lake. A ball lost at the top crossed the edge at the cliff
   // face, where there is nowhere to play from but the foot of it.
   drop: { at: [26, -275], water: (_, z) => z + 283 },
+  gallery: [
+    // Right behind the green, around the far side of the lake, then beside the last fairway.
+    {
+      along: [
+        [-58, -386],
+        [-54, -391.5],
+        [-44, -395.5],
+        [-36, -397.5],
+        [-27, -397],
+        [-20.5, -391],
+        [-19, -384],
+      ],
+      rows: 2,
+    },
+    {
+      along: [
+        [-76, -441],
+        [-52, -442],
+        [-22, -441],
+        [0, -437],
+      ],
+      rows: 4,
+    },
+    {
+      along: [
+        [9, -412],
+        [9, -398],
+        [4, -384],
+        [2, -368],
+      ],
+      rows: 3,
+    },
+    {
+      along: [
+        [14, -238],
+        [13, -258],
+      ],
+      rows: 2,
+    },
+  ],
   views: [
     [[tee[0] + 0.5, 97], 2.1, first],
     [first, 1.8, second],

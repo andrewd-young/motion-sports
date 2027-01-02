@@ -8,6 +8,9 @@ export interface Stream {
   course: readonly (readonly [x: number, y: number, z: number, width: number])[];
 }
 
+// Metres that still water with an edge reaches past it, over ground that is low enough.
+export const brim = 1;
+
 // Everything the scenery needs to know about a place. Units are metres in
 // three.js coordinates (Y up). A golf hole, a court or a park is one of
 // these; nothing else in this folder knows which.

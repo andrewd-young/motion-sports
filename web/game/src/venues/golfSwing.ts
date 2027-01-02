@@ -46,10 +46,12 @@ function armReach(turn: number) {
 }
 
 // The least backswing in degrees, and speed in degrees a second, that count as a
-// shot. A tap-in is far gentler than any other shot, but settling over the ball in
-// recorded swings stayed under 40°/s.
-const swinging = { backswing: 25, speed: 100 },
-  putting = { backswing: 10, speed: 40 };
+// shot. A tap-in is far gentler than any other shot. Recorded putts shrunk to real size
+// still count at these, and settling over the ball does not. A deliberate wiggle can.
+// Once a shot can be played, holding still is turning slower than `still`. A putter starts
+// back so gently that a looser limit would take a new stance on the way.
+const swinging = { backswing: 25, speed: 100, still: 15 },
+  putting = { backswing: 6, speed: 25, still: 8 };
 
 // The club passing through the ball. Angles are in degrees.
 export interface Strike {
@@ -167,7 +169,7 @@ export function golfSwing() {
       const before = turn,
         faceBefore = face();
       pointed.copy(up).applyQuaternion(actual);
-      still = speed < 15 ? still + seconds : 0;
+      still = speed < (waiting ? swinging : least).still ? still + seconds : 0;
       if (!started || still > settling()) ready(phone);
       grip.orient(phone, actual);
       turn = progress(actual);

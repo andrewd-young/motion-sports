@@ -1,13 +1,14 @@
 import * as T from 'three';
-import { noise, random } from './random';
+import { random } from './random';
 import type { Daylight } from './daylight';
 import type { Venue } from './venue';
 import { conifer } from './conifer';
-import { grove, type Leaves } from './grove';
+import { grove } from './grove';
 import { canopy } from './leaves';
 import { palm } from './palm';
 import { shootSlot } from './shoots';
 import { skeleton } from './broadleafShape';
+import { treeLine } from './treeLine';
 import { viewer } from './viewer';
 
 export type Habit = 'round' | 'vase' | 'column' | 'fastigiate' | 'pine' | 'palm';
@@ -27,47 +28,13 @@ const sprays = 4;
 // Beyond this the twig fans alone carry a crown.
 const shootRange = 82;
 
-// Beyond the detailed forest the silhouette of one bough resembles a pine.
-// Group these into one draw, thinning out on exposed slopes and near snow.
-function treeLine(venue: Venue, woods: ReturnType<typeof grove>) {
-  const {
-    area: { left, right, far, near },
-    height,
-    snow = Infinity,
-  } = venue;
-  if (!venue.treeLine) return;
-  const rand = random(`treeline ${left} ${far}`);
-  const batch: Leaves = { matrices: [], colors: [], trees: [], ranks: [] };
-  const matrix = new T.Matrix4(),
-    scale = new T.Vector3(),
-    euler = new T.Euler();
-  const margin = 160;
-  for (let i = 0; i < 11000 && batch.ranks.length < 4800; i++) {
-    const x = left - margin + rand() * (right - left + 2 * margin),
-      z = far - margin + rand() * (near - far + 2 * margin),
-      stand = noise(x * 0.027, z * 0.027 + 4);
-    if (stand < 0.46 || !venue.treeLine(x, z)) continue;
-    const y = height(x, z);
-    if (y > snow - 6 || Math.hypot(height(x + 2, z) - y, height(x, z + 2) - y) > 1.45) continue;
-    const tall = (4 + rand() * 8 + 3 * stand) * T.MathUtils.smoothstep(snow - y, 0, 28),
-      turn = rand() * Math.PI,
-      value = 0.66 + rand() * 0.58;
-    for (let j = 0; j < 3; j++) {
-      matrix.makeRotationFromEuler(euler.set(0, turn + (j * Math.PI) / 3, Math.PI / 2, 'YXZ'));
-      matrix.scale(scale.setScalar(tall * 0.5));
-      matrix.setPosition(x, y + tall * 0.4, z);
-      batch.matrices.push(...matrix.elements);
-      batch.colors.push(0.03 * value, 0.076 * value, 0.054 * value);
-      batch.trees.push(x, y, z, tall);
-      // Negative ranks stay full size instead of merging like individual leaves.
-      batch.ranks.push(-1);
-    }
-  }
-  if (batch.ranks.length) woods.skyline(batch);
-}
-
 // Plant a venue's trees. Returns an update to run once per frame.
-export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
+export function plantTrees(
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  venue: Venue,
+  light: Daylight,
+) {
   const blade = canopy(light.crowns.texture);
   const woods = grove(scene, light.crowns.texture);
   const crowns: { shoots: T.InstancedMesh; box: T.Box3 }[] = [];
@@ -182,7 +149,7 @@ export function plantTrees(scene: T.Scene, venue: Venue, light: Daylight) {
     shoots.intersectsFrustum = (frustum) => frustum.intersectsBox(box);
     crowns.push({ shoots, box });
   }
-  treeLine(venue, woods);
+  treeLine(renderer, scene, venue, light.crowns.texture);
   const update = woods.finish();
 
   return () => {

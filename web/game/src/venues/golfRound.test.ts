@@ -145,6 +145,16 @@ void test('a putt well read drops at the pace asked for, and ends the hole', () 
     }
 });
 
+void test('the shortest putt asks for a stroke that counts, and drops', () => {
+  for (const metres of [0.1, 0.2, 0.3]) {
+    const round = from(-0.01, metres),
+      { club, full: speed } = round.stance();
+    assert.equal(club, putter);
+    assert.ok(speed >= 30, `${metres} m: ${speed}`);
+    assert.equal(round.play({ ...full, speed }).result, 'holed', `${metres} m`);
+  }
+});
+
 void test('a putt aimed at the hole misses across a slope', () => {
   const round = from(
     0,

@@ -32,6 +32,10 @@ export interface SportContext {
   lined: () => void;
   // What a swing measured. Only for working on the game.
   note: (text: string) => void;
+  // Dissolve to another time of day, in minutes past midnight. Ask for `changes` in the weather.
+  // Anything the sport lights itself can change right after, out of sight. Returns how to
+  // hurry it along, for when the camera cuts.
+  relight: (time: number) => () => void;
 }
 
 // A table of everyone's scores, part by part.

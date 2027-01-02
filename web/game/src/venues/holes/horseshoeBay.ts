@@ -165,6 +165,24 @@ export default golfHole({
   haze: 0.00065,
   clouds: 0.16,
   landmark: { kind: 'sailboat', at: [-55, 12], yaw: -1.22 },
+  gallery: [
+    // Ahead of the tee on the right, then behind the green.
+    {
+      along: [
+        [-173, 8],
+        [-157, 3],
+      ],
+      rows: 2,
+    },
+    {
+      along: [
+        [63, -14],
+        [80, -13],
+        [92, -22],
+      ],
+      rows: 3,
+    },
+  ],
   views: [
     [[-209, 5.5], 2.1, pin],
     [bend, 1.8, pin],

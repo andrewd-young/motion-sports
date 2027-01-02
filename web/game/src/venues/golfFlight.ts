@@ -52,9 +52,10 @@ export const putter: Club = { name: 'Putter', loft: 0, speed: 0, spin: 0 };
 // every stroke forgives a slip in speed alike. Ten percent still costs a putt about 15% of
 // its distance, against 8 to 10% for a full swing.
 const gain = 0.75;
-// Metres per second off the putter at 100 degrees a second. Recorded putts turned 130 to
-// 380, which rolls the ball about 3 to 13 m. Longer ones take a harder stroke than that.
-const putted = 1.45;
+// Metres per second off the putter at 100 degrees a second. Set so the club goes back about
+// as far as a real putter: near 15° for 3 m and 35° for 12 m. Swinging a phone with nothing
+// to hit, the recorded putts went back two or three times that.
+const putted = 2.8;
 export const puttSpeed = (turn: number) => putted * (turn / 100) ** gain;
 // How fast to turn the putter for a ball speed.
 export const puttTurn = (speed: number) => 100 * (speed / putted) ** (1 / gain);
@@ -65,7 +66,7 @@ export const puttSteer = 0.2;
 
 // Every number that turns a swing into a shot. Tuned on one player's swings, so
 // expect to change them: full swings turn 590-830°/s from 210-280° back, half
-// swings 440-630°/s from 110-150°, and putts 130-380°/s from 35-90°.
+// swings 440-630°/s from 110-150°.
 // Power is the share of ball speed the lie leaves.
 // Going back further than this adds no distance.
 const enough = 200;

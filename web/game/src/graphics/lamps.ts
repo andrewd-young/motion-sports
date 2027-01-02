@@ -61,37 +61,47 @@ function glowPicture() {
   return new T.CanvasTexture(canvas);
 }
 
-// Add lamps at a brightness from 0 to 1. Changing how many lights a scene has compiles every
-// material again, so by day there are none at all. Returns the ones in view, to light the haze.
-export function lightLamps(scene: T.Scene, lamps: readonly Lamp[], level: number) {
-  if (level <= 0) return [];
-  const soft = 0.7,
-    seen = [];
+// Add lamps, all off. Changing how many lights a scene has compiles every material again, so
+// leave them out of a scene that never needs them.
+export function lightLamps(scene: T.Scene, lamps: readonly Lamp[]) {
+  const soft = 0.7;
   const map = lamps.some(({ glow }) => glow) ? glowPicture() : null;
-  for (const { at, aim, color, power, spread, glow } of lamps) {
-    const light = new T.SpotLight(color, power * level, 0, spread, soft);
+  const lit = lamps.map(({ at, aim, color, power, spread, glow }) => {
+    const light = new T.SpotLight(color, 0, 0, spread, soft);
     light.position.set(...at);
     light.target.position.set(...aim);
     scene.add(light, light.target);
-    if (!glow) continue;
-    seen.push({
-      at: light.position,
-      aim: light.target.position.clone().sub(light.position).normalize(),
-      light: light.color.clone().multiplyScalar(light.intensity),
-      cone: new T.Vector2(Math.cos(spread), Math.cos(spread * (1 - soft))),
-    });
     const halo = new T.Sprite(
-      new T.SpriteMaterial({
-        map,
-        color: new T.Color(color).multiplyScalar(level),
-        blending: T.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-      }),
+      new T.SpriteMaterial({ map, blending: T.AdditiveBlending, depthWrite: false, fog: false }),
     );
     halo.position.set(...at);
-    halo.scale.setScalar(glow);
-    scene.add(halo);
-  }
-  return seen;
+    halo.scale.setScalar(glow ?? 0);
+    if (glow) scene.add(halo);
+    return {
+      light,
+      halo,
+      power,
+      // What it adds to the haze.
+      air: {
+        at: light.position,
+        aim: light.target.position.clone().sub(light.position).normalize(),
+        light: new T.Color(),
+        cone: new T.Vector2(Math.cos(spread), Math.cos(spread * (1 - soft))),
+      },
+      seen: glow !== undefined,
+    };
+  });
+  return {
+    // The ones in view, to light the haze.
+    air: lit.filter(({ seen }) => seen).map(({ air }) => air),
+    // Turn them all up or down, from 0 to 1.
+    dim(level: number) {
+      for (const { light, halo, power, air } of lit) {
+        light.intensity = power * level;
+        halo.visible = level > 0;
+        halo.material.color.copy(light.color).multiplyScalar(level);
+        air.light.copy(light.color).multiplyScalar(light.intensity);
+      }
+    },
+  };
 }

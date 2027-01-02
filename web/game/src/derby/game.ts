@@ -22,6 +22,7 @@ import {
   window as opening,
   type Result,
 } from './rules';
+import { benchTop, caught } from './stands';
 import { batSwing, pitchAt } from './swing';
 import './style.css';
 
@@ -100,17 +101,28 @@ export function derby(context: SportContext): Sport {
 
 // Joins the batter's swing, the ball, the park, the screen and the phone.
 function derbyGame(
-  { scene, camera, focus, party, send, changed, advance, splash, lined, note }: SportContext,
+  {
+    scene,
+    camera,
+    focus,
+    party,
+    send,
+    changed,
+    advance,
+    splash,
+    relight,
+    lined,
+    note,
+  }: SportContext,
   match: DerbyMatch,
 ) {
   // A game that goes on after a reload does so at the same hour.
   const before = match.match.stage === 'lobby' ? null : (kept('hour') as number | null),
-    hour = askedTime(21.5 * 60) ?? before ?? nextHour();
+    asked = askedTime(21.5 * 60);
+  let hour = asked ?? before ?? nextHour();
   keep('hour', hour);
-  const { venue, machine, turnBeacon, ball, bat, fans, sparks, target } = park(
-    scene,
-    lighting(hour).lamps,
-  );
+  const { venue, machine, turnBeacon, dim, ball, bat, seats, fans, sparks, target } = park(scene);
+  dim(lighting(hour).lamps);
   const trail = flightTrail(scene, step, radius),
     swing = batSwing(),
     hud = derbyHud();
@@ -142,11 +154,13 @@ function derbyGame(
     // When the bat met the ball, and when the ball came to rest.
     struck = 0,
     rested = 0,
-    flight: ReturnType<typeof hit>['flight'],
+    flight: ReturnType<typeof caught> | undefined,
     pending: Result | undefined;
   const now = () => performance.now() / 1000,
     // How far the ball has gone.
     away = () => Math.hypot(ball.position.x, ball.position.z);
+  const land = venue.top ?? venue.height,
+    solid = (x: number, z: number) => Math.max(land(x, z), benchTop(x, z));
   const practising = () => !!match.match.practice,
     results = () => match.entry(who?.id)?.results ?? [],
     // How many they have had. One that is over does not count until the next turn.
@@ -324,15 +338,7 @@ function derbyGame(
     contact: { y: number; z: number; under: number },
     late: number,
   ) {
-    const played = hit(
-      index(),
-      error,
-      speed,
-      venue.top ?? venue.height,
-      venue.waterline,
-      contact,
-      who?.left,
-    );
+    const played = hit(index(), error, speed, solid, venue.waterline, contact, who?.left);
     const off = Math.round(1000 * error);
     if (import.meta.env.DEV)
       note(
@@ -342,7 +348,8 @@ function derbyGame(
       finish(played.result, error, contact.under);
       return;
     }
-    flight = played.flight;
+    // Nobody is there to catch it in practice.
+    flight = practising() ? played.flight : caught(played.flight, seats);
     pending = played.result;
     met = [error, contact.under];
     phase = 'flight';
@@ -382,8 +389,8 @@ function derbyGame(
     const since = time - struck,
       gone = away(),
       moving = flown < shot.stopped;
-    const close = shot.margin !== undefined && Math.abs(shot.margin) < 5,
-      tense = close
+    const near = shot.margin !== undefined && Math.abs(shot.margin) < 5,
+      tense = near
         ? T.MathUtils.smoothstep(gone, fence - 18, fence - 10) *
           (1 - T.MathUtils.smoothstep(gone, fence, fence + 6))
         : 0,
@@ -400,28 +407,34 @@ function derbyGame(
     if (moving && flown >= shot.stopped) {
       rested = time;
       if (shot.wet) splash(x, z, 3.5);
+      if (shot.catch) fans.cheer(0.9);
     }
     // Larger than life, to stay in sight from far behind.
     const size = Math.min(drawnRadius, 0.071 + flown * 0.4);
     ball.scale.setScalar(size);
     ball.position.y += size - radius;
     ball.visible = !shot.wet || flown < shot.stopped;
+    // Seconds since a fan caught it.
+    const held = shot.catch ? (flown < shot.stopped ? flown - shot.stopped : time - rested) : -9;
+    if (shot.catch) fans.reach(shot.catch, held, ball.position, size);
     trail.update(flown < shot.stopped ? flown : shot.stopped + time - rested, ball.position, size);
 
     // From behind and a little above, so the bay and the skyline stay in view. Stop
-    // short of the wall and rise, to look out over the edge.
+    // short of the wall and rise, to look out over the edge. Go in close on a catch.
     const reach = Math.max(1, Math.hypot(x, z)),
-      behind = Math.min(reach - 12, fence - 8),
+      close = T.MathUtils.smoothstep(held, -0.7, 0.2),
+      behind = T.MathUtils.lerp(Math.min(reach - 12, fence - 8), reach - 7, close),
+      beyond = T.MathUtils.lerp(9, 2, close),
       over = T.MathUtils.smoothstep(reach, fence - 25, fence + 25);
     if (reach < leaving) wanted.set(0, 2.05 + y * 0.3, 3.35);
     else
       wanted.set(
         (x / reach) * behind,
-        Math.max(T.MathUtils.lerp(2.4, 15, over), y * 0.9 + 3),
+        T.MathUtils.lerp(Math.max(T.MathUtils.lerp(2.4, 15, over), y * 0.9 + 3), y + 2.2, close),
         (z / reach) * behind,
       );
     camera.position.lerp(wanted, 1 - Math.exp(-5.5 * seconds));
-    look.set(x + (x / reach) * 9, Math.max(y, -6) + 0.4, z + (z / reach) * 9);
+    look.set(x + (x / reach) * beyond, Math.max(y, -6) + 0.4, z + (z / reach) * beyond);
     gaze.lerp(look, 1 - Math.exp(-9 * seconds));
     // A short knock on contact.
     const knock = 0.02 * Math.exp(-since * 16);
@@ -451,12 +464,45 @@ function derbyGame(
     trail.hide();
     display();
   }
+  // When the sky changes after a game, and when the camera moves again once it has.
+  let over = match.match.stage === 'final',
+    changing = false,
+    changes = 0,
+    moves = -Infinity,
+    hurry = () => {},
+    // How far along the camera is as it looks around the park, in seconds.
+    sway = 0;
+  // Each game has the next time of day.
+  function moveOn(time: number) {
+    changing = false;
+    moves = time;
+    if (asked !== undefined) return;
+    moves += 4;
+    hour = nextHour(hour);
+    keep('hour', hour);
+    hurry = relight(hour);
+    dim(lighting(hour).lamps);
+  }
+  // Change the sky once a game is over, before the next can start.
+  function passTime(time: number) {
+    const ended = match.match.stage === 'final' && !practising();
+    if (ended && !over) {
+      changing = true;
+      moves = Infinity;
+      // Fireworks come first.
+      changes = time + (headline || match.group() ? 4.5 : 1.5);
+    }
+    // Too soon to have seen it change.
+    if (changing && (!ended || time > changes)) moveOn(time);
+    if (over && !ended) hurry();
+    over = ended;
+  }
   const wide = () => phase === 'rest' || match.match.stage !== 'play';
   display();
 
   const shown: Scene = {
     venue,
-    weather: { time: hour, haze: 0.0006, clouds: 0.19 },
+    weather: { time: hour, changes: asked === undefined, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
     take(entry) {
@@ -536,6 +582,7 @@ function derbyGame(
         seconds = Math.min(0.1, delta);
       // Ended early.
       if (match.match.stage !== 'play' && phase !== 'rest') clear();
+      passTime(time);
       // Nobody comes to watch practice.
       fans.show(!practising());
       fans.update(seconds);
@@ -580,8 +627,10 @@ function derbyGame(
       if (calibrated && likely && !far) swing.draw(likely, bat, delta);
       if (far) {
         focus.set(0, 0, 0);
-        const turn = Math.sin(time * 0.1);
-        camera.position.set(9 * turn, 9 + 1.5 * Math.cos(time * 0.13), 17);
+        // Hold still while the sky changes, or the old and the new would not line up.
+        sway += seconds * T.MathUtils.smoothstep(time, moves, moves + 3);
+        const turn = Math.sin(sway * 0.1);
+        camera.position.set(9 * turn, 9 + 1.5 * Math.cos(sway * 0.13), 17);
         camera.lookAt(-14 - 12 * turn, 8, -90);
       } else if (phase === 'align') {
         if (time - started > 10) ready();
@@ -613,7 +662,7 @@ function derbyGame(
         // A long roll need not hold up the next pitch.
         if (flight && flown < flight.stopped && time - started < 7) return;
         if (time - started <= (call?.points ? 3.4 : match.group() ? 2.6 : 1.9)) return;
-        if (flight && time - rested < 0.8) return;
+        if (flight && time - rested < (flight.catch ? 2 : 0.8)) return;
         advance();
         if (match.match.stage === 'final' && (headline || match.group())) celebrate(4);
       }
