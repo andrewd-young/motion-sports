@@ -16,6 +16,7 @@ import { plantTrees } from './trees';
 import type { Venue } from './venue';
 import { viewer } from './viewer';
 import { detailLayer, fillWater } from './water';
+import { waveField } from './waves';
 import { breeze } from './wind';
 
 export interface Weather {
@@ -96,11 +97,17 @@ export async function environment(
   const lightCrags = crags(scene, venue, material, light.dir, geometry);
   // Water meets the broken rock and plants root on it, not on the land inside it.
   const solid = { ...venue, height: venue.top ?? venue.height };
-  const water = await fillWater(renderer, scene, camera, solid, light, material);
-  const streams = runStreams(scene, venue, light);
+  // All water shares one field of waves.
+  const waves =
+    venue.water || venue.streams?.length
+      ? waveField(renderer, breeze.uniforms.windVelocity.value)
+      : undefined;
+  const water =
+    waves && (await fillWater(renderer, scene, camera, solid, light, material, waves.texture));
+  const streams = waves && runStreams(scene, venue, light, waves.texture);
   const spray = (water ?? streams) && splash(scene, light);
   const plants = plantGarden(scene, solid, light);
-  const trees = plantTrees(scene, solid, light);
+  const trees = plantTrees(renderer, scene, solid, light);
   const grass = meadow(scene, venue, light);
   const present = presentation(renderer, scene, camera, light, lamps.air, cloudBase);
   await picturesReady();
@@ -135,6 +142,7 @@ export async function environment(
     light.clouds.render(renderer, camera, light.dir, false, restored);
     light.crowns.render(renderer, scene);
     light.close.render(renderer, scene, light.dir, hands);
+    waves?.update(seconds);
     if (!shaded || restored) {
       light.grove.render(renderer, scene, light.dir, middle, radius);
       // From head height at the focus, clear of the player.

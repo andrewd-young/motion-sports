@@ -7,7 +7,7 @@ uniform float streamTime;
 uniform vec4 streamHit;
 // Metres across, seconds from the source, metres per second, and how white it is.
 varying vec4 streamFlow;
-// Depth, how steeply it falls, fade at the ends, and -1 to 1 from bank to bank.
+// Depth, how steeply it falls, fade into other water, and -1 to 1 from bank to bank.
 varying vec4 streamBed;
 // Across the crest, metres fallen and turbulence at the impact.
 varying vec3 streamFall;
@@ -33,10 +33,15 @@ vec4 streamColor(){
   float rough=mix(.1,.5,smoothstep(.8,4.,speed))*(1.-.5*steep);
   vec2 tilt=rough*(broad.rg+small.rg-1.+(fine.rg-.5)*(1.-smoothstep(10.,50.,away)));
   vec3 along=normalize(cross(streamNormal,streamAcross));
+  // Slow water has the same waves as a lake. They give way to the current as it speeds up.
+  float slow=(1.-smoothstep(1.8,3.6,speed))*(1.-steep);
+  tilt*=1.-slow;
+  vec2 waves=slow*(.1*carriedWaves(streamWorld.xz,along.xz*speed,streamTime)
+    +.045*longWaves(streamWorld.xz));
   vec2 out2=streamWorld.xz-streamHit.xy;
   float r=length(out2),front=r-1.1*streamHit.z;
   float ring=streamHit.w*exp(-1.6*streamHit.z-2.*front*front)*sin(9.*front);
-  vec3 n=normalize(streamNormal-tilt.x*streamAcross-tilt.y*along
+  vec3 n=normalize(streamNormal-tilt.x*streamAcross-tilt.y*along-vec3(waves.x,0.,waves.y)
     -ring*vec3(out2.x,0.,out2.y)/max(r,.01));
 
   vec3 view=normalize(cameraPosition-streamWorld);

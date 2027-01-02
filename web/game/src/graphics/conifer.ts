@@ -13,7 +13,7 @@ const sprayReach = 1.02;
 // lower down. Past about 25 m it is an old tree, with a massive fluted trunk that is
 // bare to a third of its height and an open, uneven crown.
 export function conifer(
-  target: ReturnType<typeof grove> | EvergreenOutline,
+  target: Pick<ReturnType<typeof grove>, 'grow'> | EvergreenOutline,
   { x, z, radius, height, tone = [1, 1, 1] }: Tree,
   ground: Venue['height'],
 ) {

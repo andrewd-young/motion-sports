@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Vector3 } from 'three';
 import { sees, top } from '../graphics/flyover.ts';
 import { surface } from '../graphics/venue.ts';
 import { golfTour } from './golfTour.ts';
@@ -27,11 +28,17 @@ for (const hole of await everyHole()) {
   });
 
   void test(`${hole.name}: the flight clears the trees, and the pin is in view`, () => {
-    const [flight, around] = takes;
+    const [flight, around] = takes,
+      [x, z] = hole.pin,
+      pin = new Vector3(x, surface(venue, x, z) + 1, z);
     for (const t of moments) {
       const { x, y, z } = flight.eye.getPoint(t);
       assert.ok(y > top(venue, x, z) + 1, `flight at ${t}`);
-      assert.ok(sees(venue, around.eye.getPoint(t), around.aim.getPoint(t)), `pin at ${t}`);
+      const eye = around.eye.getPoint(t),
+        toPin = pin.clone().sub(eye),
+        toAim = around.aim.getPoint(t).sub(eye);
+      assert.ok(sees(venue, eye, pin), `pin at ${t}`);
+      assert.ok(toPin.angleTo(toAim) < 0.3, `pin out of frame at ${t}`);
     }
   });
 }
