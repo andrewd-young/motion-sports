@@ -4,6 +4,7 @@ import type { Habit, Tree } from '../graphics/trees';
 import type { Stream, Venue } from '../graphics/venue';
 import { box, chart, ellipse, join, mix, path, smooth, streamShape, wobble } from './shapes.ts';
 import type { Ellipse, Point, Shape } from './shapes';
+import type { Gallery } from './golfStands';
 
 // Rounded lobes run together. Sand sweeps up a face on the side toward the
 // target and lies almost level with the turf where players walk in.
@@ -79,6 +80,8 @@ export interface Plan {
   clouds?: number;
   cloudBase?: number;
   landmark?: { kind: 'chalet' | 'pergola' | 'lookout' | 'sailboat'; at: Point; yaw: number };
+  // Where people stand to watch. Most holes have nobody.
+  gallery?: Gallery[];
   // Where the ground has steps too small for the usual grid, besides the bunkers.
   fine?: Venue['fine'];
   // A point to stand at, eye height, a point to face and how far above it to look: the view
@@ -462,6 +465,7 @@ export function golfHole(plan: Plan) {
     clouds: plan.clouds,
     cloudBase: plan.cloudBase,
     landmark: plan.landmark,
+    gallery: plan.gallery,
     // Circles around the raked sand, as x, z and radius. The rest is beach, bed or desert.
     raked: bunkers.flatMap(({ lobes }) =>
       lobes.map(({ at, size }) => [...at, Math.max(...size) + 2] as const),
