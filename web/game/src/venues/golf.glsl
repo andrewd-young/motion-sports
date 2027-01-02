@@ -128,7 +128,12 @@ vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p){
   color*=1.-cover[SAND]*damp*vec3(.2,.22,.25);
   rake(color,slope,edges.b,bunker,p);
   ripple(color,slope,bunker,p);
-  if(slopeView>0.)color=mix(color,slopeColor(color),slopeView*(1.-smoothstep(-.04,.04,edges.g)));
+  if(slopeView>0.){
+    float shown=slopeView*(1.-smoothstep(-.04,.04,edges.g));
+    color=mix(color,slopeColor(color),shown);
+    // A shadow would look like another band. Leave enough to hold the ball and pin down.
+    evenSun=.8*shown;
+  }
   // The opening of the hole, a hair small so no gap shows around the cup.
   if(distance(p,HOLE.xy)<HOLE.z-.0008)discard;
   return color;

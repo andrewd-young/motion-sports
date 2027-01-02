@@ -211,8 +211,9 @@ export function session(
     },
     group(): GroupState {
       const { stage } = state,
-        { standings, ...words } = sport.describe(),
-        numbered = (id?: string) => party.get(id)?.number;
+        { standings, record, ...words } = sport.describe(),
+        numbered = (id?: string) => party.get(id)?.number,
+        holder = numbered(record?.id);
       return {
         sport: id,
         ...words,
@@ -228,6 +229,10 @@ export function session(
           const number = numbered(id);
           return number ? [{ number, ...row }] : [];
         }),
+        record:
+          record && holder
+            ? { label: record.label, number: holder, value: record.value }
+            : undefined,
         turn: numbered(who()?.id),
         next: stage === 'play' && match.group() ? numbered(match.next()?.id) : undefined,
       };

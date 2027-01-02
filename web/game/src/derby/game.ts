@@ -56,13 +56,19 @@ export function derby(context: SportContext): Sport {
     match,
     describe() {
       const pitch = state.practice ? 'Practice' : `Pitch ${pitchNow()} of ${pitches.length}`,
-        final = state.stage === 'final';
+        final = state.stage === 'final',
+        standings = match.standings(),
+        [far] = [...standings].sort((a, b) => b.longest - a.longest);
       return {
         at: pitch,
         heading: final ? 'Breakwater Park' : pitch,
         late: 'Next game',
         headline: final && !match.group() ? playable?.headline() : undefined,
-        standings: match.standings().map(({ id, points: score, longest, done, ...row }) => ({
+        record:
+          far?.longest && !state.practice
+            ? { label: 'Longest', id: far.id, value: feet(far.longest) }
+            : undefined,
+        standings: standings.map(({ id, points: score, longest, done, ...row }) => ({
           id,
           place: row.place,
           tied: row.tied,

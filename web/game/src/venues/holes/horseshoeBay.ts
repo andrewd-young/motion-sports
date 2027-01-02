@@ -40,8 +40,8 @@ const bounds: Shape = (x, z) =>
   Math.min(
     path(x, z, arc) - 40 + 12 * wobble(x, z, 0.03),
     ellipse(x, z, bay) - 26,
-    // Everything along the shore is in play.
-    Math.max(-24 - z, Math.abs(x + 61) - 184) + 10 * wobble(x, z, 0.04),
+    // Everything along the shore is in play, and the shallows, but not the open sea.
+    Math.max(-24 - z, Math.abs(x + 61) - 184, z - coast(x) - 25) + 10 * wobble(x, z, 0.04),
   );
 
 const greenLevel = 4.5;

@@ -44,6 +44,8 @@ export interface GroupState {
   late: string;
   // Those playing, best first.
   standings: readonly Standing[];
+  // The best anyone has done at one thing so far, such as the longest home run.
+  record?: { label: string; number: number; value: string };
   // Whose turn it is, and who is likely to be next.
   turn?: number;
   next?: number;

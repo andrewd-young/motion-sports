@@ -33,6 +33,22 @@ export interface Weather {
   cloudBase?: number;
 }
 
+// three.js draws the shade of all solid things with one material, changed for each. It may miss a
+// change, so the shader one gets depends on what was drawn before it, and looking another way could
+// compile another in the middle of a swing. Give each kind of thing a material of its own.
+function shades(scene: T.Scene) {
+  const kinds = new Map<string, T.MeshDepthMaterial>();
+  scene.traverse((object) => {
+    if (!(object instanceof T.Mesh) || !object.castShadow || object.customDepthMaterial) return;
+    const { material } = object as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+    // Leaves with holes already have their own.
+    if (Array.isArray(material) || material.alphaTest || material.alphaToCoverage) return;
+    const kind = `${material.side} ${!!material.map}`;
+    if (!kinds.has(kind)) kinds.set(kind, new T.MeshDepthMaterial());
+    object.customDepthMaterial = kinds.get(kind);
+  });
+}
+
 // Show everything while drawing, hidden or out of view. The first draw of a material holds the
 // page up for a tenth of a second, which must not happen as a ball is struck.
 function revealed(scene: T.Scene, draw: () => void) {
@@ -106,6 +122,7 @@ export async function environment(
   // sharpest for things on the close layer within 1.1 m of the player's hands. Grass is
   // grown early at the places the camera may cut to next.
   function draw(now: number, focus: T.Vector3, hands: T.Vector3, next: readonly T.Vector3[]) {
+    if (!shaded) shades(scene);
     const seconds = Math.min(0.1, (now - (previous ?? now)) / 1000);
     breeze.advance(seconds);
     previous = now;

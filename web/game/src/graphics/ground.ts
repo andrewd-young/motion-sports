@@ -580,7 +580,10 @@ ${wears.growth ? `#define GROWTH ${wears.growth.toFixed(2)}\n` : ''}`
       shader.fragmentShader,
       'vec3 openSun=',
       `if(landShade.z>1.5)
-        directLight.color=openSun*smoothstep(.3,.72,directLight.color.g/max(openSun.g,1e-4));`,
+        directLight.color=openSun*smoothstep(.3,.72,directLight.color.g/max(openSun.g,1e-4));
+      // Clouds and hills still dim it, or it would glow in their shade.
+      if(evenSun>0.)
+        directLight.color=mix(directLight.color,directionalLight.color*cloudSun(receiver)*landShade.x,evenSun);`,
     );
   };
   // This shader costs more than anything else on screen. Lay down the land's depth first, so

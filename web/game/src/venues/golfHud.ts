@@ -18,6 +18,7 @@ import {
   windSpeed,
 } from 'shared/golf/words';
 import { badge, nameTag, type Person } from 'shared/party';
+import { kept } from '../keep';
 import { green, rollingPull } from './golfFlight';
 import { holdStill, nextStep } from './golfPrompt';
 
@@ -87,6 +88,8 @@ export function golfHud(
     since = 0,
     returned = false,
     resting = false,
+    // Whether anyone has found the button that colors the green by height.
+    found = kept('slopes') !== null,
     // Who is playing, when there is more than one.
     who: Person | undefined,
     named = '',
@@ -228,7 +231,16 @@ export function golfHud(
             ? route
             : '',
     );
-    find('#slope-key').hidden = !(putting && now.slopes);
+    write(
+      find('#slope-key'),
+      !putting
+        ? ''
+        : now.slopes
+          ? 'Red is high, blue is low'
+          : playing && mode === 'choose' && !found
+            ? 'Tap Slopes to see the breaks'
+            : '',
+    );
     card.hidden = phase === 'holed' || (phase === 'stopped' && !last);
 
     firmness.hidden = !(playing && putting && !result);
@@ -308,6 +320,7 @@ export function golfHud(
         frameMap(next);
       } else if (next.phase === 'stopped' && next.last?.penalty) frameMap(next);
       state = next;
+      found ||= next.slopes;
       who = player;
       route = way;
       paint();

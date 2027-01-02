@@ -61,14 +61,14 @@ export function derbyMatch(saved: Match = { stage: 'lobby', entries: [] }) {
       }));
       match.turn = match.hitter = undefined;
     },
-    // Most points first.
+    // Most points first, and the longest home run breaks a tie. Practice ranks nobody.
     standings: () =>
       ranked(
         match.entries.map(({ id, results, done }) => {
           const seen = results.filter((result) => result !== null);
           return { id, ...score(seen), pitches: seen.length, done: !!done };
         }),
-        (a, b) => b.points - a.points,
+        (a, b) => (match.practice ? 0 : b.points - a.points || b.longest - a.longest),
       ),
   };
 }

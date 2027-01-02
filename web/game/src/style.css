@@ -585,6 +585,11 @@ li button {
   width: 25rem;
 }
 
+/* Clear of the scores. */
+#final h2 span + span {
+  margin-right: 3.625rem;
+}
+
 #final .body {
   padding: 0.75rem 1.25rem 1.125rem;
 }

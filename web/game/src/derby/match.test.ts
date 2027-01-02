@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { derbyMatch, type Match } from './match.ts';
 import { miss, pitches, type Result } from './rules.ts';
 
-const homer = (points: number): Result => ({
+const homer = (points: number, distance = 130): Result => ({
   ...miss(''),
   call: 'Home run',
   points,
-  distance: 130,
+  distance,
 });
 function start(...people: string[]) {
   const match = derbyMatch();
@@ -85,4 +85,19 @@ void test('points decide it, and a page can take over from the last', () => {
   again.advance();
   assert.equal(again.counts(), false);
   assert.equal(again.turn()?.id, 'Mika');
+});
+
+void test('the longest home run breaks a tie, except in practice', () => {
+  const match = start('Mika', 'Theo', 'Ana');
+  bat(match, homer(1, 130));
+  bat(match, homer(1, 141));
+  bat(match, homer(2, 122));
+  const places = () => match.standings().map(({ id, place, tied }) => [id, place, tied]);
+  assert.deepEqual(places(), [
+    ['Ana', 1, false],
+    ['Theo', 2, false],
+    ['Mika', 3, false],
+  ]);
+  match.match.practice = true;
+  assert.ok(match.standings().every(({ place, tied }) => place === 1 && tied));
 });

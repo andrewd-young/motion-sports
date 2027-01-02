@@ -211,7 +211,7 @@ export function board(
   }
 
   function paintFinal() {
-    const { standings, practice, heading, headline } = group!,
+    const { standings, practice, heading, headline, record } = group!,
       names = standings
         .filter(({ place }) => place === 1)
         .flatMap(({ number }) => person(number)?.name ?? []);
@@ -228,7 +228,10 @@ export function board(
                 names.length > 1 ? ' win!' : ' wins!',
               ]),
     );
-    find('#final h2').textContent = heading;
+    // The record's name goes over everyone's own best.
+    find('#final h2').replaceChildren(
+      ...(record ? [make('span', '', heading), make('span', '', record.label)] : [heading]),
+    );
     find('#final [data-do="lobby"]').hidden = practice;
     find('#final [data-do="next"]').classList.toggle('quiet', practice);
     find('#final ol').replaceChildren(
@@ -272,14 +275,26 @@ export function board(
   }
 
   function paintStrip() {
-    const { stage, touring, standings } = group!,
+    const { stage, touring, standings, record } = group!,
       next = person(group!.next),
       ahead = standings.filter(({ place }) => place === 1),
-      leads = standings.length > 1 && ahead.length === 1 ? person(ahead[0].number) : undefined;
+      several = standings.length > 1,
+      leads = several && ahead.length === 1 ? person(ahead[0].number) : undefined,
+      best = person(record?.number);
     const parts = [];
     if (next) parts.push(make('span', '', make('small', '', 'Next'), ...who(next)));
     if (leads)
       parts.push(make('span', '', make('small', '', 'Leader'), ...who(leads), ahead[0].score));
+    if (record && best)
+      parts.push(
+        make(
+          'span',
+          '',
+          make('small', '', record.label),
+          ...(several ? who(best) : []),
+          record.value,
+        ),
+      );
     strip.replaceChildren(...parts);
     strip.hidden = stage !== 'play' || !parts.length || swinging || touring;
   }

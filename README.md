@@ -103,9 +103,9 @@ the game estimates the position of your hands, taking most of its tilt as you re
 Only a forward sweep through the pitch counts.
 
 Clear the wall between the yellow poles for one point, or the orange section for two. The last pitch
-doubles either. An early swing pulls the ball, a late one goes the other way. A faster swing carries
-farther, but a well-timed moderate one can clear the wall. Meeting the ball off its middle costs
-distance.
+doubles either. The longest home run breaks a tie. An early swing pulls the ball, a late one goes the
+other way. A faster swing carries farther, but a well-timed moderate one can clear the wall. Meeting the
+ball off its middle costs distance.
 
 ## Working on the game
 

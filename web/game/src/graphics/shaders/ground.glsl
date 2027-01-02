@@ -27,6 +27,9 @@ float detailed(vec2 p){
 // Which way the ground faces here.
 vec3 groundUp;
 float cover[LAYERS];
+// How little the shadows cast here show, from 0 to 1, for paint that must read the same
+// in and out of them.
+float evenSun=0.;
 // Lay turf over what is already there.
 void lay(int turf,float amount){
   for(int i=0;i<LAYERS;i++)cover[i]*=1.-amount;
@@ -36,7 +39,8 @@ void lay(int turf,float amount){
 // distances from Venue.surfaces, and p is in metres.
 //   void layTurf(vec4 edges,vec2 p)              calls lay() for each surface
 //   vec3 finish(vec3 color,inout vec2 slope,vec4 edges,vec2 p)
-//     adds stripes, lines and wear; slope tilts the surface toward +x and +z
+//     adds stripes, lines and wear; slope tilts the surface toward +x and +z,
+//     and it may set evenSun
 #include <venue_paint>
 
 // Undo the packing. Image rows run toward +z, so green points the other way.

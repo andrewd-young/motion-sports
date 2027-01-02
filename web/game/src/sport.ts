@@ -65,6 +65,7 @@ export interface Sport {
   match: SportMatch;
   describe: () => Pick<GroupState, 'at' | 'heading' | 'late' | 'headline'> & {
     standings: readonly (Omit<Standing, 'number'> & { id: string })[];
+    record?: { label: string; id: string; value: string };
   };
   // For a game in parts, shown after each.
   table?: () => Table;
