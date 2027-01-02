@@ -132,7 +132,7 @@ export function golfPlay(
     cuts = [to, tour.next],
     nowhere: T.Vector3[] = [];
   // A white ball is lost against a bright sky, so it leaves a line.
-  const trail = flightTrail(scene, step);
+  const trail = flightTrail(scene, step, radius);
   const impacts = golfImpacts(scene, venue);
   // Draw the ball after the line, so the line never covers it.
   ball.material.transparent = true;
@@ -483,7 +483,7 @@ export function golfPlay(
       }
       if (touring) tour.frame(delta);
       show();
-      if (shot) trail.update(seconds, ball.position.y - at.y);
+      if (shot) trail.update(seconds, ball.position, ball.scale.x * radius);
     },
   };
 }

@@ -40,7 +40,7 @@ export async function derby({
     scene,
     lighting(hour).lamps,
   );
-  const trail = flightTrail(scene, step),
+  const trail = flightTrail(scene, step, radius),
     swing = batSwing();
   const hud = derbyHud();
   const { button, prompt, cursor } = hud;
@@ -328,7 +328,7 @@ export async function derby({
     ball.scale.setScalar(size);
     ball.position.y += size - radius;
     ball.visible = !shot.wet || flown < shot.stopped;
-    trail.update(flown < shot.stopped ? flown : shot.stopped + time - rested, size - radius);
+    trail.update(flown < shot.stopped ? flown : shot.stopped + time - rested, ball.position, size);
 
     // From behind and a little above, so the bay and the skyline stay in view. Stop
     // short of the wall and rise, to look out over the edge.
