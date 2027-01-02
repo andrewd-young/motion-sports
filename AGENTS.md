@@ -25,6 +25,15 @@ Commands and setup are in [README.md](README.md).
 - Keep allocation and generation out of the frame loop. Simplify with distance before cutting quality up close.
 - Shaders patch three.js source by text replacement. After upgrading three.js, look at the scene, because a missed replacement fails silently.
 
+## Smooth swings
+
+A dropped frame during a swing or a ball's flight is a bug, in every sport.
+
+- Draw everything once while loading, hidden things too. `environment.ts` does this for what is in the scene by its first frame, so add objects before then and hide them until needed. A material's first draw can freeze the page for over 100 ms.
+- Anything that rebuilds shaders, such as a change of material, defines, shadow type or number of lights, waits until between shots and then draws everything once again.
+- Place motion by the `time` or `delta` passed to `Sport.frame`. Do not read `performance.now()` inside a frame, because it runs unevenly.
+- After changing what is drawn or how it moves, press T in each sport and check that no shader compiles between the swing and the end of the flight.
+
 ## Assets
 
 Use only assets whose license allows redistribution in a browser build. CC0 is easiest. Keep files local, include only what is used, and record the source, creator and license in `web/game/src/graphics/CREDITS.md`.
