@@ -124,7 +124,7 @@ let unseen = 3,
 renderer.setAnimationLoop((time) => {
   const delta = unseen ? 0 : Math.max(0, time - previous) / 1000;
   previous = time;
-  game.frame(delta, link.predict(time), phoneHere);
+  game.frame(delta, link.predict(time), phoneHere, time);
   scenery.draw(time, focus, game.hands, game.next());
   if (unseen && !--unseen) {
     canvas.classList.add('ready');

@@ -32,6 +32,27 @@ export interface Weather {
   cloudBase?: number;
 }
 
+// Show everything while drawing, hidden or out of view. The first draw of a material holds the
+// page up for a tenth of a second, which must not happen as a ball is struck.
+function revealed(scene: T.Scene, draw: () => void) {
+  const before: [T.Object3D, boolean, boolean][] = [];
+  scene.traverse((object) => {
+    // A light more or less would make every material different.
+    if (object instanceof T.Light) return;
+    before.push([object, object.visible, object.frustumCulled]);
+    object.visible = true;
+    object.frustumCulled = false;
+  });
+  try {
+    draw();
+  } finally {
+    for (const [object, visible, culled] of before) {
+      object.visible = visible;
+      object.frustumCulled = culled;
+    }
+  }
+}
+
 // Build a venue's scenery. Anything else added to the scene shares its light. Returns
 // how to draw it and, where there is water, how to splash it.
 export async function environment(
@@ -100,6 +121,10 @@ export async function environment(
       // From head height at the focus, clear of the player.
       reflect(above.copy(focus).setY(focus.y + 1.5));
       streams?.reflect(renderer);
+      revealed(scene, () => {
+        water?.update(0);
+        present(now);
+      });
     }
     shaded = true;
     water?.update(seconds);

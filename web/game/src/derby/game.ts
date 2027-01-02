@@ -300,8 +300,8 @@ export async function derby({
   resetBat();
   // Follow the ball. It leaves the bat at once and at its true speed, and slows only where it
   // just clears the wall or just does not.
-  function fly(shot: NonNullable<typeof flight>, seconds: number) {
-    const time = now() - struck,
+  function fly(shot: NonNullable<typeof flight>, seconds: number, time: number) {
+    const since = time - struck,
       gone = away(),
       moving = flown < shot.stopped;
     const close = shot.margin !== undefined && Math.abs(shot.margin) < 5,
@@ -320,7 +320,7 @@ export async function derby({
       .slerp(spun.fromArray(shot.turns, 4 * i + 4), flown / step - i);
     const { x, y, z } = ball.position;
     if (moving && flown >= shot.stopped) {
-      rested = now();
+      rested = time;
       if (shot.wet) splash(x, z, 3.5);
     }
     // Larger than life, to stay in sight from far behind.
@@ -328,7 +328,7 @@ export async function derby({
     ball.scale.setScalar(size);
     ball.position.y += size - radius;
     ball.visible = !shot.wet || flown < shot.stopped;
-    trail.update(flown < shot.stopped ? flown : shot.stopped + now() - rested, size - radius);
+    trail.update(flown < shot.stopped ? flown : shot.stopped + time - rested, size - radius);
 
     // From behind and a little above, so the bay and the skyline stay in view. Stop
     // short of the wall and rise, to look out over the edge.
@@ -346,11 +346,11 @@ export async function derby({
     look.set(x + (x / reach) * 9, Math.max(y, -6) + 0.4, z + (z / reach) * 9);
     gaze.lerp(look, 1 - Math.exp(-9 * seconds));
     // A short knock on contact.
-    const knock = 0.02 * Math.exp(-time * 16);
+    const knock = 0.02 * Math.exp(-since * 16);
     camera.lookAt(
       look
         .copy(gaze)
-        .add(wanted.set(Math.sin(time * 95), Math.cos(time * 80), 0).multiplyScalar(4 * knock)),
+        .add(wanted.set(Math.sin(since * 95), Math.cos(since * 80), 0).multiplyScalar(4 * knock)),
     );
     focus.set(x, Math.max(0, venue.height(x, z)), z);
     if (phase === 'flight') hud.distance(feet(gone));
@@ -406,8 +406,8 @@ export async function derby({
         if (contact) strike(contact.error, contact.speed, contact, Math.max(0, late));
       }
     },
-    frame(delta, likely, connected) {
-      const time = now(),
+    frame(delta, likely, connected, at) {
+      const time = at / 1000,
         seconds = Math.min(0.1, delta);
       fans.update(seconds);
       turnBeacon(seconds);
@@ -446,7 +446,7 @@ export async function derby({
       if (tracking && !wide) swing.draw(likely, bat, delta);
       // Follow through after a swing without a phone.
       if (!tracking && time - swung < 3 && (phase === 'flight' || phase === 'result'))
-        bat.rotation.set(0, Math.min(2, (time - swung) * 9), -1.57);
+        bat.rotation.set(0, T.MathUtils.clamp((time - swung) * 9, 0, 2), -1.57);
       if (wide) {
         focus.set(0, 0, 0);
         const turn = Math.sin(time * 0.1);
@@ -471,11 +471,12 @@ export async function derby({
           else finish(miss(usingPhone ? swing.feedback() : 'No swing'));
         }
       } else if (phase === 'flight' && flight) {
-        fly(flight, seconds);
+        // Only from the strike on, which came part way through the first frame.
+        fly(flight, T.MathUtils.clamp(time - started, 0, seconds), time);
         machine.feed(time - plate + pitch().duration, left, ball);
         if (flown >= flight.called) finish(pending);
       } else if (phase === 'result') {
-        if (flight) fly(flight, seconds);
+        if (flight) fly(flight, seconds, time);
         else if (passing) pitchAt(time - plate, pitch().duration, ball.position);
         // Longer for a home run, to see the fireworks.
         // A long roll need not hold up the next pitch.
