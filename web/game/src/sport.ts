@@ -33,5 +33,7 @@ export interface Sport {
   align(): void;
   action(action: unknown): void;
   motion(motion: Motion, late: number): void;
-  frame(delta: number, likely: T.Quaternion | undefined, connected: boolean): void;
+  // Time is when the frame is for, in milliseconds on the page's clock. Place what moves by it
+  // or by delta, in seconds. The clock itself runs on unevenly before each frame gets here.
+  frame(delta: number, likely: T.Quaternion | undefined, connected: boolean, time: number): void;
 }

@@ -5,6 +5,7 @@ attribute vec3 along;
 attribute float side;
 uniform float now,landed,lift;
 varying float across,strength;
+varying vec3 seen;
 void main(){
   // Two vertices per step of the flight.
   float at=float(gl_VertexID/2)*${step},age=now-at;
@@ -27,19 +28,25 @@ void main(){
   // shows how far away the ball is, but never gets too thin or thick to look at.
   vec3 edge=cross(mat3(modelViewMatrix)*along,p.xyz);
   p.xyz+=edge/max(length(edge),1e-6)*side*mix(.35,1.,tip)*(1.-.45*roll)*clamp(.17,-p.z*.0022,-p.z*.013);
+  seen=p.xyz;
   gl_Position=projectionMatrix*p;
 }`;
 const fragmentShader = `
 uniform vec3 color;
 uniform float opacity;
+uniform vec3 ball;
+uniform float size;
 varying float across,strength;
+varying vec3 seen;
 void main(){
   // A solid core inside a faint glow.
   float edge=abs(across);
   float cover=max(1.-smoothstep(.3,.5,edge),.3*(1.-edge)*(1.-edge));
   gl_FragColor=vec4(1.4*color,opacity*cover*strength);
   #ifdef SOLID
-  if(gl_FragColor.a<.5)discard;
+  // Leave the ball its own depth, or the line's edges would be shaded onto it.
+  vec3 middle=(viewMatrix*vec4(ball,1.)).xyz;
+  if(gl_FragColor.a<.5||length(cross(normalize(seen),middle))<size)discard;
   #endif
 }`;
 
@@ -47,12 +54,15 @@ void main(){
 const red = new T.Color(0xff1622);
 
 // The line a ball leaves in the air and along the ground, like a broadcast shot tracer:
-// it runs right up to the ball, and narrows there so the ball stands out.
-export function flightTrail(scene: T.Scene, step: number) {
+// it runs right up to the ball, and narrows there so the ball stands out. Radius is the
+// ball's own, which its path allows for.
+export function flightTrail(scene: T.Scene, step: number, radius: number) {
   const uniforms = {
     now: { value: 0 },
     landed: { value: 0 },
     lift: { value: 0 },
+    ball: { value: new T.Vector3() },
+    size: { value: 0 },
     opacity: { value: 1 },
     color: { value: red.clone() },
   };
@@ -64,7 +74,11 @@ export function flightTrail(scene: T.Scene, step: number) {
     side: T.DoubleSide,
   };
   const line = new T.Mesh(
-    new T.BufferGeometry(),
+    // Something to draw before the first flight, so that one does not wait for the shaders.
+    new T.BufferGeometry()
+      .setAttribute('position', new T.Float32BufferAttribute(9, 3))
+      .setAttribute('along', new T.Float32BufferAttribute(9, 3))
+      .setAttribute('side', new T.Float32BufferAttribute(3, 1)),
     new T.ShaderMaterial({ ...material, depthWrite: false }),
   );
   // Haze goes by depth, so without this the line would be as hazy as whatever is behind it.
@@ -113,10 +127,12 @@ export function flightTrail(scene: T.Scene, step: number) {
       line.geometry.setDrawRange(0, 0);
     },
     // Draw the line as it stands this many seconds after the strike, with the ball drawn
-    // this many metres above its path.
-    update(seconds: number, lift: number) {
+    // here at this radius. A larger one stands higher than its path.
+    update(seconds: number, ball: T.Vector3, size: number) {
       uniforms.now.value = seconds;
-      uniforms.lift.value = lift;
+      uniforms.lift.value = size - radius;
+      uniforms.ball.value.copy(ball);
+      uniforms.size.value = size;
       uniforms.opacity.value =
         1 - T.MathUtils.smoothstep(seconds, stopped + 0.12 * fade, stopped + fade);
       line.geometry.setDrawRange(0, 6 * Math.ceil(Math.min(seconds, stopped) / step));

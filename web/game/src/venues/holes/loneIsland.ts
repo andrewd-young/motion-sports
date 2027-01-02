@@ -111,6 +111,16 @@ export default golfHole({
     edge: (x, z) => Math.abs(water(x, z)) - 0.2 - 6 * wobble(x, z, 0.16),
   },
   landmark: { kind: 'chalet', at: [-99, -152], yaw: 0.45 },
+  gallery: [
+    {
+      along: [
+        [-6, -169],
+        [14, -172],
+        [38, -165],
+      ],
+      rows: 3,
+    },
+  ],
   views: [
     [[0.5, -15], 2, pin],
     [[46, -92], 1.7, pin],
