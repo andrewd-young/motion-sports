@@ -33,6 +33,8 @@ export interface GroupState {
   // Who decides for everyone.
   leader?: number;
   stage: Stage;
+  // Whether this is only practice, which goes on for as long as they like.
+  practice: boolean;
   // Whether the camera is still showing the place off.
   touring: boolean;
   // How far the game has got, such as 'Hole 2 of 9', and a heading for the scores now.
@@ -57,7 +59,8 @@ export type GroupAction =
   // The phone shows this now. Sent by itself, so it does not mean that someone is playing.
   | { do: 'showing'; screen: string }
   // The rest are for whoever leads.
-  | { do: 'sport'; sport: SportId }
+  // Also leads on from practice to a game.
+  | { do: 'sport'; sport: SportId; practice?: boolean }
   // Pass over whoever's turn it is.
   | { do: 'skip' }
   // Play this part again from its start.

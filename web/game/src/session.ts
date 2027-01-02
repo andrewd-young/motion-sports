@@ -13,7 +13,7 @@ export function session(
     // Something everyone is told has changed, or is to be carried to the next page.
     changed: () => void;
     // Leave for another sport's page, which opens it.
-    open: (id: SportId) => void;
+    open: (id: SportId, practice: boolean) => void;
   },
 ) {
   const { match } = sport,
@@ -99,7 +99,13 @@ export function session(
   }
   // Back to picking a sport.
   function lobby() {
-    Object.assign(state, { stage: 'lobby', entries: [], turn: undefined, hitter: undefined });
+    Object.assign(state, {
+      stage: 'lobby',
+      practice: false,
+      entries: [],
+      turn: undefined,
+      hitter: undefined,
+    });
     picked = false;
     party.forget();
     scene?.clear();
@@ -110,17 +116,23 @@ export function session(
   // Stop here, and show how everyone did, if there is anything to show.
   function end() {
     if (!['play', 'scores'].includes(state.stage)) return;
-    if (!match.counts()) {
+    if (state.practice || !match.counts()) {
       lobby();
       return;
     }
     state.stage = 'final';
     on.changed();
   }
-  function open(to: SportId) {
-    if (state.stage !== 'lobby' || !here().length) return;
-    if (to !== id) on.open(to);
-    else if (!scene) picked = true;
+  // From practice, this goes on to a game.
+  function open(to: SportId, practice = false) {
+    const free = state.stage === 'lobby' || (state.practice && !practice);
+    if (!free || !here().length) return;
+    if (to !== id) {
+      on.open(to, practice);
+      return;
+    }
+    state.practice = practice;
+    if (!scene) picked = true;
     else sport.open();
     on.changed();
   }
@@ -137,11 +149,15 @@ export function session(
     lobby,
     end,
     open,
+    // Go on from practice to a game.
+    play() {
+      if (state.practice) open(id);
+    },
     // The scenery is ready. Carry on with whatever was under way, or start on what was picked.
     ready(now: Scene) {
       scene = now;
       if (state.stage === 'play') enter();
-      else if (picked) open(id);
+      else if (picked) open(id, state.practice);
     },
     // Someone has come, gone or changed their name.
     people() {
@@ -172,7 +188,7 @@ export function session(
           on.changed();
           break;
         case 'sport':
-          if (leads && isSport(action.sport)) open(action.sport);
+          if (leads && isSport(action.sport)) open(action.sport, action.practice === true);
           break;
         case 'skip':
           if (leads) skip();
@@ -206,6 +222,7 @@ export function session(
           .map(({ number, name, slot, connected }) => ({ number, name, slot, connected })),
         leader: party.leader()?.number,
         stage,
+        practice: !!state.practice,
         touring: !scene || scene.touring(),
         standings: standings.flatMap(({ id, ...row }) => {
           const number = numbered(id);

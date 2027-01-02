@@ -17,6 +17,8 @@ export interface Entry {
 // Everything to carry to the next page. Each sport adds to it.
 export interface Match<E extends Entry = Entry> {
   stage: Stage;
+  // Whether this is only practice. Set when the sport is picked.
+  practice?: boolean;
   entries: E[];
   turn?: string;
   // Who played last. Their turn is over, though it may still be on show.

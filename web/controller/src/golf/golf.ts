@@ -30,6 +30,7 @@ import {
   turnName,
   windSpeed,
 } from 'shared/golf/words';
+import { sports } from 'shared/sports';
 import type { Room, Screens } from '../room';
 import { finish } from './aim';
 import { liftDetector } from './lift';
@@ -156,7 +157,7 @@ export function golf(
       if (!course) return;
       const row = score(),
         { hole } = course,
-        { stage, standings } = group()!,
+        { stage, standings, practice: practising } = group()!,
         solo = alone();
       const round = solo ? sent?.round : undefined;
       if (row?.done) {
@@ -177,7 +178,7 @@ export function golf(
             ? `${ordinal(standing()?.place ?? 1)} of ${standings.length} · ${row.strokes} (${shortPar(row.over)})`
             : '',
       );
-      write('#next-hole', solo ? nextName(round) : 'Next hole');
+      write('#next-hole', practising ? sports.golf.play : solo ? nextName(round) : 'Next hole');
       find('#play-again').hidden = !solo;
       find('#next-hole').hidden = !solo && !(leads() && stage === 'scores');
     },

@@ -3,7 +3,8 @@ import { distance } from 'shared/golf/words';
 import { mapHeight, mapWidth, type HoleCard } from './golfCard';
 import { holes } from './holes';
 
-const ids = Object.keys(holes);
+// The practice hole is not one to pick here.
+const [, ...ids] = Object.keys(holes);
 // Milliseconds to rest on a hole before its scenery loads, so that others can be passed by.
 const settle = 700;
 // Where the card on show is kept while the page loads again.
@@ -62,9 +63,8 @@ export function golfMenu(
       if (id === chosen) all.children[i].setAttribute('aria-current', 'true');
       else all.children[i].removeAttribute('aria-current');
     });
-    const number = ids.indexOf(chosen),
-      card = cards.get(chosen);
-    find('h2 span').textContent = number ? `Hole ${number}` : 'Practice';
+    const card = cards.get(chosen);
+    find('h2 span').textContent = `Hole ${ids.indexOf(chosen) + 1}`;
     // Until the card is ready, the last one stays, faded.
     panel.classList.toggle('waiting', !card);
     // Without a card to come, the buttons are still of use.
@@ -109,8 +109,8 @@ export function golfMenu(
   ids.forEach((id, i) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = i ? `${i}` : 'P';
-    button.setAttribute('aria-label', i ? `Hole ${i}` : 'Practice');
+    button.textContent = `${i + 1}`;
+    button.setAttribute('aria-label', `Hole ${i + 1}`);
     button.addEventListener('click', () => {
       choose(id);
     });
@@ -185,7 +185,7 @@ export function golfMenu(
     step,
     // Look at a hole by its number.
     choose(number: number) {
-      if (ids[number]) choose(ids[number]);
+      if (ids[number - 1]) choose(ids[number - 1]);
     },
     chosen: () => chosen,
     // What is known of a hole without opening it.

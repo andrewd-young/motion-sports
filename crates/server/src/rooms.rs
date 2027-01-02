@@ -373,6 +373,11 @@ impl Rooms {
                     room.tell_game(Message::text(protocol::action(slot, action)));
                 }
             }
+            (Some(slot), "signal") => {
+                if let Some(signal) = message.signal {
+                    room.tell_game(Message::text(protocol::signal(slot, signal)));
+                }
+            }
             (Some(slot), "pong") => {
                 if let Some(time) = message.time {
                     room.tell_game(Message::text(protocol::pong(slot, time)));
@@ -388,7 +393,7 @@ impl Rooms {
                 room.free(slot);
                 return false;
             }
-            (None, "state" | "ping") => match message.slot {
+            (None, "state" | "signal" | "ping") => match message.slot {
                 None => room.tell_guests(text),
                 Some(slot) => {
                     if let Some(Some(Guest {

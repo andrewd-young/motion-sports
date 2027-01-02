@@ -1,3 +1,4 @@
+import { caller } from 'shared/direct';
 import type { State } from 'shared/group';
 import { connect, version, type Message, type Refusal } from 'shared/socket';
 import { sportIds, sports, type SportId } from 'shared/sports';
@@ -62,6 +63,10 @@ let link: ReturnType<typeof connect> | undefined,
 const send = (action: object) => {
   link?.send({ type: 'action', action });
 };
+// Motion also goes straight to the game where it can.
+const direct = caller((signal) => {
+  link?.send({ type: 'signal', signal });
+});
 const people = room(),
   screens: Record<SportId, Screens> = {
     golf: golf(send, update, people),
@@ -124,12 +129,14 @@ function join() {
     closed() {
       if (slot !== undefined) lost = performance.now();
       slot = undefined;
+      direct.close();
       update();
     },
   });
 }
 function leave(why = '') {
   link?.stop();
+  direct.close();
   link = slot = place = undefined;
   clearTimeout(again);
   belonged = menuOpen = game = false;
@@ -155,7 +162,13 @@ function receive(message: Message) {
     case 'game':
       if (game && !message.here) forget();
       game = message.here;
-      if (game) hello();
+      if (game) {
+        hello();
+        direct.open();
+      } else direct.close();
+      break;
+    case 'signal':
+      direct.hear(message.signal);
       break;
     case 'state':
       take(message.state as State);
@@ -171,6 +184,11 @@ function hello() {
 }
 function sayHand() {
   send({ do: 'hand', left: saved.left });
+}
+// Start afresh next time.
+function forgetRoom() {
+  delete saved.id;
+  delete saved.code;
 }
 function refuse(reason: Refusal, other: number | null) {
   if (reason === 'name' && other !== null) {
@@ -191,7 +209,7 @@ function refuse(reason: Refusal, other: number | null) {
     return;
   }
   // That place is gone, so start afresh next time.
-  if (reason !== 'elsewhere' && reason !== 'wait') delete saved.id;
+  if (reason !== 'elsewhere' && reason !== 'wait') forgetRoom();
   store(saved);
   leave(reason === 'code' && belonged ? refusals.over : refusals[reason as keyof typeof refusals]);
   if (reason === 'code') {
@@ -293,7 +311,7 @@ function closeMenu() {
 press('#close-menu', closeMenu);
 press('#leave-game', () => {
   link?.send({ type: 'leave' });
-  delete saved.id;
+  forgetRoom();
   store(saved);
   leave();
 });
@@ -328,6 +346,7 @@ async function turnOn() {
     frames++;
     // The others are only checked, so that blocked motion shows before their turn.
     if (!people.mine()) return;
+    direct.send(frame);
     link?.sendMotion(frame);
     sport.pose?.(orientation, time);
   });

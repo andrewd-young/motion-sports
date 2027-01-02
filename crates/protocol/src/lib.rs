@@ -20,6 +20,7 @@
 //! | `remove`  | game   | server | `id`                                                  |
 //! | `action`  | phone  | game   | `action`: a choice, in the sport's own form, `slot`*  |
 //! | `state`   | game   | phone  | `state`: what to show, and `slot` unless it is for all |
+//! | `signal`  | either | either | `signal`: how to reach it directly, `slot`* or the `slot` it is for |
 //! | `ping`    | game   | phone  | `time`: sender's clock                                |
 //! | `pong`    | phone  | game   | `time`, copied from the `ping`, and `slot`*           |
 //!
@@ -31,6 +32,8 @@
 //! can then take that place by sending `slot`, or join as someone else by sending `new`.
 //!
 //! Binary messages are motion frames. The server puts one byte with the slot in front of each.
+//! A phone also sends each frame straight to the game, without that byte, if the two can reach
+//! each other. They arrange that with `signal`. The game goes by the first copy to arrive.
 //!
 //! `web/shared/src` holds the browser side of all this and must match this file. Each sport
 //! describes its own `action` and `state` in a folder there, and the server passes them on
@@ -72,6 +75,8 @@ pub struct Envelope<'a> {
     pub new: bool,
     #[serde(borrow)]
     pub action: Option<&'a RawValue>,
+    #[serde(borrow)]
+    pub signal: Option<&'a RawValue>,
     #[serde(borrow)]
     pub time: Option<&'a RawValue>,
 }
@@ -141,6 +146,11 @@ pub fn game(here: bool) -> String {
 #[must_use]
 pub fn action(slot: usize, action: &RawValue) -> String {
     format!(r#"{{"type":"action","slot":{slot},"action":{action}}}"#)
+}
+
+#[must_use]
+pub fn signal(slot: usize, signal: &RawValue) -> String {
+    format!(r#"{{"type":"signal","slot":{slot},"signal":{signal}}}"#)
 }
 
 #[must_use]

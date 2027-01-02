@@ -21,6 +21,12 @@ export function encodeMotion(motion: Motion) {
   return frame.buffer;
 }
 
+// Whether a reading was taken after another. Numbers wrap.
+export function later(sequence: number, than: number) {
+  const ahead = (sequence - than) & 0xffff;
+  return ahead > 0 && ahead < 0x8000;
+}
+
 export function decodeMotion(buffer: ArrayBuffer, start = 0): Motion {
   const frame = new DataView(buffer, start);
   const float = (i: number) => frame.getFloat32(6 + 4 * i, true);

@@ -1,5 +1,5 @@
 // A home run derby for everyone: whose turn it is and the scores. Everyone bats once, then
-// everyone bats again, all at the same pitches.
+// everyone bats again, all at the same pitches. Practice has no end.
 
 import { ranked, turns, type Entry as Turn, type Match as Turns } from '../turns.ts';
 import { pitches, score, type Result } from './rules.ts';
@@ -22,7 +22,7 @@ export function derbyMatch(saved: Match = { stage: 'lobby', entries: [] }) {
       ),
     counts: ({ results }) => results.some(Boolean),
     giveUp(entry) {
-      entry.done = true;
+      if (!match.practice) entry.done = true;
     },
   });
   const start = (id: string, missed = 0): Entry => ({
@@ -52,7 +52,7 @@ export function derbyMatch(saved: Match = { stage: 'lobby', entries: [] }) {
       if (!entry) return;
       entry.results.push(result);
       everyone.took(id);
-      if (entry.results.length >= pitches.length) entry.done = true;
+      if (!match.practice && entry.results.length >= pitches.length) entry.done = true;
     },
     restart() {
       match.entries = match.entries.map(({ id, away }) => ({

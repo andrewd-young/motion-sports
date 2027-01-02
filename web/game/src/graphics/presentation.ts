@@ -2,6 +2,7 @@ import * as T from 'three';
 import { cloudLight } from './clouds';
 import { crownBase } from './crown';
 import type { Daylight } from './daylight';
+import type { Quality } from './quality';
 import { breeze } from './wind';
 import vertexShader from './shaders/fullscreen.vert.glsl?raw';
 import resolveShader from './shaders/resolve.glsl?raw';
@@ -11,9 +12,11 @@ import fog from './shaders/fog.glsl?raw';
 import marchShader from './shaders/fog.frag.glsl?raw';
 import filterShader from './shaders/fogBlur.glsl?raw';
 import displayShader from './shaders/display.glsl?raw';
+import enlargeShader from './shaders/enlarge.glsl?raw';
 
 // Draw the scene in linear HDR, then ambient occlusion and temporal filtering,
-// a low-resolution march through sunlit fog, and finally tone mapping.
+// a low-resolution march through sunlit fog, and finally tone mapping. Below full scale, all
+// but the last step have fewer pixels than the screen.
 export function presentation(
   renderer: T.WebGLRenderer,
   scene: T.Scene,
@@ -61,8 +64,10 @@ export function presentation(
     depthMap: { value: target.depthTexture },
     resolution: { value: size },
   };
+  const share = { value: 1 };
   const resolve = pass(resolveShader, {
     ...screen,
+    scale: share,
     radiance: { value: target.texture },
     history: previousColor,
     previousClip: { value: previousClip },
@@ -70,12 +75,12 @@ export function presentation(
   });
 
   const color = { value: resolved.texture };
-  const cell = 6;
+  const cell = { value: 6 };
   const air = {
     ...cloudLight,
     ...light.uniforms,
     ...screen,
-    cell: { value: cell },
+    cell,
     hazeDensity: breeze.hazeDensity,
   };
   const volume = buffer(),
@@ -103,14 +108,23 @@ export function presentation(
     radiance: color,
   });
   if (cloudBase !== undefined) display.material.defines.RIDGE_CLOUDS = 1;
+  const picture = buffer();
+  picture.texture.minFilter = picture.texture.magFilter = T.LinearFilter;
+  // Both ways to the screen are used in the first frame, so that changing scale later does not
+  // stop to compile a shader.
+  let first = true;
+  const enlarge = pass(enlargeShader, { picture: { value: picture.texture } });
   function draw(mesh: T.Mesh, to: T.WebGLRenderTarget | null) {
     renderer.setRenderTarget(to);
     renderer.render(mesh, camera);
   }
 
   // Time is in milliseconds.
-  return (time: number) => {
-    renderer.getDrawingBufferSize(size);
+  return (time: number, { scale }: Quality) => {
+    renderer.getDrawingBufferSize(size).multiplyScalar(scale).round();
+    share.value = scale;
+    // Fog is as fine on the screen at any scale.
+    cell.value = Math.round(6 * scale);
     target.setSize(size.x, size.y);
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
@@ -140,8 +154,8 @@ export function presentation(
     solidDepth.value = light.shadow.map?.depthTexture ?? null;
     localFog.value = hdr && !!solidDepth.value && breeze.hazeDensity.value > 0;
     if (localFog.value) {
-      const width = Math.ceil(size.x / cell),
-        height = Math.ceil(size.y / cell);
+      const width = Math.ceil(size.x / cell.value),
+        height = Math.ceil(size.y / cell.value);
       volume.setSize(width, height);
       scratch.setSize(width, height);
       draw(march, volume);
@@ -152,6 +166,12 @@ export function presentation(
       source.value = scratch.texture;
       draw(filter, volume);
     }
-    draw(display, null);
+    if (scale < 1 || first) {
+      picture.setSize(size.x, size.y);
+      draw(display, picture);
+      draw(enlarge, null);
+    }
+    if (scale === 1 || first) draw(display, null);
+    first = false;
   };
 }

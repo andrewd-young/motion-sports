@@ -166,6 +166,27 @@ async fn two_rooms_do_not_hear_each_other() {
 }
 
 #[tokio::test]
+async fn a_phone_and_its_game_can_find_each_other() {
+    let server = start().await;
+    let (mut game, room) = server.host(None).await;
+    let (mut mika, _) = server.join(&room, "Mika").await;
+    let (mut theo, slot) = server.join(&room, "Theo").await;
+    theo.say(json!({ "type": "signal", "slot": 0, "signal": { "offer": "a" } }))
+        .await;
+    let heard = game.hear("signal").await;
+    assert_eq!(heard["slot"].as_u64(), Some(slot), "the server says who");
+    assert_eq!(heard["signal"], json!({ "offer": "a" }));
+    game.say(json!({ "type": "signal", "slot": slot, "signal": { "answer": "b" } }))
+        .await;
+    assert_eq!(
+        theo.hear("signal").await["signal"],
+        json!({ "answer": "b" })
+    );
+    mika.hear("game").await;
+    assert!(mika.silent().await);
+}
+
+#[tokio::test]
 async fn a_state_can_be_for_one_phone() {
     let server = start().await;
     let (mut game, room) = server.host(None).await;

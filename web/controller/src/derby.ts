@@ -50,6 +50,8 @@ export function derby(
       if (!next) return;
       if (next.phase === 'result' && bat?.phase !== 'result') landed = !!next.call;
       else if (next.phase !== 'result' && next.phase !== 'ready') landed = holding = false;
+      // A game that starts over has nothing left to read from the last.
+      if (!next.call) landed = false;
       bat = next;
     },
     turn() {

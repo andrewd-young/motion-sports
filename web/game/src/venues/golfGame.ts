@@ -72,7 +72,7 @@ export function golfGame(
 ) {
   const map = holeMap(hole),
     club = golfClub(scene, hole.venue),
-    hud = golfHud(),
+    hud = golfHud(!hole.number),
     aimLine = golfAimLine(scene, hole.venue);
   let mode: Mode = 'choose',
     phase: ShotState['phase'] = 'ready',

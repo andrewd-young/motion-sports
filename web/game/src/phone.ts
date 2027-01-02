@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { decodeMotion, motionFrameLength, type Motion } from 'shared/motion';
+import { answerer } from 'shared/direct';
+import { decodeMotion, later, motionFrameLength, type Motion } from 'shared/motion';
 import { connect, version, type Phone, type Refusal } from 'shared/socket';
 import { keep, kept } from './keep';
 import { prediction } from './prediction';
@@ -37,6 +38,7 @@ export function phones(on: {
     pose: new T.Quaternion(),
     predicted: prediction(),
     at: -Infinity,
+    sequence: 0,
     roundTrip: 0,
     // Whether its readings are made up just now.
     made: false,
@@ -44,12 +46,17 @@ export function phones(on: {
   let frames = 0,
     fastest = 0,
     newest = each[0],
+    // Readings that came straight from the phone before the server's copy.
+    direct = 0,
     quality = '';
+  // Returns whether it was news. Most come twice, and a few out of order.
   function read(slot: number, latest: Motion) {
     const phone = each[slot],
       now = performance.now(),
       first = now - phone.at > quiet;
+    if (!first && !later(latest.sequence, phone.sequence)) return false;
     phone.at = now;
+    phone.sequence = latest.sequence;
     phone.pose.fromArray(latest.orientation).premultiply(upright);
     fastest = Math.max(fastest, Math.hypot(...latest.rotationRate));
     frames++;
@@ -59,7 +66,19 @@ export function phones(on: {
       on.align(slot);
     }
     on.motion(slot, latest, phone.predicted.read(now, phone.pose, latest));
+    return true;
   }
+  const paths = Array.from({ length: slots }, (_, slot) =>
+    answerer(
+      (signal) => {
+        link.send({ type: 'signal', slot, signal });
+      },
+      (frame) => {
+        if (frame.byteLength === motionFrameLength && !each[slot].made)
+          direct += Number(read(slot, decodeMotion(frame)));
+      },
+    ),
+  );
   const link = connect({
     greet: () => ({ type: 'host', version, ...(kept(room) as { code: string; key: string }) }),
     message(message) {
@@ -69,6 +88,9 @@ export function phones(on: {
           on.open(message.code);
           break;
         case 'roster':
+          paths.forEach((path, slot) => {
+            if (!message.phones.some((each) => each.slot === slot && each.connected)) path.close();
+          });
           on.roster(message.phones);
           break;
         case 'left':
@@ -77,6 +99,9 @@ export function phones(on: {
         case 'refused':
           link.stop();
           on.refused(message.reason);
+          break;
+        case 'signal':
+          if (message.slot !== undefined) paths[message.slot].hear(message.signal);
           break;
         case 'pong':
           if (message.slot !== undefined)
@@ -96,9 +121,9 @@ export function phones(on: {
   });
   setInterval(() => {
     quality = frames
-      ? `${frames} readings/s · ${Math.round(newest.roundTrip / 2)} ms delay · peak ${Math.round(fastest)}°/s`
+      ? `${frames} readings/s · ${Math.round((100 * direct) / frames)}% direct · server ${Math.round(newest.roundTrip / 2)} ms · peak ${Math.round(fastest)}°/s`
       : 'No motion';
-    frames = fastest = 0;
+    frames = fastest = direct = 0;
     link.send({ type: 'ping', time: performance.now() });
   }, 1000);
   return {

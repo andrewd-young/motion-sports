@@ -1,6 +1,8 @@
 varying vec2 vUv;
 uniform sampler2D radiance,depthMap;
 uniform vec2 resolution;
+// The share of the screen's pixels drawn each way.
+uniform float scale;
 uniform mat4 inverseProjection,cameraWorld;
 uniform sampler2D history;
 uniform mat4 previousClip;
@@ -32,7 +34,7 @@ float visibility(vec3 p){
   n/=max(length(n),1e-12);
   // Keep the strongest horizon on each ray. A near ledge and the
   // wall behind it hide overlapping sky, so count them only once.
-  float radius=min(96.,resolution.y*.96/-p.z);
+  float radius=min(96.*scale,resolution.y*.96/-p.z);
   // Opposing rays use the same radii. A fixed basis avoids a new noise
   // pattern every time the same surface moves across a pixel boundary.
   vec2 dir=vec2(.980785,.19509);

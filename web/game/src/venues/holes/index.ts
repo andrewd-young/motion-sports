@@ -5,8 +5,8 @@ import { cup } from '../golfFlight';
 import type { GolfHole } from '../golfHole';
 
 // Every hole, by its name in the address: ?hole=horseshoe-bay. Only the one being
-// played is downloaded for play. The first is for practice, and the rest are the course
-// in order.
+// played is downloaded for play. The first is for practice, which has a button of its own,
+// and the rest are the course in order.
 export const holes: Record<string, () => Promise<{ default: GolfHole }>> = {
   valley: () => import('./valley'),
   'horseshoe-bay': () => import('./horseshoeBay'),

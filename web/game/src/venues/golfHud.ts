@@ -1,5 +1,6 @@
 import { golfDial, paceName, share, speedBar } from 'shared/golf/dial';
 import { golfMap } from 'shared/golf/map';
+import { sports } from 'shared/sports';
 import { type HoleMap, type Practice, type Screen, type ShotState } from 'shared/golf/messages';
 import {
   about,
@@ -49,7 +50,10 @@ const endings: Record<string, string> = {
 };
 
 // Everything golf draws over the scene, from the markup in index.html.
-export function golfHud() {
+export function golfHud(
+  // Whether this is the practice hole.
+  practising: boolean,
+) {
   const wind = find('#wind'),
     card = find('#card'),
     main = find('#main'),
@@ -271,7 +275,7 @@ export function golfHud() {
         write(total.querySelector('span')!, name);
         write(total.querySelector('span + span')!, score);
       }
-      write(find('#next'), nextName(now.round));
+      write(find('#next'), practising ? sports.golf.play : nextName(now.round));
     }
   }
 

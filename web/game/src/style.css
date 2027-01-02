@@ -239,6 +239,7 @@ li button {
 .main:focus-visible,
 #menu li button:focus-visible,
 #open-menu:focus-visible,
+#graphics:focus-visible,
 #about:focus-visible {
   outline: 0.25rem solid #ffd24a;
   outline-offset: 0.125rem;
@@ -316,17 +317,14 @@ li button {
 #sports article {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
   padding: 0 1.25rem 1.125rem 7.5rem;
 }
 
 #sports img {
-  grid-column: 1 / -1;
   box-sizing: border-box;
   width: calc(100% + 8.75rem);
-  height: 14rem;
-  margin: 0 -1.25rem 1.125rem -7.5rem;
+  height: 12.5rem;
+  margin: 0 -1.25rem 0.875rem -7.5rem;
   border-radius: 1.375rem 1.375rem 0 0;
   object-fit: cover;
 }
@@ -338,7 +336,7 @@ li button {
   width: 5.75rem;
 }
 
-#sports h2 {
+#lobby #sports h2 {
   display: block;
   padding: 0;
   color: inherit;
@@ -354,8 +352,7 @@ li button {
 }
 
 #sports .main {
-  width: auto;
-  padding: 0 1.75rem;
+  padding: 0;
 }
 
 #picking {
@@ -711,6 +708,21 @@ li button {
   display: grid;
   align-content: start;
   gap: 0.75rem;
+}
+
+#menu label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#graphics {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: pointer;
 }
 
 #menu li {

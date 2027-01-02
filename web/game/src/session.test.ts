@@ -141,3 +141,41 @@ void test('ending before anyone has a score goes back to the sports', () => {
   ask('Mika', { do: 'end' });
   assert.equal(game.stage(), 'final');
 });
+
+void test('practice has no end or scores, and leads on to a game', () => {
+  const { game, match, ask, up, bat } = evening('Mika', 'Theo');
+  ask('Theo', { ...derby, practice: true });
+  assert.equal(game.stage(), 'lobby', 'only the host may pick it');
+  ask('Mika', { ...derby, practice: true });
+  assert.ok(game.group().practice);
+  for (let i = 0; i < 20; i++) {
+    assert.equal(up(), i % 2 ? 'Theo' : 'Mika');
+    bat();
+  }
+  assert.equal(game.stage(), 'play');
+  // Asking for practice again does not start it over.
+  ask('Mika', { ...derby, practice: true });
+  assert.ok(match.counts());
+  ask('Mika', derby);
+  assert.equal(game.stage(), 'play');
+  assert.ok(!game.group().practice && !match.counts());
+  // A game is not left for another by asking twice.
+  bat();
+  ask('Mika', derby);
+  assert.ok(match.counts());
+});
+
+void test('ending practice goes back to picking a sport', () => {
+  const { game, here, ask, up, bat } = evening('Mika', 'Theo');
+  ask('Mika', { ...derby, practice: true });
+  bat();
+  // The only one left cannot be made to finish.
+  here('Mika');
+  ask('Mika', { do: 'skip' });
+  ask('Mika', { do: 'skip' });
+  assert.equal(game.stage(), 'play');
+  assert.equal(up(), 'Mika');
+  ask('Mika', { do: 'end' });
+  assert.equal(game.stage(), 'lobby');
+  assert.ok(!game.group().practice);
+});

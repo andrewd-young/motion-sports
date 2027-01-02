@@ -146,6 +146,7 @@
         <div class="two">
           <button data-do="lobby" type="button" class="main quiet">Change sport</button>
           <button data-do="next" type="button" class="main">Play again</button>
+          <button data-do="play" type="button" class="main"></button>
         </div>
       </div>
     </section>
@@ -178,10 +179,15 @@
         <div class="body">
           <div class="choices">
             <button id="continue" type="button" class="main">Continue</button>
+            <button data-do="play" type="button" class="main quiet"></button>
             <button id="skip-turn" data-do="skip" type="button" class="main quiet"></button>
             <button id="restart" data-do="restart" type="button" class="main quiet"></button>
             <button data-do="lobby" type="button" class="main quiet">Change sport</button>
             <button id="full" type="button" class="main quiet">Full screen</button>
+            <label class="main quiet"
+              >Graphics
+              <select id="graphics"></select
+            ></label>
             <a href="/about.html" target="_blank" class="main quiet">About</a>
             <button id="end" data-do="end" type="button" class="main quiet sure">End game</button>
           </div>

@@ -71,10 +71,6 @@ table {
   vertical-align: top;
 }
 
-mark {
-  background: #ffd24a;
-}
-
 pre {
   overflow-x: auto;
   padding: 1rem;

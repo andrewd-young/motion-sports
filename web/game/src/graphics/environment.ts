@@ -6,6 +6,7 @@ import { ground } from './ground';
 import { picturesReady } from './picture';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
+import { qualities, type Quality } from './quality';
 import { reflections } from './reflections';
 import { addRocks } from './rocks';
 import { splash } from './splash';
@@ -69,7 +70,11 @@ export async function environment(
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     restored = true;
   });
-  let previous: number | undefined;
+  let previous: number | undefined,
+    quality: Quality = qualities.high,
+    turn = false;
+  // Where the last frame was seen from. After a cut, nothing drawn before is of use.
+  const eye = new T.Vector3(Infinity);
   // Draw one frame. Shadows are sharp within 40 m of the focus on the ground, and
   // sharpest for things on the close layer within 1.1 m of the player's hands. Grass is
   // grown early at the places the camera may cut to next.
@@ -80,14 +85,21 @@ export async function environment(
     camera.updateMatrixWorld();
     viewer.setFromMatrixPosition(camera.matrixWorld);
     turf.update(
-      (0.5 * renderer.domElement.height) / Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
+      (0.5 * quality.scale * renderer.domElement.height) /
+        Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
     );
     trees();
     plants();
     grass(next);
-    light.follow(focus);
+    turn = !turn;
+    const all = !quality.takeTurns || restored || !(eye.distanceToSquared(viewer) < 1),
+      shade = all || turn;
+    eye.copy(viewer);
+    // The shade stays where it was drawn for until it is drawn again.
+    light.shadow.autoUpdate = shade;
+    if (shade) light.follow(focus);
     light.clouds.render(renderer, camera, light.dir, false, restored);
-    light.crowns.render(renderer, scene);
+    if (shade) light.crowns.render(renderer, scene);
     light.close.render(renderer, scene, light.dir, hands);
     if (!shaded || restored) {
       light.grove.render(renderer, scene, light.dir, middle, radius);
@@ -96,10 +108,10 @@ export async function environment(
       streams?.reflect(renderer);
     }
     shaded = true;
-    water?.update(seconds);
+    water?.update(seconds, all || !turn);
     streams?.update(seconds);
     spray?.update(seconds);
-    present(now);
+    present(now, quality);
     restored = false;
   }
   function drop(x: number, z: number, size: number) {
@@ -109,5 +121,11 @@ export async function environment(
     else streams?.ripple(x, z, size);
     spray?.start(x, level, z, size);
   }
-  return { draw, splash: spray && drop };
+  return {
+    draw,
+    splash: spray && drop,
+    setQuality: (next: Quality) => {
+      quality = next;
+    },
+  };
 }

@@ -893,8 +893,8 @@ dd {
   position: relative;
   display: grid;
   flex: 0 1 260px;
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  min-height: 120px;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  min-height: 170px;
   padding: 0 0 12px;
   overflow: hidden;
   text-align: left;
@@ -926,8 +926,19 @@ dd {
 #sports svg {
   position: absolute;
   right: 16px;
-  bottom: 8px;
+  bottom: 68px;
   width: 84px;
+}
+
+#sports .pair {
+  margin-top: 10px;
+  padding: 0 12px;
+}
+
+#sports button {
+  height: 48px;
+  border-radius: 16px;
+  font-size: 18px;
 }
 
 #mascots {

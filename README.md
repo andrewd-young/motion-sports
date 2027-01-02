@@ -57,10 +57,29 @@ it is can swing. If a phone drops out, wake it or scan the code again to carry o
 The button in the computer's corner, or Escape, opens its menu. Left-handed swings are read as the
 mirror image of right-handed ones, and have yet to be tested on recorded ones.
 
+Each sport also has practice, for anyone who wants it, from the button beside Play. Golf's is a par 3
+that is not on the course. Baseball's goes on for as long as you like, with no score and no fans. The
+menu leads on from either to a game.
+
+## Graphics quality
+
+The computer's menu has a Graphics setting. Every level draws the same scene in the same light.
+Medium and Low draw 80% and 60% of the pixels each way, sharpen the result up to the screen, and
+redraw shade and reflections on alternate frames. Auto moves between them by how long frames take,
+never during a swing. With `npm run dev` the usual setting is High, so that a busy computer does not
+change what you are looking at. Pick Auto in the menu to test it. The levels are in
+`web/game/src/graphics/quality.ts`, and Auto is in `web/game/src/pace.ts`.
+
+## How motion gets to the game
+
+The phone sends each reading straight to the computer over WebRTC where the network allows, and
+through the server as well. The game uses whichever copy comes first, so nothing is lost when the
+direct path fails or never opens. The server only introduces the two. Open the game with `?dev`,
+when running `npm run dev`, to see what share came directly.
+
 ## Deploying to Fly.io
 
-Fill in the placeholders marked in `web/shared/public/about.html` first. In `fly.toml`, set the app's
-name and the phone page's address, then:
+In `fly.toml`, set the app's name and the phone page's address, then:
 
 ```bash
 fly launch --no-deploy --copy-config
@@ -112,7 +131,7 @@ For a second dev session, give all four ports distinct values, for example
 
 Joining, turns, permissions, the menus and the final scores are shared. A new sport needs:
 
-- An entry in `web/shared/src/sports.ts`: its name, mascot and picture.
+- An entry in `web/shared/src/sports.ts`: its name, mascot, picture and the words on its buttons.
 - A `Sport` in the list at the top of `web/game/src/main.ts`. `web/game/src/sport.ts` says what it must
   supply: its match, built on `turns.ts`, and its scene. One played in parts, as golf is in holes, also
   has a score table to show between them.
@@ -172,8 +191,8 @@ goes there by itself.
 Next hole, on the phone or the scorecard, goes on through the nine holes and keeps score to par. After
 the last comes the total, then a new round. Nine holes start from the one picked and come back around to it.
 
-A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
-`?hole=horseshoe-bay`:
+Hole 1 opens by default. A hole's name in the game's address opens it instead, as in
+`?hole=lone-island`:
 
 | Hole | Name              | Par | What it asks                                       |
 | ---- | ----------------- | --- | -------------------------------------------------- |

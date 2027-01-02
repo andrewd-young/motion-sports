@@ -1,3 +1,5 @@
+import type { Signal } from './direct';
+
 // The JSON messages described in crates/protocol/src/lib.rs.
 export type Refusal = 'code' | 'full' | 'removed' | 'over' | 'wait' | 'old' | 'elsewhere' | 'name';
 export interface Phone {
@@ -28,6 +30,7 @@ export type Message =
   | { type: 'remove'; id: string }
   | { type: 'action'; slot?: number; action: unknown }
   | { type: 'state'; slot?: number; state: unknown }
+  | { type: 'signal'; slot?: number; signal: Signal }
   | { type: 'ping'; time: number }
   | { type: 'pong'; slot?: number; time: number };
 

@@ -68,7 +68,7 @@ export interface Sport {
   };
   // For a game in parts, shown after each.
   table?: () => Table;
-  // Someone has picked this sport.
+  // Someone has picked this sport, to play or, if the match says so, to practice.
   open: () => void;
   // Go on after the scores, for a game in parts.
   onward?: () => void;

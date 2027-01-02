@@ -140,7 +140,13 @@ export async function fillWater(
     view = new T.Matrix4();
   // Its reflection draws the scene again, so skip that while a body with an edge is out
   // of sight. The first frame always draws, to have its shaders ready.
-  let first = true;
+  let first = true,
+    reflected = false,
+    reuse = false;
+  // The last reflection comes with where it was seen from, so it still lies right on the water.
+  const { reflection } = surface,
+    mirror = reflection.render.bind(reflection);
+  reflection.render = (...view) => (reuse ? reflected : (reflected = mirror(...view)));
   const seen = () => {
     if (first || !edged) return true;
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -150,16 +156,22 @@ export async function fillWater(
     );
   };
   return {
-    update: (seconds: number) => {
+    // Without `reflect`, keep the last reflection if there is one.
+    update: (seconds: number, reflect: boolean) => {
       surface.mesh.visible = seen();
-      if (!surface.mesh.visible) return;
+      if (!surface.mesh.visible) {
+        reflected = false;
+        return;
+      }
       first = false;
       // The reflection is as wide as it started, but has to follow the window's shape.
       if (aspect !== camera.aspect) {
         aspect = camera.aspect;
-        const { width } = surface.reflection.target;
-        surface.reflection.setSize(width, width / aspect);
+        const { width } = reflection.target;
+        reflection.setSize(width, width / aspect);
+        reflected = false;
       }
+      reuse = reflected && !reflect;
       surface.update(seconds);
     },
     ripple: (x: number, z: number, size: number) => {

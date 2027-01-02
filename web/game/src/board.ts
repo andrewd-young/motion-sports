@@ -19,6 +19,8 @@ const naming = 2400,
 
 // What the buttons do, by the `data-do` in index.html.
 export interface Choices {
+  // Go on from practice to a game.
+  play: () => void;
   skip: () => void;
   restart: () => void;
   next: () => void;
@@ -32,7 +34,10 @@ export interface Choices {
 // sport, whose turn it is, scores and the menu. What a sport says about a swing is its own.
 export function board(
   party: Party,
-  on: Choices & { open: (sport: SportId) => void; remove: (id: string) => void },
+  on: Choices & {
+    open: (sport: SportId, practice?: boolean) => void;
+    remove: (id: string) => void;
+  },
   // The sport's scores, part by part.
   scores: () => Table | undefined,
 ) {
@@ -69,16 +74,24 @@ export function board(
     const { name, length, mascot, picture } = sports[id],
       card = make('article', 'panel'),
       image = document.createElement('img'),
-      play = make('button', 'main', 'Play');
+      play = make('button', 'main', 'Play'),
+      practise = make('button', 'main quiet', 'Practice');
     image.src = picture;
     image.alt = '';
     play.setAttribute('aria-label', `Play ${name.toLowerCase()}`);
     play.addEventListener('click', () => {
       on.open(id);
     });
+    practise.setAttribute('aria-label', `Practice ${name.toLowerCase()}`);
+    practise.addEventListener('click', () => {
+      on.open(id, true);
+    });
     card.insertAdjacentHTML('beforeend', mascot);
     card.prepend(image);
-    card.append(make('div', '', make('h2', '', name), make('p', '', length)), play);
+    card.append(
+      make('div', '', make('h2', '', name), make('p', '', length)),
+      make('div', 'two', practise, play),
+    );
     cards.append(card);
   }
   for (const box of document.querySelectorAll<HTMLElement>('[data-mascot]')) {
@@ -118,7 +131,7 @@ export function board(
   }
   function paintMenu() {
     if (menu.hidden || !group) return;
-    const { sport, stage, at, standings } = group,
+    const { sport, stage, practice, at, standings } = group,
       now = person(group.turn),
       playing = stage === 'play' || stage === 'scores';
     find('#menu-at').textContent = `${sports[sport].name} · ${at}`;
@@ -127,7 +140,7 @@ export function board(
     if (now) skip.replaceChildren('Skip ', nameTag(possessive(now.name)), ' turn');
     find('#restart').textContent = sports[sport].restart;
     find('#restart').hidden = stage !== 'play';
-    find('#end').hidden = !playing;
+    find('#end').hidden = !playing || practice;
     find('#menu ul').replaceChildren(
       ...party
         .all()
@@ -198,7 +211,7 @@ export function board(
   }
 
   function paintFinal() {
-    const { standings, heading, headline } = group!,
+    const { standings, practice, heading, headline } = group!,
       names = standings
         .filter(({ place }) => place === 1)
         .flatMap(({ number }) => person(number)?.name ?? []);
@@ -216,6 +229,8 @@ export function board(
               ]),
     );
     find('#final h2').textContent = heading;
+    find('#final [data-do="lobby"]').hidden = practice;
+    find('#final [data-do="next"]').classList.toggle('quiet', practice);
     find('#final ol').replaceChildren(
       ...standings.flatMap((standing) => {
         const player = person(standing.number);
@@ -303,8 +318,12 @@ export function board(
   }
 
   function paint() {
-    const { stage, standings, touring, turn: now } = group!,
+    const { stage, sport, practice, standings, touring, turn: now } = group!,
       several = standings.length > 1;
+    for (const button of document.querySelectorAll<HTMLElement>('[data-do="play"]')) {
+      button.hidden = !practice;
+      button.textContent = sports[sport].play;
+    }
     lobby.hidden = stage !== 'lobby';
     if (!lobby.hidden) paintLobby();
     openMenu.hidden = stage === 'lobby';

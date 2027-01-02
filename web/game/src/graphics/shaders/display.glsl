@@ -81,6 +81,10 @@ void main(){
   // The film curve below drains color from bright things. Put some back.
   float luma=dot(color,vec3(.2126,.7152,.0722));
   gl_FragColor=vec4(max(vec3(0.),mix(vec3(luma),color,1.07)),1.);
+  #ifndef TONE_MAPPING
+  // Not for the screen yet. Squeeze the brightest, so that blending near them stays smooth.
+  gl_FragColor.rgb/=1.+max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b));
+  #endif
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

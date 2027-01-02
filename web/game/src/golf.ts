@@ -8,7 +8,8 @@ import { golfMenu } from './venues/golfMenu';
 import type { Strike } from './venues/golfSwing';
 import { holes, loadHole } from './venues/holes';
 
-const ids = Object.keys(holes);
+const ids = Object.keys(holes),
+  [range, first] = ids;
 const numbered = (id: string) => ids.indexOf(id),
   named = (id: string) => (numbered(id) ? `Hole ${numbered(id)}` : 'Practice');
 
@@ -28,13 +29,25 @@ export function golf(context: SportContext): Sport {
     lined,
     note,
   } = context;
-  const asked = new URLSearchParams(location.search).get('hole') ?? '',
-    playing = Object.hasOwn(holes, asked) ? asked : ids[0];
+  const query = new URLSearchParams(location.search),
+    asked = query.get('hole') ?? '',
+    playing = Object.hasOwn(holes, asked) ? asked : query.has('practice') ? range : first;
   const match = golfMatch((context.saved ?? undefined) as Match | undefined),
     state = match.match;
+  // Nobody is playing any more, and a hole is to be picked.
+  const stop = () => {
+    Object.assign(state, {
+      stage: 'pick',
+      practice: false,
+      entries: [],
+      turn: undefined,
+      hitter: undefined,
+    });
+  };
   // Another hole was asked for, so the round stops here.
-  if (match.hole() !== playing && !['lobby', 'pick'].includes(state.stage))
-    Object.assign(state, { stage: 'pick', entries: [], turn: undefined, hitter: undefined });
+  if (match.hole() !== playing && !['lobby', 'pick'].includes(state.stage)) stop();
+  // The practice hole is not one to pick.
+  if (playing === range && state.stage === 'pick') state.stage = 'lobby';
 
   // What is known of this hole before it has loaded, and the game on it after.
   let par = state.pars[playing] ?? 0,
@@ -51,7 +64,7 @@ export function golf(context: SportContext): Sport {
         { hole: id },
         {
           title: name ?? named(id),
-          detail: name ? `${numbered(id) ? `${named(id)} · ` : ''}Par ${par}` : 'Loading',
+          detail: name ? `${named(id)} · Par ${par}` : 'Loading',
         },
       );
     },
@@ -64,13 +77,25 @@ export function golf(context: SportContext): Sport {
     menu.nine(on);
     changed();
   }
-  // Play from this hole: all nine, or only this one, as for practice.
+  // Play from this hole: all nine, or only this one.
   function playHoles(id = menu.chosen()) {
     if (!playable || state.stage !== 'pick' || !party.leader()) return;
     const [, ...course] = ids,
       at = course.indexOf(id);
     order = state.nine && at >= 0 ? [...course.slice(at), ...course.slice(0, at)] : [id];
     begin();
+  }
+  // Choose a hole, looking around the one on show.
+  function pick() {
+    if (playing === range) {
+      stop();
+      party.forget();
+      menu.open(first);
+    } else {
+      state.stage = 'pick';
+      playable?.play.tour();
+    }
+    changed();
   }
   // Leave the look around for the tee.
   function goToTee() {
@@ -81,12 +106,8 @@ export function golf(context: SportContext): Sport {
       match.onward();
       go();
     } else if (state.order.length > 1) begin();
-    else {
-      // Alone, and only for the one hole.
-      state.stage = 'pick';
-      playable?.play.tour();
-      changed();
-    }
+    // Alone, and only for the one hole.
+    else pick();
   }
 
   async function load(): Promise<Scene> {
@@ -245,8 +266,10 @@ export function golf(context: SportContext): Sport {
       };
     },
     open() {
-      state.stage = 'pick';
-      changed();
+      if (state.practice) {
+        order = [range];
+        begin();
+      } else pick();
     },
     onward,
     travel() {

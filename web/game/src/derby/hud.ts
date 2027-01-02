@@ -15,6 +15,8 @@ export interface Shown {
   phase: Phase;
   // Who is batting, when there are several.
   who?: Person;
+  // Which has no score, and no last pitch.
+  practice: boolean;
   // From 0.
   pitch: number;
   results: readonly (Result | null)[];
@@ -22,7 +24,8 @@ export interface Shown {
   // The side of the field that is worth more.
   target: number;
   goal: string;
-  awards: string;
+  // What that is worth, or whether the ball got there.
+  note: string;
   // What to do next.
   ask: string;
   call?: Call;
@@ -88,7 +91,7 @@ export function derbyHud() {
       ring.setAttribute('stroke-dasharray', `${now} 999`);
     },
     show(now: Shown) {
-      const { phase, who, pitch, results, call } = now,
+      const { phase, who, practice, pitch, results, call } = now,
         waiting = phase === 'ready' || phase === 'align',
         done = phase === 'result';
       card.hidden = phase === 'rest' || phase === 'pitch';
@@ -97,7 +100,7 @@ export function derbyHud() {
       write(prompt.querySelector('span')!, now.ask);
       ringBox.toggleAttribute('hidden', phase !== 'align');
       banner.hidden = !done;
-      const heading = `Pitch ${pitch + 1} of ${pitches.length}`,
+      const heading = practice ? 'Practice' : `Pitch ${pitch + 1} of ${pitches.length}`,
         key = `${who?.number} ${who?.name} ${heading}`;
       if (key !== named) {
         named = key;
@@ -106,11 +109,11 @@ export function derbyHud() {
           heading,
         );
       }
-      strip.hidden = !waiting;
+      strip.hidden = !waiting || practice;
+      write(note, now.note);
       if (waiting) {
         write(metric, now.kind);
         write(choice, now.goal);
-        write(note, now.awards);
         slots.forEach((slot, i) => {
           slot.className = results[i]?.points ? 'scored' : i === pitch ? 'current' : '';
           write(slot, results[i] ? `${results[i].points}` : '');
@@ -121,11 +124,9 @@ export function derbyHud() {
         field.querySelector('svg')!.setAttribute('aria-label', now.goal);
       } else if (phase === 'flight') {
         write(choice, '');
-        write(note, '');
       } else if (done && call) {
         write(metric, call.detail);
         write(choice, now.more);
-        write(note, call.bonus ? 'Over the bonus section' : '');
         write(headline, call.title);
         write(chip, call.points ? `+${call.points}` : '');
         banner.classList.toggle('bonus', call.bonus);

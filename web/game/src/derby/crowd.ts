@@ -208,6 +208,9 @@ export function crowd(scene: T.Scene, seats: readonly Seat[]) {
 
   let wanted = 0;
   return {
+    show(on: boolean) {
+      mesh.visible = on;
+    },
     // From 0, waiting, to 1, all on their feet. Settles by itself, later from above 1. It
     // lasts long enough to still be going as the camera comes back from a home run.
     cheer(level: number) {

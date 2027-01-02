@@ -23,18 +23,23 @@ export function groupScreens(
 
   for (const id of sportIds) {
     const { name, length, mascot, picture } = sports[id],
-      button = document.createElement('button'),
+      card = document.createElement('article'),
       image = document.createElement('img');
-    button.type = 'button';
-    button.className = 'sheet';
+    card.className = 'sheet';
     image.src = picture;
     image.alt = '';
-    button.innerHTML = `${mascot}<b>${name}</b><small>${length}</small>`;
-    button.prepend(image);
-    button.addEventListener('click', () => {
-      send({ do: 'sport', sport: id });
+    card.innerHTML = `${mascot}<b>${name}</b><small>${length}</small>
+      <div class="pair">
+        <button type="button" class="dark" aria-label="Practice ${name.toLowerCase()}">Practice</button>
+        <button type="button" class="yellow" aria-label="Play ${name.toLowerCase()}">Play</button>
+      </div>`;
+    card.prepend(image);
+    card.querySelectorAll('button').forEach((button, i) => {
+      button.addEventListener('click', () => {
+        send({ do: 'sport', sport: id, practice: !i });
+      });
     });
-    find('#sports').append(button);
+    find('#sports').append(card);
     find('#mascots').insertAdjacentHTML('beforeend', mascot);
   }
   const press = (selector: string, action: () => void) => {
@@ -66,6 +71,11 @@ export function groupScreens(
   press('#play-on', () => {
     send({ do: 'next' });
   });
+  for (const button of ['#play-now', '#play-for-real'])
+    press(button, () => {
+      send({ do: 'sport', sport: group()!.sport });
+      on.closeMenu();
+    });
   press('#change-sport', () => {
     send({ do: 'lobby' });
   });
@@ -114,7 +124,7 @@ export function groupScreens(
       write('#turn p', on.call());
     },
     final() {
-      const { standings, people, leader, headline } = group()!,
+      const { sport, practice, standings, people, leader, headline } = group()!,
         row = standing();
       write(
         '#final h1',
@@ -145,6 +155,10 @@ export function groupScreens(
         }),
       );
       find('#final .stack').hidden = !leads();
+      find('#change-sport').hidden = practice;
+      find('#play-for-real').hidden = !practice;
+      write('#play-for-real', sports[sport].play);
+      find('#play-on').classList.toggle('yellow', !practice);
       const wait = find('#final .hint');
       wait.hidden = leads();
       wait.replaceChildren(nameTag(person(leader)?.name ?? ''), ' picks what’s next');
@@ -173,16 +187,18 @@ export function groupScreens(
       if (opened) sure = undefined;
       const now = group();
       if (!now) return;
-      const { stage, sport, turn, at } = now,
+      const { stage, sport, practice, turn, at } = now,
         player = person(turn),
         skip = find('#skip'),
         playing = stage === 'play' || stage === 'scores',
-        restart = sports[sport].restart;
+        { restart, play } = sports[sport];
+      write('#play-now', play);
+      find('#play-now').hidden = !leads() || !practice;
       write('#menu-at', stage === 'lobby' ? '' : `${sports[sport].name} · ${at}`);
       skip.hidden = !player || !leads() || alone() || room.mine();
       if (player) skip.replaceChildren('Skip ', nameTag(possessive(player.name)), ' turn');
       find('#restart').hidden = !leads() || stage !== 'play';
-      find('#end').hidden = !leads() || !playing;
+      find('#end').hidden = !leads() || !playing || practice;
       find('#change').hidden = !leads() || stage === 'lobby';
       for (const [what, name, again] of [
         ['restart', restart, 'start over'],

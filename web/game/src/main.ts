@@ -7,6 +7,7 @@ import { derby } from './derby/game';
 import type { dev } from './dev';
 import { golf } from './golf';
 import { environment } from './graphics/environment';
+import { graphicsSetting } from './graphicsSetting';
 import { joinCode } from './join';
 import { keep, kept, take } from './keep';
 import { clearNotice, notice } from './notice';
@@ -63,8 +64,8 @@ document.body.classList.add(id);
 // Who is here and how far they have got, carried from page to page.
 const people = party((kept('party') ?? undefined) as Player[] | undefined),
   last = kept('match') as { sport: SportId; match: unknown } | null,
-  // Whether this page was opened by picking its sport.
-  picked = take('picked') === id;
+  // Set if this page was opened by picking its sport.
+  picked = take('picked') as { practice: boolean } | null;
 let saving = true;
 function save() {
   if (!saving) return;
@@ -133,10 +134,13 @@ const sport = create[id]({
 });
 const game = session(id, sport, people, {
   changed,
-  open(to) {
+  open(to, practice) {
     const { name } = sports[to];
-    keep('picked', to);
-    leave({ sport: to }, { sport: to, title: name, detail: 'Loading' });
+    keep('picked', { practice });
+    leave(
+      { sport: to, ...(practice && { practice: '' }) },
+      { sport: to, title: name, detail: practice ? 'Practice' : 'Loading' },
+    );
     // The view from here says nothing about there.
     saving = false;
   },
@@ -231,9 +235,14 @@ await new Promise((resolve) => {
 const built = await sport.load(),
   scenery = await environment(renderer, scene, camera, built.venue, built.weather);
 splash = scenery.splash;
+const paced = graphicsSetting(
+  document.querySelector<HTMLSelectElement>('#graphics')!,
+  scenery.setQuality,
+  () => built.showing().swing,
+);
 place = built;
 void tools?.ready(built);
-if (picked) game.open(id);
+if (picked) game.open(id, picked.practice);
 game.ready(place);
 place.hello();
 tell();
@@ -248,6 +257,7 @@ let unseen = 3,
 renderer.setAnimationLoop((time) => {
   const delta = unseen ? 0 : Math.max(0, time - previous) / 1000;
   previous = time;
+  if (!unseen) paced(1000 * delta);
   // Before the sport says more, since a phone forgets its last turn when a new one starts.
   age += delta;
   if (stale || age > refresh || touring !== built.touring()) {

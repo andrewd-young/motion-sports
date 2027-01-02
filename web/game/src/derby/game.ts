@@ -52,7 +52,7 @@ export function derby(context: SportContext): Sport {
   return {
     match,
     describe() {
-      const pitch = `Pitch ${pitchNow()} of ${pitches.length}`,
+      const pitch = state.practice ? 'Practice' : `Pitch ${pitchNow()} of ${pitches.length}`,
         final = state.stage === 'final';
       return {
         at: pitch,
@@ -63,7 +63,7 @@ export function derby(context: SportContext): Sport {
           id,
           place: row.place,
           tied: row.tied,
-          score: `${score}`,
+          score: state.practice ? '–' : `${score}`,
           detail: longest ? feet(longest) : '',
           summary: points(score) + (longest ? ` · Longest ${feet(longest)}` : ''),
           note: '',
@@ -131,29 +131,44 @@ function derbyGame(
   const now = () => performance.now() / 1000,
     // How far the ball has gone.
     away = () => Math.hypot(ball.position.x, ball.position.z);
-  const results = () => match.entry(who?.id)?.results ?? [],
-    // Which pitch this is, from 0. One that is over is still it until the next turn.
-    index = () =>
-      Math.min(pitches.length - 1, Math.max(0, results().length - Number(phase === 'result'))),
+  const practising = () => !!match.match.practice,
+    results = () => match.entry(who?.id)?.results ?? [],
+    // How many they have had. One that is over does not count until the next turn.
+    had = () => Math.max(0, results().length - Number(phase === 'result')),
+    // Which pitch this is, from 0. Practice goes around them again and again.
+    index = () => (practising() ? had() % pitches.length : Math.min(pitches.length - 1, had())),
     pitch = () => pitches[index()],
-    final = () => index() === pitches.length - 1,
-    goal = () => `Bonus over ${sides[pitch().target + 1]}`;
+    final = () => !practising() && index() === pitches.length - 1,
+    goal = () => `${practising() ? 'Aim for' : 'Bonus over'} ${sides[pitch().target + 1]}`;
   const kind = () => {
     const { duration } = pitch();
     return duration < 1.05 ? 'Fastball' : duration > 1.26 ? 'Changeup' : 'Standard';
   };
   function display() {
     stale = true;
-    const last = final();
+    const last = final(),
+      practice = practising();
     hud.show({
       phase,
+      practice,
       who: match.group() ? who : undefined,
       pitch: index(),
       results: results(),
       kind: last ? 'Last pitch' : kind(),
       target: pitch().target,
       goal: goal(),
-      awards: last ? 'Over the wall 2 · bonus 4' : 'Over the wall 1 · bonus 2',
+      note:
+        phase === 'ready' || phase === 'align'
+          ? practice
+            ? ''
+            : last
+              ? 'Over the wall 2 · bonus 4'
+              : 'Over the wall 1 · bonus 2'
+          : phase === 'result' && call?.bonus
+            ? practice
+              ? 'On target'
+              : 'Over the bonus section'
+            : '',
       ask:
         phase === 'align'
           ? 'Hold still'
@@ -196,13 +211,15 @@ function derbyGame(
   }
   // `off` is how many seconds late the bat was, and `under` how far it met the ball beneath
   // its middle, if it did.
-  function finish(result: Result, off?: number, under?: number) {
+  function finish(played: Result, off?: number, under?: number) {
+    // Practice keeps no score.
+    const result = practising() ? { ...played, points: 0 } : played;
     const [from, to] = opening(pitch().target, who?.left),
       share = (seconds: number) => T.MathUtils.clamp(0.5 + seconds / (2 * latest), 0, 1);
     const missed = result.call === 'Miss';
     where = missed || result.call === 'Foul' ? '' : result.timing;
     call = {
-      title: result.points ? 'Home run!' : result.call,
+      title: result.call === 'Home run' ? 'Home run!' : result.call,
       detail: missed ? (advice[result.timing] ?? '') : feet(result.distance),
       points: result.points,
       bonus: result.bonus,
@@ -235,6 +252,7 @@ function derbyGame(
     }
     display();
     changed();
+    if (practising()) return;
     if (result.bonus) jackpot();
     if (result.points) celebrate(result.points, result.bonus);
     else if (result.call === 'Off the wall') fans.cheer(0.45);
@@ -403,7 +421,7 @@ function derbyGame(
     return {
       // While resting there is nobody to send it to.
       phase: phase === 'rest' ? 'ready' : phase,
-      pitch: index() + 1,
+      pitch: (practising() ? had() : index()) + 1,
       kind: kind() + (final() ? ' · Double points' : ''),
       goal: goal(),
       released,
@@ -502,6 +520,8 @@ function derbyGame(
         seconds = Math.min(0.1, delta);
       // Ended early.
       if (match.match.stage !== 'play' && phase !== 'rest') clear();
+      // Nobody comes to watch practice.
+      fans.show(!practising());
       fans.update(seconds);
       sparks.update(seconds);
       // The phone is told again now and then, in case a message was lost.
@@ -526,7 +546,7 @@ function derbyGame(
       );
       // Up to speed for a pitch, and idling between them.
       turning = T.MathUtils.damp(turning, phase === 'pitch' ? 38 : 3, 2.5, seconds);
-      const left = pitches.length - results().length;
+      const left = pitches.length - (practising() ? 0 : results().length);
       if (phase !== 'pitch' && phase !== 'flight') machine.feed(-Infinity, left);
       machine.spin(turning * seconds);
       if (!flight) ball.rotation.set(time * 4, 0, time * 2);
