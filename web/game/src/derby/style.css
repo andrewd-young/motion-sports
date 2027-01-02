@@ -38,7 +38,8 @@
 /* Stitches in place of golf's dimples, where there is room beside the title. */
 .derby > :not(#lobby).panel h2:not(:has(*)),
 .derby > :not(#lobby) .panel h2:not(:has(*)) {
-  background: url('../../../shared/src/stitches.svg') right center / 5.75rem auto no-repeat #1b6fd0;
+  background: url('../../../shared/src/stitches.svg') right bottom -0.35rem / 5.75rem auto no-repeat
+    #1b6fd0;
 }
 
 /* A flag for what a hit was worth. */

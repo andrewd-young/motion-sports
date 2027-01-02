@@ -1026,7 +1026,7 @@ dd {
 }
 
 .derby main > section:not(#turn, #join)::before {
-  background: url('../../shared/src/stitches.svg') no-repeat right 87% / 100% auto;
+  background: url('../../shared/src/stitches.svg') no-repeat right 85% / 100% auto;
   mask: none;
   opacity: 0.16;
 }
