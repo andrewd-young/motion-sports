@@ -13,6 +13,7 @@ import {
   type Shape,
 } from '../venues/shapes';
 import paint from './diamond.glsl?raw';
+import { stands } from './stands';
 
 // A diamond on a shelf of a limestone sea cliff, after the Calanques near Marseille and the
 // headlands of Big Sur. Crags and woods stand around the foul lines, a river falls behind left
@@ -203,7 +204,7 @@ export function coast(): Venue {
         smooth(60, 20, z) *
         smooth(150, 130, Math.abs(x)),
     },
-    treeLine: (x, z) => shore(x, z) > 20 && height(x, z) > 16,
+    treeLine: (x, z) => shore(x, z) > 20 && height(x, z) > 16 && bank(x, z).edge > 4,
   };
 
   const rand = random('breakwater woods');
@@ -263,10 +264,14 @@ export function coast(): Venue {
       scale: [size, size * (0.8 + 0.5 * rand()), size],
     });
   }
-  // Cut down what the floodlights need gone afterward, so the rest of the woods stay put.
+  // Cut down what the floodlights, the outer stands and the aisles need gone afterward, so the
+  // rest of the woods stay put.
   const from = ({ x, z }: { x: number; z: number }) =>
     Math.min(...towers.map(([a, b]) => Math.hypot(x - a, z - b)));
-  venue.trees = venue.trees.filter((tree) => from(tree) > 8);
-  venue.plants = venue.plants.filter((plant) => from(plant) > 2.4);
+  const seated = ({ x, z }: { x: number; z: number }, room: number) =>
+    fromPlate(x, z) < 112 + room &&
+    Math.abs(Math.abs(Math.atan2(x, -z)) - stands[1]) * 102 < 13 + room;
+  venue.trees = venue.trees.filter((tree) => from(tree) > 8 && !seated(tree, 3));
+  venue.plants = venue.plants.filter((plant) => from(plant) > 2.4 && !seated(plant, 2));
   return venue;
 }
