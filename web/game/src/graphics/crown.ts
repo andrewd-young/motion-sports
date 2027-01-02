@@ -147,14 +147,13 @@ export function groveShade(shader: T.WebGLProgramParametersWithUniforms, grove: 
     groveDepth: { value: grove.texture },
     groveMatrix: { value: grove.matrix },
   });
-  const near = 'directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,receiver.y);';
+  const near = 'directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xyz,receiver.y);';
   shader.fragmentShader =
     'uniform sampler2D groveDepth; uniform mat4 groveMatrix;\n' +
     shader.fragmentShader.replace(
       near,
       `${near}
-      vec2 nearby=abs(vDirectionalShadowCoord[ i ].xy-.5);
-      float beyond=smoothstep(.39,.49,max(nearby.x,nearby.y));
+      float beyond=beyondShadow(vDirectionalShadowCoord[ i ].xyz);
       vec2 groveUv=(groveMatrix*vec4(receiver,1.)).xy;
       if(beyond>0.&&all(lessThan(abs(groveUv-.5),vec2(.5)))){
         vec3 shade=texture2D(groveDepth,groveUv).rgb;
@@ -195,7 +194,7 @@ export function sunVisibility(
     directLight.color*=cloudSun(receiver);
     ` +
           (texture
-            ? 'directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xy,receiver.y);'
+            ? 'directLight.color*=throughCrown(vDirectionalShadowCoord[ i ].xyz,receiver.y);'
             : ''),
       ),
     );

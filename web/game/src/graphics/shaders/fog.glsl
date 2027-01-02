@@ -2,6 +2,7 @@ uniform vec3 sun,horizon,sunlight;
 uniform float twilight,hazeDensity;
 uniform int cell;
 const float fogLimit=40.;
+const float lampLimit=230.; // Haze lit by lamps is all nearer than this.
 const float skyDepth=1250.;
 const float skyMarker=2.*fogLimit; // Keep sky outside the surface filter range.
 // Ease into the analytic near cutoff as the sun sets.
@@ -12,7 +13,7 @@ float fogStart(){
   return 8.*(1.-directSun());
 }
 float extinction(vec3 ray,float lobe){
-  return hazeDensity<=0.?0.:(hazeDensity+.00155*twilight)*(.48+lobe)*exp(-max(0.,ray.y)*3.);
+  return hazeDensity*(1.+1.3*twilight)*(.48+lobe)*exp(-max(0.,ray.y)*3.);
 }
 vec3 sunset(float lobe){
   return vec3(.94,.31,.065)*twilight*lobe;

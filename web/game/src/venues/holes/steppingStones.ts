@@ -143,7 +143,8 @@ export default golfHole({
   woods: groves,
   spacing: 5,
   water: { level: 0, edge: (x, z) => -islands(x, z), look: 'sea', beach: 2, bank: 17 },
-  time: 10 * 60 + 40,
+  // The sun has just come up over the islands ahead.
+  time: 6 * 60 + 5,
   haze: 0.00055,
   clouds: 0.17,
   landmark: { kind: 'sailboat', at: [75, -119], yaw: 0.42 },

@@ -75,6 +75,7 @@ export interface Plan {
   // Fog per metre, where the air is clearer or thicker than usual. See Weather.
   haze?: number;
   time?: number;
+  sunTurn?: number;
   clouds?: number;
   cloudBase?: number;
   landmark?: { kind: 'chalet' | 'pergola' | 'lookout' | 'sailboat'; at: Point; yaw: number };
@@ -457,6 +458,7 @@ export function golfHole(plan: Plan) {
     drop: plan.drop,
     haze: plan.haze,
     time: plan.time,
+    sunTurn: plan.sunTurn,
     clouds: plan.clouds,
     cloudBase: plan.cloudBase,
     landmark: plan.landmark,

@@ -1,8 +1,8 @@
 import * as T from 'three';
 
 const width = 84,
-  near = 0.5,
-  far = 320;
+  // Long enough that a low sun still casts the shadows of trees far off towards it.
+  far = 640;
 export const shadowSize = 3072;
 
 // Keep an 84 m shadow window over the point of interest. Move it by whole
@@ -12,10 +12,10 @@ export function sunFollower(sun: T.DirectionalLight) {
   sun.shadow.radius = 1.82;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.normalBias = 0.021;
-  sun.shadow.bias = -0.00013;
+  sun.shadow.bias = -0.0416 / far;
   const half = width / 2;
   Object.assign(sun.shadow.camera, { left: -half, right: half, bottom: -half, top: half });
-  Object.assign(sun.shadow.camera, { near, far });
+  Object.assign(sun.shadow.camera, { near: 0.5, far });
   sun.shadow.camera.updateProjectionMatrix();
   const right = new T.Vector3(),
     up = new T.Vector3();
@@ -30,7 +30,7 @@ export function sunFollower(sun: T.DirectionalLight) {
       .copy(center)
       .addScaledVector(right, Math.round(u / pitch) * pitch - u)
       .addScaledVector(up, Math.round(v / pitch) * pitch - v);
-    sun.position.copy(sun.target.position).addScaledVector(dir, 160);
+    sun.position.copy(sun.target.position).addScaledVector(dir, far / 2);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
   };

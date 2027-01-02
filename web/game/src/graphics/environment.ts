@@ -3,6 +3,8 @@ import { crags } from './crags';
 import { daylight } from './daylight';
 import { meadow } from './grass';
 import { ground } from './ground';
+import { lightLamps } from './lamps';
+import { lighting } from './lighting';
 import { picturesReady } from './picture';
 import { plantGarden } from './plants';
 import { presentation } from './presentation';
@@ -19,6 +21,9 @@ import { breeze } from './wind';
 export interface Weather {
   // Minutes past midnight.
   time: number;
+  // Degrees to swing the sun's path clockwise, to put a sunrise or sunset where it looks best.
+  // Without it the sun rises near -Z and sets midway between -X and +Z.
+  sunTurn?: number;
   // Fog extinction per metre. 0.0004 is a clear day and 0.01 is a misty morning.
   haze: number;
   // 0 is a clear sky and 1 is overcast.
@@ -34,14 +39,15 @@ export async function environment(
   scene: T.Scene,
   camera: T.PerspectiveCamera,
   venue: Venue,
-  { time, haze, clouds, cloudBase }: Weather,
+  { time, sunTurn, haze, clouds, cloudBase }: Weather,
 ) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   breeze.hazeDensity.value = haze;
   breeze.coverage = clouds;
-  const light = daylight(scene, time, haze);
+  const light = daylight(scene, time, haze, sunTurn);
+  const lamps = lightLamps(scene, venue.lamps ?? [], lighting(time).lamps);
   camera.layers.enable(detailLayer);
   const turf = await ground(scene, venue, light);
   addRocks(scene, venue, turf.material);
@@ -54,7 +60,7 @@ export async function environment(
   const plants = plantGarden(scene, solid, light);
   const trees = plantTrees(scene, solid, light);
   const grass = meadow(scene, venue, light);
-  const present = presentation(renderer, scene, camera, light, cloudBase);
+  const present = presentation(renderer, scene, camera, light, lamps, cloudBase);
   await picturesReady();
 
   const { left, right, far, near } = venue.area;

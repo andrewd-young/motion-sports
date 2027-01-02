@@ -96,6 +96,10 @@ direction, which also goes to the ball. Press I to show the sensor rate, delay a
 Next hole, on the phone or the scorecard, goes on through the nine holes and keeps score to par. After
 the ninth comes the total, then a new round. A round starts over at hole 1, and practice does not count.
 
+The derby opens at night, then in the afternoon, then at sunset, and so on each time.
+Add `time` to see any hole at another hour from 5:30 to 20:30, or the derby until 21:30, when the
+stars are out, as in `?hole=horseshoe-bay&time=06:30` or `?sport=derby&time=21:30`.
+
 A practice par 3 opens by default. A hole's name in the game's address opens it instead, as in
 `?hole=horseshoe-bay`. With `npm run dev`, `[` and `]` open the hole before or after, even during play:
 

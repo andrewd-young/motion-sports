@@ -1,10 +1,13 @@
 import type { DerbyState } from 'shared/derby';
 import * as T from 'three';
+import { lighting } from '../graphics/lighting';
 import { random } from '../graphics/random';
 import { flightTrail } from '../graphics/trail';
 import { recorder } from '../recorder';
 import type { Sport, SportContext } from '../sport';
 import { testSwing } from '../testSwing';
+import { askedTime } from '../time';
+import { nextHour } from './hours';
 import { park } from './park';
 import { drawnRadius, fence, hit, miss, pitches, radius, score, step, type Result } from './rules';
 import { derbyHud, feet, type Phase } from './hud';
@@ -32,7 +35,11 @@ export async function derby({
 }: SportContext): Promise<Sport> {
   await painted;
   document.title = 'Home Run Derby · Motion Sports';
-  const { venue, machine, ball, bat, fans, sparks, target } = park(scene);
+  const hour = askedTime(21.5 * 60) ?? nextHour();
+  const { venue, machine, turnBeacon, ball, bat, fans, sparks, target } = park(
+    scene,
+    lighting(hour).lamps,
+  );
   const trail = flightTrail(scene, step),
     swing = batSwing();
   const hud = derbyHud();
@@ -350,7 +357,7 @@ export async function derby({
   }
   return {
     venue,
-    weather: { time: 17 * 60 + 40, haze: 0.0006, clouds: 0.19 },
+    weather: { time: hour, haze: 0.0006, clouds: 0.19 },
     hands: bat.position,
     next: () => nowhere,
     connect() {
@@ -403,6 +410,7 @@ export async function derby({
       const time = now(),
         seconds = Math.min(0.1, delta);
       fans.update(seconds);
+      turnBeacon(seconds);
       sparks.update(seconds);
       if (connected !== phoneHere) {
         phoneHere = connected;

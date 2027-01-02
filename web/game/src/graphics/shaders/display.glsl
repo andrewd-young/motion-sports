@@ -3,15 +3,18 @@ uniform sampler2D radiance,depthMap;
 uniform mat4 inverseProjection,cameraWorld;
 uniform sampler2D fogMap;
 uniform bool localFog;
-vec3 upsample(float depth,vec3 fallback){
+#ifdef LAMPS
+uniform sampler2D lampMap;
+#endif
+vec3 upsample(sampler2D map,float depth,vec3 fallback){
   vec2 pos=(gl_FragCoord.xy-float(cell/2)-.5)/float(cell);
   vec2 f=fract(pos);
   vec3 sum=vec3(0.);
   float total=0.;
   for(int i=0;i<4;i++){
     ivec2 offset=ivec2(i%2,i/2);
-    ivec2 tap=clamp(ivec2(floor(pos))+offset,ivec2(0),textureSize(fogMap,0)-1);
-    vec4 sampleFog=texelFetch(fogMap,tap,0);
+    ivec2 tap=clamp(ivec2(floor(pos))+offset,ivec2(0),textureSize(map,0)-1);
+    vec4 sampleFog=texelFetch(map,tap,0);
     vec2 w=mix(1.-f,f,vec2(offset));
     float weight=w.x*w.y*fogWeight(depth,sampleFog.a);
     sum+=sampleFog.rgb*weight;
@@ -72,11 +75,14 @@ void main(){
   }
   if(localFog){
     float transmission=sky?1.:exp(-density*max(0.,path-fogStart()));
-    vec3 fog=upsample(sky?skyMarker:path,(1.-transmission)*diffuseAir(lobe));
+    vec3 fog=upsample(fogMap,sky?skyMarker:path,(1.-transmission)*diffuseAir(lobe));
     color=max(vec3(0.),fog+transmission*color);
   }
   #ifdef RIDGE_CLOUDS
   color=ridgeClouds(color,ray,range,lobe);
+  #endif
+  #ifdef LAMPS
+  color+=upsample(lampMap,min(1.,range/lampLimit),texture2D(lampMap,vUv).rgb);
   #endif
   // The film curve below drains color from bright things. Put some back.
   float luma=dot(color,vec3(.2126,.7152,.0722));

@@ -3,6 +3,7 @@ import { usualHaze } from './graphics/daylight';
 import { keep, take } from './keep';
 import { recorder } from './recorder';
 import type { Sport, SportContext } from './sport';
+import { askedTime } from './time';
 import { testSwing } from './testSwing';
 import { golfCourse } from './venues/golfCourse';
 import { putter } from './venues/golfFlight';
@@ -142,7 +143,8 @@ export async function golf({
   return {
     venue: hole.venue,
     weather: {
-      time: hole.time ?? 8 * 60 + 30,
+      time: askedTime() ?? hole.time ?? 8 * 60 + 30,
+      sunTurn: hole.sunTurn,
       haze: hole.haze ?? usualHaze,
       clouds: hole.clouds ?? 0.2,
       cloudBase: hole.cloudBase,

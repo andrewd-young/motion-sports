@@ -7,6 +7,11 @@ function ramp(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t);
 }
 
+// Once the last of the sun's light is gone, a moon high on the right fades in to stand in for
+// it: everything that follows the sun follows this.
+const moon: RGB = [0.81, 0.545, -0.217],
+  moonlight: RGB = [0.03, 0.04, 0.058];
+
 // Approximate summer day. Local map axes are rotated 20 degrees from east/north.
 export function lighting(minutes: number) {
   const rad = Math.PI / 180;
@@ -25,6 +30,10 @@ export function lighting(minutes: number) {
     east * Math.cos(turn) + north * Math.sin(turn),
   ];
   const day = ramp(-0.16, 0.22, up);
+  // How near the sun is to setting. Zero while it is more than 23 degrees up, and
+  // again once it is well down.
+  const low = (1 - ramp(0.025, 0.39, up)) * ramp(-0.2, -0.078, up),
+    night = up < -0.16;
   const twilight = ramp(-0.16, -0.01, up) * (1 - ramp(0.025, 0.39, up));
   const disk = ramp(-0.008, 0.009, up);
   const sunlight = [0, 1, 2].map((c) => disk * transmission(0, up, c)) as RGB;
@@ -52,13 +61,18 @@ export function lighting(minutes: number) {
   );
 
   return {
-    sunDirection,
+    sunDirection: night ? moon : sunDirection,
     day,
+    low,
     twilight,
-    night: 1 - ramp(-0.065, 0.093, up),
+    // How far up electric lights are turned. They come on before the sun is down and are at
+    // their brightest once it is dark.
+    lamps: 1 - ramp(-0.12, 0.2, up),
     skyTop,
     horizon,
-    sunlight,
+    sunlight: night ? (moonlight.map((c) => c * (1 - ramp(-0.2, -0.16, up))) as RGB) : sunlight,
+    // The brightest come out half an hour after sunset, and all of them by an hour and a quarter.
+    stars: 1 - ramp(-0.2, -0.05, up),
     skyAverage,
     skyVertical,
   };

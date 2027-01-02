@@ -132,7 +132,8 @@ export default golfHole({
     [-60.0, -270.0],
   ],
   habits: ['palm'],
-  time: 17 * 60 + 20,
+  // Low enough for the dunes to shade each other.
+  time: 18 * 60 + 30,
   clouds: 0.09,
   landmark: { kind: 'pergola', at: [-84, -293], yaw: 0.22 },
   views: [

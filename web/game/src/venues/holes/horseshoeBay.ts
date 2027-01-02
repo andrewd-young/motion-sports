@@ -159,7 +159,9 @@ export default golfHole({
       ? ['palm']
       : ['round', 'vase', 'round', 'column', 'round'],
   water: { level: 0, edge: water, look: 'sea' },
-  time: 10 * 60,
+  // Sunset over the sea, just right of the line to the green.
+  time: 19 * 60 + 25,
+  sunTurn: -115,
   haze: 0.00065,
   clouds: 0.16,
   landmark: { kind: 'sailboat', at: [-55, 12], yaw: -1.22 },

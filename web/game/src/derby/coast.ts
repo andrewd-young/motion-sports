@@ -19,6 +19,13 @@ import paint from './diamond.glsl?raw';
 // field and again into the bay, and center field ends in air, with open sea beyond.
 export const sea = -30;
 export const light = [42, -186] as const;
+// Where the floodlight towers stand: a pair behind the seats and a pair beside the foul lines.
+export const towers = [
+  [-56, -102],
+  [56, -102],
+  [-94, -42],
+  [94, -42],
+] as const;
 const bed = sea - 9,
   // Metres from home plate to where the land is left wild.
   cleared = 104,
@@ -256,5 +263,10 @@ export function coast(): Venue {
       scale: [size, size * (0.8 + 0.5 * rand()), size],
     });
   }
+  // Cut down what the floodlights need gone afterward, so the rest of the woods stay put.
+  const from = ({ x, z }: { x: number; z: number }) =>
+    Math.min(...towers.map(([a, b]) => Math.hypot(x - a, z - b)));
+  venue.trees = venue.trees.filter((tree) => from(tree) > 8);
+  venue.plants = venue.plants.filter((plant) => from(plant) > 2.4);
   return venue;
 }

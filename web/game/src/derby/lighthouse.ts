@@ -2,11 +2,46 @@ import * as T from 'three';
 import { paintedStone } from './materials';
 import { merged } from './merged';
 
-const tall = 21;
+const tall = 21,
+  // Metres the beam shows, and seconds for it to go all the way around.
+  reach = 110,
+  round = 12;
+
+const vertexShader = `
+varying vec3 facing,toward;
+varying float along;
+void main(){
+  vec4 view=modelViewMatrix*vec4(position,1.);
+  facing=normalMatrix*normal;
+  toward=-view.xyz;
+  along=uv.y;
+  gl_Position=projectionMatrix*view;
+}`;
+// Light with no surface to it. It is as bright as it is deep to look through, so it fades
+// out at its own edges.
+function glowing(strength: number, color: number, brightness: string) {
+  return new T.ShaderMaterial({
+    vertexShader,
+    fragmentShader: `
+uniform vec3 color;
+uniform float strength;
+varying vec3 facing,toward;
+varying float along;
+void main(){
+  float depth=abs(dot(normalize(facing),normalize(toward)));
+  gl_FragColor=vec4(color*strength*(${brightness}),1.);
+}`,
+    uniforms: { color: { value: new T.Color(color) }, strength: { value: strength } },
+    blending: T.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+  });
+}
 
 // A working light: painted stone, a railed gallery, a glazed lantern and a keeper's cottage.
 // Its foot is at the origin.
-export function lighthouse() {
+// Level is how bright its light is, from 0 to 1.
+export function lighthouse(level: number) {
   const group = new T.Group();
   const matte = (color: number, roughness = 0.85) =>
     new T.MeshStandardMaterial({ color, roughness });
@@ -14,7 +49,17 @@ export function lighthouse() {
     stone = matte(0x8b867b),
     white = matte(0xe6e0d2),
     dark = matte(0x1a2228, 0.35),
-    slate = matte(0x4b5358);
+    slate = matte(0x4b5358),
+    // Panes with someone home.
+    lit =
+      level > 0
+        ? new T.MeshStandardMaterial({
+            color: 0x1a2228,
+            emissive: 0xff9a3c,
+            emissiveIntensity: 0.9 * level,
+            roughness: 0.35,
+          })
+        : dark;
   function add(geometry: T.BufferGeometry, material: T.Material, x = 0, y = 0, z = 0) {
     const mesh = new T.Mesh(geometry, material);
     mesh.position.set(x, y, z);
@@ -46,14 +91,14 @@ export function lighthouse() {
     [14.5, 0.25],
     [18.3, -0.2],
   ];
-  for (const [y, angle] of windows) {
+  for (const [i, [y, angle]] of windows.entries()) {
     const out = radius(y),
       pane = new T.Group();
     pane.position.set(out * Math.sin(angle), y, out * Math.cos(angle));
     pane.rotation.y = angle;
     for (const [material, w, h, d] of [
       [stone, 1, 1.6, 0.28],
-      [dark, 0.66, 1.25, 0.34],
+      [i % 2 ? dark : lit, 0.66, 1.25, 0.34],
       [white, 0.06, 1.25, 0.38],
       [white, 0.66, 0.06, 0.38],
     ] as const)
@@ -77,9 +122,9 @@ export function lighthouse() {
   // The lantern: a lens behind glass, under an iron dome.
   add(new T.CylinderGeometry(1.5, 1.5, 0.8, 24), white, 0, tall + 1.1);
   const lens = new T.MeshStandardMaterial({
-    color: 0xffe2a0,
-    emissive: 0xffb84a,
-    emissiveIntensity: 1.3,
+    color: 0xc9d2cc,
+    emissive: 0xffc46a,
+    emissiveIntensity: 5 * level,
     roughness: 0.2,
   });
   add(new T.SphereGeometry(0.62, 20, 14).scale(1, 1.35, 1), lens, 0, tall + 2.55);
@@ -128,7 +173,7 @@ export function lighthouse() {
     roof.rotation.z = -side * 0.709;
     cottage.add(roof);
     for (const z of [-1.7, 1.7]) {
-      const window = new T.Mesh(new T.BoxGeometry(0.1, 1, 0.8), dark);
+      const window = new T.Mesh(new T.BoxGeometry(0.1, 1, 0.8), side < 0 ? lit : dark);
       window.position.set(side * 2.1, 1.5, z);
       cottage.add(window);
     }
@@ -142,5 +187,28 @@ export function lighthouse() {
   cottage.position.set(-6.3, -0.5, 1);
   cottage.rotation.y = 1.25;
   group.add(cottage);
-  return merged(group);
+  merged(group);
+  if (level <= 0) return { group, turn() {} };
+
+  // The glow around the lantern. A ball of it stands in front from every side.
+  const glow = glowing(0, 0xffc074, '.22*pow(depth,5.)+.9*pow(depth,40.)'),
+    halo = new T.Mesh(new T.SphereGeometry(5, 32, 20), glow);
+  halo.position.y = tall + 2.55;
+  // Two beams, back to back, in the haze. Samples on the far rim can land just past its end.
+  const shaft = new T.CylinderGeometry(6.5, 0.6, reach, 40, 1, true)
+      .rotateX(Math.PI / 2)
+      .translate(0, 0, reach / 2 + 1.5),
+    haze = glowing(0.16 * level, 0xffdca6, 'depth*depth*pow(max(0.,1.-along),1.6)/(1.+3.*along)'),
+    beams = new T.Group();
+  haze.side = T.DoubleSide;
+  beams.add(new T.Mesh(shaft, haze), new T.Mesh(shaft.clone().rotateY(Math.PI), haze));
+  beams.position.y = halo.position.y;
+  group.add(halo, beams);
+  function turn(seconds: number) {
+    beams.rotation.y = (beams.rotation.y + (seconds * 2 * Math.PI) / round) % (2 * Math.PI);
+    // It flashes as a beam passes over the field.
+    glow.uniforms.strength.value = level * (0.5 + 0.7 * Math.cos(beams.rotation.y) ** 30);
+  }
+  turn(0);
+  return { group, turn };
 }
