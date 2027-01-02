@@ -101,9 +101,9 @@ void test('an iron flies like one on a launch monitor', () => {
 void test('small slow strokes roll like putts', () => {
   let last = 0;
   for (const [backswing, speed] of [
-    [36, 134],
-    [60, 250],
-    [92, 378],
+    [8, 35],
+    [15, 60],
+    [36, 150],
   ]) {
     const shot = hit(backswing, speed, 0, field('green'));
     for (let i = 1; i < shot.path.length; i += 3)
@@ -134,7 +134,7 @@ void test('a slice bends right and a hook bends left', () => {
 void test('the ball runs furthest on the green, then fairway, rough and sand', () => {
   for (const [backswing, speed] of [
     [240, 700],
-    [70, 300],
+    [36, 150],
   ]) {
     const runs = (['green', 'fairway', 'rough', 'sand'] as const).map((kind) => {
       const shot = hit(backswing, speed, 0, field(kind));
@@ -314,10 +314,12 @@ void test('a slip in speed is forgiven alike with every club', () => {
   assert.ok(gained(60, 200) < 1.1);
 });
 
-void test('putts to usual distances take the strokes that were recorded', () => {
+void test('putts to usual distances take strokes the size of real ones', () => {
   for (const metres of [3, 6, 12]) {
-    const turn = puttTurn(Math.sqrt(2 * green.drag * metres));
-    assert.ok(turn > 130 && turn < 380, `${metres} m: ${turn}`);
+    const turn = puttTurn(Math.sqrt(2 * green.drag * metres)),
+      // Recorded putts went back about this far for their speed.
+      back = 0.24 * turn;
+    assert.ok(back > 10 && back < 40, `${metres} m: ${back}`);
     const { z } = rest(hit(60, turn, 0, field('green')));
     assert.ok(Math.abs(-z - metres) < 0.1, `${z}`);
   }

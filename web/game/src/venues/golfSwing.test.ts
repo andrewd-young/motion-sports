@@ -125,8 +125,10 @@ void test('a gentle tap counts only with a putter', () => {
   swing.putt(true);
   move(-15, 0, 80);
   assert.ok(move(15, 0, 80), 'with a putter');
-  move(-12, 0, 30);
-  assert.equal(move(12, 0, 30), undefined, 'settling over a putt');
+  move(-8, 0, 30);
+  assert.ok(move(8, 0, 30), 'a tap-in');
+  move(-8, 0, 20);
+  assert.equal(move(8, 0, 20), undefined, 'settling over a putt');
 });
 
 void test('only a tiny roll flies straight, the same both ways', () => {

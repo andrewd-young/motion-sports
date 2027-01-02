@@ -90,7 +90,11 @@ export async function golf({
     if (test.playing() || !play.ready()) return;
     game.swing();
     const { club, full } = play.round.stance();
-    test.play(club === putter ? strokeKeys(60, full) : strokes[chosen].keys, test.stop);
+    // A putt goes back in proportion to its speed, as recorded ones did.
+    test.play(
+      club === putter ? strokeKeys(Math.max(8, 0.24 * full), full) : strokes[chosen].keys,
+      test.stop,
+    );
   }
   function chooseTest() {
     chosen = (chosen + 1) % strokes.length;

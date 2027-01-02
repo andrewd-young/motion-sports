@@ -131,9 +131,18 @@ void test('each test swing of a club is what its name says', (t) => {
 });
 
 void test('a test putt strikes once at the pace asked for', (t) => {
-  const { speed, aim } = stroke(t, strokeKeys(60, 160), true);
-  assert.ok(Math.abs(speed - 160) < 15, `${speed}`);
-  assert.ok(Math.abs(aim) < 3, `${aim}`);
+  for (const [back, pace] of [
+    [8, 30],
+    [8, 35],
+    [15, 60],
+    [36, 150],
+  ]) {
+    const { backswing, speed, aim } = stroke(t, strokeKeys(back, pace), true);
+    assert.ok(Math.abs(backswing - back) < 1.5, `${back}: ${backswing}`);
+    assert.ok(Math.abs(speed - pace) < 0.1 * pace, `${pace}: ${speed}`);
+    assert.ok(Math.abs(aim) < 3, `${aim}`);
+    t.mock.reset();
+  }
 });
 
 void test('stopping hands back to the phone once, and sends nothing more', (t) => {

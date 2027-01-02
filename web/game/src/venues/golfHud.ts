@@ -331,9 +331,10 @@ export function golfHud() {
       }
       if (result) {
         // Let the follow-through finish before taking a turn back as the next swing.
-        if (performance.now() - since > 800 && live.back < 10) returned = true;
         // A putt counts from a shorter stroke.
-        if (returned && live.back > (state?.putting ? 10 : 20)) {
+        const least = state?.putting ? 6 : 20;
+        if (performance.now() - since > 800 && live.back < least / 2) returned = true;
+        if (returned && live.back > least) {
           result = undefined;
           paint();
         }
