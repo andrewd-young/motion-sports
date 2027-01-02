@@ -51,6 +51,35 @@ function clearest(
   return lines[seen.indexOf(Math.max(...seen))];
 }
 
+const { degToRad, clamp } = T.MathUtils;
+// Raise a line of aims toward the skyline where high ground stands behind them, without
+// losing what they were on. The view is 22 degrees from its middle to its top and bottom.
+function lookUp({ height }: Setting, eyes: readonly T.Vector3[], aims: readonly T.Vector3[]) {
+  const lifts = eyes.map((eye, i) => {
+    const aim = aims[i],
+      away = Math.hypot(aim.x - eye.x, aim.z - eye.z),
+      heading = Math.atan2(aim.z - eye.z, aim.x - eye.x),
+      pitch = Math.atan2(aim.y - eye.y, away);
+    let skyline = -Infinity;
+    for (const aside of [-0.25, 0, 0.25])
+      for (let d = 60; d <= 600; d += 20) {
+        const x = eye.x + d * Math.cos(heading + aside),
+          z = eye.z + d * Math.sin(heading + aside);
+        skyline = Math.max(skyline, Math.atan2(height(x, z) - eye.y, d));
+      }
+    return clamp(skyline - degToRad(17) - pitch, 0, degToRad(13));
+  });
+  // Gently, however jagged the skyline is.
+  const around = 6;
+  return aims.map((aim, i) => {
+    const eye = eyes[i],
+      some = lifts.slice(Math.max(0, i - around), i + around + 1),
+      lift = some.reduce((sum, each) => sum + each, 0) / some.length,
+      away = Math.hypot(aim.x - eye.x, aim.z - eye.z);
+    return aim.clone().setY(eye.y + away * Math.tan(Math.atan2(aim.y - eye.y, away) + lift));
+  });
+}
+
 // Fly over a line through these spots, looking ahead, and come down short of the last.
 export function fly(place: Setting, spots: readonly Spot[]): Take {
   const gap = 6,
@@ -104,7 +133,7 @@ export function fly(place: Setting, spots: readonly Spot[]): Take {
   return {
     seconds: T.MathUtils.clamp(travel / 18, 10, 24),
     eye: smooth(eyes),
-    aim: smooth(seen),
+    aim: smooth(lookUp(place, eyes, seen)),
   };
 }
 
@@ -120,7 +149,9 @@ export function circle(place: Setting, [x, z]: Spot, radius: number, above: numb
       return new T.Vector3(x + radius * Math.sin(turn), aim.y + above, z + radius * Math.cos(turn));
     }),
   );
-  return { seconds: 10, eye: smooth(clearest(place, lines, aim)), aim: smooth([aim, aim]) };
+  const eyes = clearest(place, lines, aim),
+    aims = eyes.map(() => aim);
+  return { seconds: 10, eye: smooth(eyes), aim: smooth(lookUp(place, eyes, aims)) };
 }
 
 // Drift past a view: a spot to stand at, eye height and a spot to face.
@@ -142,7 +173,9 @@ export function drift(place: Setting, [x, z]: Spot, eye: number, [tx, tz]: Spot)
       return point;
     }),
   );
-  return { seconds: 8, eye: smooth(clearest(place, lines, aim, 20)), aim: smooth([aim, aim]) };
+  const eyes = clearest(place, lines, aim, 20),
+    aims = eyes.map(() => aim);
+  return { seconds: 8, eye: smooth(eyes), aim: smooth(lookUp(place, eyes, aims)) };
 }
 
 // Show a place off, one take after another, around and around. Focus follows what the
@@ -179,7 +212,8 @@ export function flyover(
       take.aim.getPoint(t, aim);
       camera.lookAt(aim);
       const away = camera.position.distanceTo(aim),
-        ahead = 28 + 2 * Math.max(0, camera.position.y - aim.y);
+        // By the ground there, since the aim may be lifted toward the skyline.
+        ahead = 28 + 2 * Math.max(0, camera.position.y - surface(place, aim.x, aim.z));
       focus.lerpVectors(camera.position, aim, Math.min(1, ahead / away));
       focus.y = surface(place, focus.x, focus.z);
     },

@@ -9,5 +9,5 @@ void main(){
   vec4 above=smoothstep(vec4(0.),vec4(3.),height-crownBase-vec4(0.,4.,8.,12.));
   // The still picture of the whole venue keeps these for what is solid. See crown.ts.
   if(crownBase<-9000.)above.gb=vec2(0.);
-  gl_FragColor=above*(.29*cover);
+  gl_FragColor=above*(DEPTH*cover);
 }

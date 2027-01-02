@@ -13,7 +13,7 @@ const cellSize = 36,
   // Beyond this the thinnest branches are smaller than a pixel.
   twigRange = 60;
 
-export interface Leaves {
+interface Leaves {
   matrices: number[];
   colors: number[];
   trees: number[];
@@ -67,7 +67,7 @@ export function grove(scene: T.Scene, crowns: T.Texture) {
     };
   }
 
-  function foliage(kind: SprayKind, { matrices, colors, trees, ranks }: Leaves, skyline = false) {
+  function foliage(kind: SprayKind, { matrices, colors, trees, ranks }: Leaves) {
     const { near, far, leaf, shade, detail, merge } = get(kinds, kind, () => prepare(kind, crowns));
     // The lowest ranks come first, so the rest can be left undrawn far away.
     const order = ranks.map((_, i) => i).sort((a, b) => ranks[a] - ranks[b]);
@@ -80,19 +80,7 @@ export function grove(scene: T.Scene, crowns: T.Texture) {
     };
     const tree = pick(trees, 4),
       rank = pick(ranks, 1);
-    // Widen the skirt and taper the leader on the three crossed fans.
-    // Per-instance scaling stays uniform so the same wind shader still works.
-    const coarse = skyline ? far.clone() : far;
-    if (skyline) {
-      const p = coarse.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const spread = 1.02 - 0.45 * p.getX(i);
-        p.setY(i, p.getY(i) * spread);
-        p.setZ(i, p.getZ(i) * 0.42);
-      }
-      coarse.computeVertexNormals();
-    }
-    const [close, distant] = [skyline ? coarse : near, coarse].map((shape) => {
+    const [close, distant] = [near, far].map((shape) => {
       const geometry = new T.BufferGeometry();
       geometry.setIndex(shape.index);
       for (const [name, attribute] of Object.entries(shape.attributes))
@@ -146,5 +134,5 @@ export function grove(scene: T.Scene, crowns: T.Texture) {
       for (const update of updates) update();
     };
   }
-  return { grow, finish, skyline: (trees: Leaves) => foliage('needle', trees, true) };
+  return { grow, finish };
 }

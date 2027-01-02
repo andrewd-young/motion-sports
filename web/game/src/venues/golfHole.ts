@@ -1,7 +1,7 @@
 import type { Plant } from '../graphics/plants';
 import { noise, random } from '../graphics/random.ts';
 import type { Habit, Tree } from '../graphics/trees';
-import type { Stream, Venue } from '../graphics/venue';
+import { brim, type Stream, type Venue } from '../graphics/venue.ts';
 import { box, chart, ellipse, join, mix, path, smooth, streamShape, wobble } from './shapes.ts';
 import type { Ellipse, Point, Shape } from './shapes';
 
@@ -179,7 +179,8 @@ export function golfHole(plan: Plan) {
     const d = shoreline(x, z);
     if (water && d < bank)
       y = mix(water.level + Math.max(-deepest, shoreSlope * d), y, smooth(beach, bank, d));
-    let wet = d < 0;
+    // Metres to the nearest water so far, negative in it.
+    let dry = d;
     for (const stream of streamShapes) {
       const { edge, surface } = stream(x, z);
       if (edge >= streamBank) continue;
@@ -188,9 +189,9 @@ export function golfHole(plan: Plan) {
         y,
         smooth(0.5, streamBank, edge),
       );
-      // Its banks end where it meets other water, or they would stand in it as bars.
-      y = wet ? Math.min(y, cut) : cut;
-      wet ||= edge < 0;
+      // Its banks sink where it meets other water, or they would stand in it as bars.
+      y = mix(Math.min(y, cut), cut, smooth(0, 7, dry));
+      dry = Math.min(dry, edge);
     }
     return y;
   }
@@ -236,7 +237,7 @@ export function golfHole(plan: Plan) {
 
   // Reaches a little past the bank, because the ground can dip there.
   function waterline(x: number, z: number) {
-    let level = water && (!water.basin || shoreline(x, z) < 3) ? water.level : -Infinity;
+    let level = water && (!water.basin || shoreline(x, z) < brim) ? water.level : -Infinity;
     for (const stream of streamShapes) {
       const { edge, surface } = stream(x, z);
       if (edge < 1) level = Math.max(level, surface);

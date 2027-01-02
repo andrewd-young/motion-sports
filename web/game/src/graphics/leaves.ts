@@ -83,7 +83,7 @@ function shoot(detailed: boolean) {
 }
 const geometry = shoot(true),
   simplified = shoot(false);
-function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
+export function transmit(material: T.MeshLambertMaterial, crowns: T.Texture) {
   const compile = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     compile(shader, renderer);
@@ -97,7 +97,7 @@ const wind =
   `
   uniform vec3 leafEye; uniform vec4 leafMerge;
 `;
-const treeWind = { ...breeze.uniforms, leafEye: { value: viewer } };
+export const treeWind = { ...breeze.uniforms, leafEye: { value: viewer } };
 // Leaves lie flat by the end of the fold, where the simplified shoot matches
 // them exactly.
 const fold = [13, 23] as const;
@@ -161,7 +161,7 @@ export function sprayMaterials({ map, merge, limber }: Spray, crowns: T.Texture)
   const bend = `
       mat4 pose=modelMatrix*instanceMatrix;
       vec4 tree=sprayTree;
-      vec3 transformed=position*(sprayRank<0.?1.:merged(sprayRank,distance(leafEye,tree.xyz),leafMerge));
+      vec3 transformed=position*merged(sprayRank,distance(leafEye,tree.xyz),leafMerge);
       vec3 p=(pose*vec4(transformed,1.)).xyz;
       ${bendShader}
       mat3 basis=mat3(pose);
@@ -216,6 +216,7 @@ export function sprayMaterials({ map, merge, limber }: Spray, crowns: T.Texture)
         gl_Position=projectionMatrix*viewMatrix*world;
       }`,
     fragmentShader: density,
+    defines: { DEPTH: '.29' },
     uniforms: { ...uniforms, sprayMap: { value: map }, crownBase },
     depthTest: false,
     depthWrite: false,
